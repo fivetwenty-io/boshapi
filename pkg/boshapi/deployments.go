@@ -1,0 +1,47 @@
+package boshapi
+
+// Deployment represents a BOSH deployment.
+type Deployment struct {
+	Name        string          `json:"name"`
+	Teams       []string        `json:"teams,omitempty"`
+	CloudConfig string          `json:"cloud_config,omitempty"`
+	Stemcells   []DeploymentRef `json:"stemcells,omitempty"`
+	Releases    []DeploymentRef `json:"releases,omitempty"`
+	Locked      bool            `json:"locked,omitempty"`
+}
+
+// DeploymentManifest represents a deployment's manifest response.
+type DeploymentManifest struct {
+	Manifest string `json:"manifest"`
+}
+
+// DeployOptions represents options for deploying a manifest.
+type DeployOptions struct {
+	Recreate          bool   `json:"recreate,omitempty"`
+	RecreatePersistent bool  `json:"recreate_persistent_disks,omitempty"`
+	SkipDrain         string `json:"skip_drain,omitempty"`
+	Fix               bool   `json:"fix,omitempty"`
+	DryRun            bool   `json:"dry_run,omitempty"`
+	MaxInFlight       string `json:"max_in_flight,omitempty"`
+	Canaries          string `json:"canaries,omitempty"`
+	ContextID         string `json:"-"`
+}
+
+// DeleteDeploymentOptions represents options for deleting a deployment.
+type DeleteDeploymentOptions struct {
+	Force     bool `json:"force,omitempty"`
+	ContextID string `json:"-"`
+}
+
+// DeploymentDiff represents the diff between current and proposed deployment.
+type DeploymentDiff struct {
+	Context map[string]interface{} `json:"context,omitempty"`
+	Diff    [][]interface{}        `json:"diff"`
+}
+
+// DiffOptions represents options for a diff request.
+type DiffOptions struct {
+	Redact bool `json:"redact,omitempty"`
+}
+
+// DeploymentListOptions and its ToValues method are defined in query.go.

@@ -1,0 +1,203 @@
+package boshapi
+
+import "context"
+
+// DeploymentsClient provides access to deployment operations.
+type DeploymentsClient interface {
+	List(ctx context.Context, opts *DeploymentListOptions) ([]Deployment, error)
+	Get(ctx context.Context, name string) (*DeploymentManifest, error)
+	Deploy(ctx context.Context, manifest string, opts *DeployOptions) (*Task, error)
+	Delete(ctx context.Context, name string, opts *DeleteDeploymentOptions) (*Task, error)
+	Diff(ctx context.Context, name string, manifest string, opts *DiffOptions) (*DeploymentDiff, error)
+}
+
+// InstancesClient provides access to instance operations.
+type InstancesClient interface {
+	List(ctx context.Context, deployment string) ([]Instance, error)
+	ListDetailed(ctx context.Context, deployment string) (*Task, error)
+	UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	Stop(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	Start(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	Restart(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	Recreate(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error
+	FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *LogOptions) (*Task, error)
+}
+
+// VMsClient provides access to VM operations.
+type VMsClient interface {
+	List(ctx context.Context, deployment string) ([]VM, error)
+	ListDetailed(ctx context.Context, deployment string) (*Task, error)
+	DeleteVM(ctx context.Context, vmCID string) (*Task, error)
+}
+
+// ReleasesClient provides access to release operations.
+type ReleasesClient interface {
+	List(ctx context.Context) ([]Release, error)
+	Get(ctx context.Context, name string, opts *ReleaseGetOptions) (*ReleaseDetail, error)
+	Upload(ctx context.Context, opts *UploadReleaseOptions) (*Task, error)
+	Delete(ctx context.Context, name string, opts *DeleteReleaseOptions) (*Task, error)
+	ExportRelease(ctx context.Context, req *ExportReleaseRequest) (*Task, error)
+}
+
+// StemcellsClient provides access to stemcell operations.
+type StemcellsClient interface {
+	List(ctx context.Context) ([]Stemcell, error)
+	Upload(ctx context.Context, opts *UploadStemcellOptions) (*Task, error)
+	Delete(ctx context.Context, name, version string, opts *DeleteStemcellOptions) (*Task, error)
+}
+
+// StemcellUploadsClient provides access to stemcell upload check operations.
+type StemcellUploadsClient interface {
+	CheckUploadNeeded(ctx context.Context, name, version string) (bool, error)
+}
+
+// TasksClient provides access to task operations.
+type TasksClient interface {
+	List(ctx context.Context, opts *TaskListOptions) ([]Task, error)
+	Get(ctx context.Context, id int) (*Task, error)
+	GetOutput(ctx context.Context, id int, opts *TaskOutputOptions) (string, error)
+	Cancel(ctx context.Context, id int) error
+	PollUntilComplete(ctx context.Context, id int, opts *PollOptions) (*Task, error)
+}
+
+// EventsClient provides access to event operations.
+type EventsClient interface {
+	List(ctx context.Context, opts *EventListOptions) ([]Event, error)
+	Get(ctx context.Context, id string) (*Event, error)
+	Create(ctx context.Context, req *CreateEventRequest) error
+}
+
+// ConfigsClient provides access to generic config operations.
+type ConfigsClient interface {
+	List(ctx context.Context, opts *ConfigListOptions) ([]ConfigEntry, error)
+	Get(ctx context.Context, id string) (*ConfigEntry, error)
+	Create(ctx context.Context, req *CreateConfigRequest) (*ConfigEntry, error)
+	Delete(ctx context.Context, id string) error
+	DeleteByTypeAndName(ctx context.Context, configType, name string) error
+	Diff(ctx context.Context, req *ConfigDiffRequest) (*ConfigDiff, error)
+}
+
+// CloudConfigsClient provides access to cloud config operations.
+type CloudConfigsClient interface {
+	Get(ctx context.Context, opts *CloudConfigListOptions) ([]ConfigVersion, error)
+	Update(ctx context.Context, yaml string, opts *UpdateCloudConfigOptions) error
+	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
+}
+
+// RuntimeConfigsClient provides access to runtime config operations.
+type RuntimeConfigsClient interface {
+	Get(ctx context.Context, opts *RuntimeConfigListOptions) ([]ConfigVersion, error)
+	Update(ctx context.Context, yaml string, opts *UpdateRuntimeConfigOptions) error
+	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
+}
+
+// CPIConfigsClient provides access to CPI config operations.
+type CPIConfigsClient interface {
+	Get(ctx context.Context, opts *CPIConfigListOptions) ([]ConfigVersion, error)
+	Update(ctx context.Context, yaml string) error
+	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
+}
+
+// ErrandsClient provides access to errand operations.
+type ErrandsClient interface {
+	List(ctx context.Context, deployment string) ([]Errand, error)
+	Run(ctx context.Context, deployment, errandName string, opts *RunErrandOptions) (*Task, error)
+}
+
+// CloudCheckClient provides access to cloud check operations.
+type CloudCheckClient interface {
+	Scan(ctx context.Context, deployment string) (*Task, error)
+	ListProblems(ctx context.Context, deployment string) ([]Problem, error)
+	ResolveProblems(ctx context.Context, deployment string, req *ResolveProblemsRequest) (*Task, error)
+	ScanAndFix(ctx context.Context, deployment string, req *ScanAndFixRequest) (*Task, error)
+}
+
+// DisksClient provides access to disk operations.
+type DisksClient interface {
+	ListOrphanDisks(ctx context.Context) ([]OrphanDisk, error)
+	DeleteOrphanDisk(ctx context.Context, diskCID string) (*Task, error)
+	AttachDisk(ctx context.Context, opts *AttachDiskOptions) (*Task, error)
+}
+
+// SnapshotsClient provides access to snapshot operations.
+type SnapshotsClient interface {
+	List(ctx context.Context, deployment string) ([]Snapshot, error)
+	ListForInstance(ctx context.Context, deployment, job string, index int) ([]Snapshot, error)
+	Create(ctx context.Context, deployment string) (*Task, error)
+	CreateForInstance(ctx context.Context, deployment, job, indexOrID string) (*Task, error)
+	DeleteAll(ctx context.Context, deployment string) (*Task, error)
+	Delete(ctx context.Context, deployment, snapshotCID string) (*Task, error)
+}
+
+// LinksClient provides access to link operations.
+type LinksClient interface {
+	List(ctx context.Context, deployment string) ([]Link, error)
+	Create(ctx context.Context, req *CreateLinkRequest) (*Link, error)
+	Delete(ctx context.Context, linkID string) error
+	GetAddress(ctx context.Context, opts *LinkAddressOptions) (*LinkAddress, error)
+}
+
+// LinkProvidersClient provides access to link provider operations.
+type LinkProvidersClient interface {
+	List(ctx context.Context, deployment string) ([]LinkProvider, error)
+}
+
+// LinkConsumersClient provides access to link consumer operations.
+type LinkConsumersClient interface {
+	List(ctx context.Context, deployment string) ([]LinkConsumer, error)
+}
+
+// LocksClient provides access to lock operations.
+type LocksClient interface {
+	List(ctx context.Context) ([]Lock, error)
+}
+
+// NetworksClient provides access to network operations.
+type NetworksClient interface {
+	ListOrphaned(ctx context.Context) ([]OrphanedNetwork, error)
+	DeleteOrphaned(ctx context.Context, name string) (*Task, error)
+}
+
+// OrphanedVMsClient provides access to orphaned VM operations.
+type OrphanedVMsClient interface {
+	List(ctx context.Context) ([]OrphanedVM, error)
+}
+
+// ResurrectionClient provides access to resurrection operations.
+type ResurrectionClient interface {
+	Get(ctx context.Context) (bool, error)
+	Set(ctx context.Context, paused bool) error
+}
+
+// CleanupClient provides access to cleanup operations.
+type CleanupClient interface {
+	Cleanup(ctx context.Context, req *CleanupRequest) (*Task, error)
+	DryRun(ctx context.Context, opts *CleanupDryRunOptions) (*CleanupDryRunResult, error)
+}
+
+// SSHClient provides access to SSH operations.
+type SSHClient interface {
+	Setup(ctx context.Context, deployment string, req *SSHRequest) (*Task, error)
+}
+
+// PackagesClient provides access to package matching operations.
+type PackagesClient interface {
+	MatchPackages(ctx context.Context, yaml string) ([]string, error)
+	MatchCompiledPackages(ctx context.Context, yaml string) ([]string, error)
+}
+
+// VariablesClient provides access to deployment variable operations.
+type VariablesClient interface {
+	List(ctx context.Context, deployment string) ([]Variable, error)
+}
+
+// DeployedVariablesClient provides access to deployed variable operations.
+type DeployedVariablesClient interface {
+	Get(ctx context.Context, variableName string) (*DeployedVariableUsage, error)
+}
+
+// DeploymentConfigsClient provides access to deployment config operations.
+type DeploymentConfigsClient interface {
+	List(ctx context.Context, opts *DeploymentConfigListOptions) ([]DeploymentConfig, error)
+}
