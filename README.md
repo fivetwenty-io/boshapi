@@ -6,6 +6,26 @@
 
 Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-v1/).
 
+## Features
+
+- Complete API coverage with 29 typed resource client interfaces
+
+- Type-safe interfaces for every BOSH Director endpoint
+
+- Four authentication methods with automatic UAA endpoint discovery
+
+- Async task handling with `PollUntilComplete`
+
+- Retry with exponential backoff for transient failures
+
+- Context support for cancellation and deadlines
+
+- Operation tracking via `X-Bosh-Context-Id` header
+
+- Minimal dependencies (2 direct: `go-retryablehttp`, `testify`)
+
+- Interface-based architecture for clean mocking and testability
+
 ## Overview
 
 boshapi provides a complete, type-safe Go client for all BOSH Director REST API
@@ -14,6 +34,22 @@ stemcells, configs, tasks, events, and more. The library handles OAuth2 and Basi
 authentication, automatic UAA endpoint discovery, async task polling, retry with
 backoff, and TLS configuration -- with only two direct dependencies
 (`go-retryablehttp` and `testify`).
+
+The library uses a two-package design. The `boshapi` package (`pkg/boshapi`)
+defines all public types, interfaces, error helpers, and option structs. The
+`boshclient` package (`pkg/boshclient`) provides constructor functions that wire
+configuration, transport, authentication, and API endpoint discovery into a
+concrete `boshapi.Client`. Consumers import both packages: `boshapi` for types
+and `boshclient` for construction.
+
+The `Client` interface follows a composite hierarchy. At the top level, `Client`
+embeds `DirectorClient` (for `/info` and certificate expiry) and
+`ResourceClients`. `ResourceClients` composes seven domain-group interfaces, each
+grouping related resource clients. For example, `DeploymentOperationsClient`
+groups `DeploymentsClient`, `InstancesClient`, `VMsClient`, `ErrandsClient`,
+`CloudCheckClient`, `SnapshotsClient`, and `SSHClient`. This structure lets you
+accept exactly the interface surface you need in function signatures, improving
+testability and reducing mock boilerplate.
 
 ## Installation
 
@@ -67,6 +103,92 @@ func main() {
 	}
 }
 ```
+
+## Architecture
+
+The interface hierarchy follows a composite pattern, allowing consumers to accept
+narrow interfaces for testability.
+
+```mermaid
+graph TD
+    Client["Client"]
+    DirectorClient["DirectorClient"]
+    ResourceClients["ResourceClients"]
+    InfoClient["InfoClient"]
+
+    Client --> DirectorClient
+    Client --> ResourceClients
+    DirectorClient --> InfoClient
+
+    InfoClient -.- GetInfo["GetInfo(ctx) (*Info, error)"]
+    InfoClient -.- GetCertExpiry["GetCertificateExpiry(ctx) ([]CertificateExpiry, error)"]
+
+    DeploymentOps["DeploymentOperationsClient"]
+    ReleasesStemcells["ReleasesStemcellsClient"]
+    Configuration["ConfigurationClient"]
+    Discovery["DiscoveryClient"]
+    OrphanedResources["OrphanedResourcesClient"]
+    Monitoring["MonitoringClient"]
+    VariablesConfigs["VariablesDeploymentConfigsClient"]
+
+    ResourceClients --> DeploymentOps
+    ResourceClients --> ReleasesStemcells
+    ResourceClients --> Configuration
+    ResourceClients --> Discovery
+    ResourceClients --> OrphanedResources
+    ResourceClients --> Monitoring
+    ResourceClients --> VariablesConfigs
+
+    DeploymentOps --> DeploymentsClient
+    DeploymentOps --> InstancesClient
+    DeploymentOps --> VMsClient
+    DeploymentOps --> ErrandsClient
+    DeploymentOps --> CloudCheckClient
+    DeploymentOps --> SnapshotsClient
+    DeploymentOps --> SSHClient
+
+    ReleasesStemcells --> ReleasesClient
+    ReleasesStemcells --> StemcellsClient
+    ReleasesStemcells --> StemcellUploadsClient
+    ReleasesStemcells --> PackagesClient
+
+    Configuration --> ConfigsClient
+    Configuration --> CloudConfigsClient
+    Configuration --> RuntimeConfigsClient
+    Configuration --> CPIConfigsClient
+
+    Discovery --> LinksClient
+    Discovery --> LinkProvidersClient
+    Discovery --> LinkConsumersClient
+
+    OrphanedResources --> DisksClient
+    OrphanedResources --> OrphanedVMsClient
+    OrphanedResources --> NetworksClient
+
+    Monitoring --> TasksClient
+    Monitoring --> EventsClient
+    Monitoring --> LocksClient
+    Monitoring --> ResurrectionClient
+    Monitoring --> CleanupClient
+
+    VariablesConfigs --> VariablesClient
+    VariablesConfigs --> DeployedVariablesClient
+    VariablesConfigs --> DeploymentConfigsClient
+```
+
+### Two-Package Import Pattern
+
+```go
+import (
+    "github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"    // types and interfaces
+    "github.com/fivetwenty-io/boshapi/v1/pkg/boshclient"  // constructors
+)
+```
+
+The separation exists so that consumers can depend on the `boshapi` package for
+types and interfaces without pulling in any implementation details. Test code can
+mock any resource client interface from `boshapi` without importing `boshclient`
+at all.
 
 ## Authentication
 
@@ -127,6 +249,33 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 })
 ```
 
+### UAA Endpoint Discovery
+
+When using OAuth2 client credentials and `TokenURL` is not set, the client
+automatically calls `GET /info` on the BOSH Director and reads the UAA URL from
+`user_authentication.options.url`. It then appends `/oauth/token` to construct
+the full token endpoint. This means you only need the Director URL and client
+credentials -- no UAA configuration is required.
+
+To skip discovery (e.g., when the Director is behind a proxy that requires auth
+for `/info`), set `TokenURL` explicitly:
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
+	ClientSecret: "admin-secret",
+	TokenURL:     "https://uaa.example.com:8443/oauth/token",
+})
+```
+
+### Token Refresh
+
+OAuth2 tokens obtained via client credentials are managed automatically. The
+client handles token acquisition on the first request and refreshes expired
+tokens transparently. Static bearer tokens (`AccessToken`) cannot be refreshed --
+if a static token expires, requests will fail with `ErrStaticTokenCannotRefresh`.
+
 ## Configuration
 
 The `boshapi.Config` struct accepts the following fields:
@@ -140,9 +289,9 @@ The `boshapi.Config` struct accepts the following fields:
 | `Password` | `string` | Password for HTTP Basic Authentication |
 | `AccessToken` | `string` | Static Bearer token |
 | `TokenURL` | `string` | UAA token endpoint (auto-discovered if not set) |
-| `CACert` | `string` | Path to CA certificate for TLS verification |
+| `CACert` | `string` | PEM-encoded CA certificate or path to CA certificate file |
 | `SkipTLSVerify` | `bool` | Skip TLS certificate verification |
-| `HTTPTimeout` | `time.Duration` | HTTP request timeout |
+| `HTTPTimeout` | `time.Duration` | HTTP request timeout (default: 30s) |
 | `RetryMax` | `int` | Maximum number of retries for failed requests |
 | `RetryWaitMin` | `time.Duration` | Minimum wait time between retries |
 | `RetryWaitMax` | `time.Duration` | Maximum wait time between retries |
@@ -151,80 +300,540 @@ The `boshapi.Config` struct accepts the following fields:
 | `Logger` | `boshapi.Logger` | Custom logger implementation |
 | `Debug` | `bool` | Enable debug logging |
 
+### TLS Configuration
+
+The `CACert` field accepts either a file path or a PEM-encoded certificate
+string directly. The client auto-detects the format.
+
+**File path:**
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL: "https://bosh.example.com:25555",
+	ClientID:    "admin",
+	ClientSecret: "admin-secret",
+	CACert:      "/var/vcap/jobs/director/config/ca.pem",
+})
+```
+
+**PEM string:**
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL: "https://bosh.example.com:25555",
+	ClientID:    "admin",
+	ClientSecret: "admin-secret",
+	CACert:      "-----BEGIN CERTIFICATE-----\nMIID...\n-----END CERTIFICATE-----",
+})
+```
+
+**Skip verification** (development only):
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:   "https://192.168.50.6:25555",
+	ClientID:      "admin",
+	ClientSecret:  "admin-secret",
+	SkipTLSVerify: true,
+})
+```
+
+### Operation Tracking
+
+The `ContextID` field sets the `X-Bosh-Context-Id` header on every request. The
+BOSH Director records this value on tasks it creates, allowing you to correlate
+related operations.
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
+	ClientSecret: "admin-secret",
+	ContextID:    "pipeline-deploy-cf-20260219",
+})
+
+// Later, filter tasks by context ID
+tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
+	ContextID: "pipeline-deploy-cf-20260219",
+})
+```
+
 ## API Reference
 
 All resource clients are accessed through the root `boshapi.Client` interface.
+Methods that return `*Task` are asynchronous -- poll the task to completion with
+`Tasks().PollUntilComplete()`. Methods that return only `error` are synchronous
+void operations. Methods that return a typed value are synchronous reads.
 
 ### Director Info
 
 ```go
-info, err := cli.GetInfo(ctx)
-expiries, err := cli.GetCertificateExpiry(ctx)
+GetInfo(ctx context.Context) (*Info, error)
+GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 ```
 
 ### Deployment Operations
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Deployments()` | `DeploymentsClient` | `List`, `Get`, `Deploy`, `Delete`, `Diff` |
-| `Instances()` | `InstancesClient` | `List`, `ListDetailed`, `UpdateState`, `Stop`, `Start`, `Restart`, `Recreate`, `Ignore`, `FetchLogs` |
-| `VMs()` | `VMsClient` | `List`, `ListDetailed`, `DeleteVM` |
-| `Errands()` | `ErrandsClient` | `List`, `Run` |
-| `CloudCheck()` | `CloudCheckClient` | `Scan`, `ListProblems`, `ResolveProblems`, `ScanAndFix` |
-| `Snapshots()` | `SnapshotsClient` | `List`, `ListForInstance`, `Create`, `CreateForInstance`, `Delete`, `DeleteAll` |
-| `SSHClient()` | `SSHClient` | `Setup` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Deployments()` | `DeploymentsClient` | `List(ctx, *DeploymentListOptions) ([]Deployment, error)` |
+| | | `Get(ctx, name string) (*DeploymentManifest, error)` |
+| | | `Deploy(ctx, manifest string, *DeployOptions) (*Task, error)` |
+| | | `Delete(ctx, name string, *DeleteDeploymentOptions) (*Task, error)` |
+| | | `Diff(ctx, name string, manifest string, *DiffOptions) (*DeploymentDiff, error)` |
+| `Instances()` | `InstancesClient` | `List(ctx, deployment string) ([]Instance, error)` |
+| | | `ListDetailed(ctx, deployment string) (*Task, error)` |
+| | | `UpdateState(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `Stop(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `Start(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `Restart(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `Recreate(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `Ignore(ctx, deployment, instanceGroup, indexOrID string, ignore bool) error` |
+| | | `FetchLogs(ctx, deployment, job, indexOrID string, *LogOptions) (*Task, error)` |
+| `VMs()` | `VMsClient` | `List(ctx, deployment string) ([]VM, error)` |
+| | | `ListDetailed(ctx, deployment string) (*Task, error)` |
+| | | `DeleteVM(ctx, vmCID string) (*Task, error)` |
+| `Errands()` | `ErrandsClient` | `List(ctx, deployment string) ([]Errand, error)` |
+| | | `Run(ctx, deployment, errandName string, *RunErrandOptions) (*Task, error)` |
+| `CloudCheck()` | `CloudCheckClient` | `Scan(ctx, deployment string) (*Task, error)` |
+| | | `ListProblems(ctx, deployment string) ([]Problem, error)` |
+| | | `ResolveProblems(ctx, deployment string, *ResolveProblemsRequest) (*Task, error)` |
+| | | `ScanAndFix(ctx, deployment string, *ScanAndFixRequest) (*Task, error)` |
+| `Snapshots()` | `SnapshotsClient` | `List(ctx, deployment string) ([]Snapshot, error)` |
+| | | `ListForInstance(ctx, deployment, job string, index int) ([]Snapshot, error)` |
+| | | `Create(ctx, deployment string) (*Task, error)` |
+| | | `CreateForInstance(ctx, deployment, job, indexOrID string) (*Task, error)` |
+| | | `DeleteAll(ctx, deployment string) (*Task, error)` |
+| | | `Delete(ctx, deployment, snapshotCID string) (*Task, error)` |
+| `SSHClient()` | `SSHClient` | `Setup(ctx, deployment string, *SSHRequest) (*Task, error)` |
 
 ### Releases and Stemcells
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Releases()` | `ReleasesClient` | `List`, `Get`, `Upload`, `Delete`, `ExportRelease` |
-| `Stemcells()` | `StemcellsClient` | `List`, `Upload`, `Delete` |
-| `StemcellUploads()` | `StemcellUploadsClient` | `CheckUploadNeeded` |
-| `Packages()` | `PackagesClient` | `MatchPackages`, `MatchCompiledPackages` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Releases()` | `ReleasesClient` | `List(ctx) ([]Release, error)` |
+| | | `Get(ctx, name string, *ReleaseGetOptions) (*ReleaseDetail, error)` |
+| | | `Upload(ctx, *UploadReleaseOptions) (*Task, error)` |
+| | | `Delete(ctx, name string, *DeleteReleaseOptions) (*Task, error)` |
+| | | `ExportRelease(ctx, *ExportReleaseRequest) (*Task, error)` |
+| `Stemcells()` | `StemcellsClient` | `List(ctx) ([]Stemcell, error)` |
+| | | `Upload(ctx, *UploadStemcellOptions) (*Task, error)` |
+| | | `Delete(ctx, name, version string, *DeleteStemcellOptions) (*Task, error)` |
+| `StemcellUploads()` | `StemcellUploadsClient` | `CheckUploadNeeded(ctx, name, version string) (bool, error)` |
+| `Packages()` | `PackagesClient` | `MatchPackages(ctx, yaml string) ([]string, error)` |
+| | | `MatchCompiledPackages(ctx, yaml string) ([]string, error)` |
 
 ### Configuration
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Configs()` | `ConfigsClient` | `List`, `Get`, `Create`, `Delete`, `DeleteByTypeAndName`, `Diff` |
-| `CloudConfigs()` | `CloudConfigsClient` | `Get`, `Update`, `Diff` |
-| `RuntimeConfigs()` | `RuntimeConfigsClient` | `Get`, `Update`, `Diff` |
-| `CPIConfigs()` | `CPIConfigsClient` | `Get`, `Update`, `Diff` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Configs()` | `ConfigsClient` | `List(ctx, *ConfigListOptions) ([]ConfigEntry, error)` |
+| | | `Get(ctx, id string) (*ConfigEntry, error)` |
+| | | `Create(ctx, *CreateConfigRequest) (*ConfigEntry, error)` |
+| | | `Delete(ctx, id string) error` |
+| | | `DeleteByTypeAndName(ctx, configType, name string) error` |
+| | | `Diff(ctx, *ConfigDiffRequest) (*ConfigDiff, error)` |
+| `CloudConfigs()` | `CloudConfigsClient` | `Get(ctx, *CloudConfigListOptions) ([]ConfigVersion, error)` |
+| | | `Update(ctx, yaml string, *UpdateCloudConfigOptions) error` |
+| | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
+| `RuntimeConfigs()` | `RuntimeConfigsClient` | `Get(ctx, *RuntimeConfigListOptions) ([]ConfigVersion, error)` |
+| | | `Update(ctx, yaml string, *UpdateRuntimeConfigOptions) error` |
+| | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
+| `CPIConfigs()` | `CPIConfigsClient` | `Get(ctx, *CPIConfigListOptions) ([]ConfigVersion, error)` |
+| | | `Update(ctx, yaml string) error` |
+| | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
 
 ### Service Discovery
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Links()` | `LinksClient` | `List`, `Create`, `Delete`, `GetAddress` |
-| `LinkProviders()` | `LinkProvidersClient` | `List` |
-| `LinkConsumers()` | `LinkConsumersClient` | `List` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Links()` | `LinksClient` | `List(ctx, deployment string) ([]Link, error)` |
+| | | `Create(ctx, *CreateLinkRequest) (*Link, error)` |
+| | | `Delete(ctx, linkID string) error` |
+| | | `GetAddress(ctx, *LinkAddressOptions) (*LinkAddress, error)` |
+| `LinkProviders()` | `LinkProvidersClient` | `List(ctx, deployment string) ([]LinkProvider, error)` |
+| `LinkConsumers()` | `LinkConsumersClient` | `List(ctx, deployment string) ([]LinkConsumer, error)` |
 
 ### Orphaned Resources
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Disks()` | `DisksClient` | `ListOrphanDisks`, `DeleteOrphanDisk`, `AttachDisk` |
-| `OrphanedVMs()` | `OrphanedVMsClient` | `List` |
-| `Networks()` | `NetworksClient` | `ListOrphaned`, `DeleteOrphaned` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Disks()` | `DisksClient` | `ListOrphanDisks(ctx) ([]OrphanDisk, error)` |
+| | | `DeleteOrphanDisk(ctx, diskCID string) (*Task, error)` |
+| | | `AttachDisk(ctx, *AttachDiskOptions) (*Task, error)` |
+| `OrphanedVMs()` | `OrphanedVMsClient` | `List(ctx) ([]OrphanedVM, error)` |
+| `Networks()` | `NetworksClient` | `ListOrphaned(ctx) ([]OrphanedNetwork, error)` |
+| | | `DeleteOrphaned(ctx, name string) (*Task, error)` |
 
 ### Monitoring
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Tasks()` | `TasksClient` | `List`, `Get`, `GetOutput`, `Cancel`, `PollUntilComplete` |
-| `Events()` | `EventsClient` | `List`, `Get`, `Create` |
-| `Locks()` | `LocksClient` | `List` |
-| `Resurrection()` | `ResurrectionClient` | `Get`, `Set` |
-| `Cleanup()` | `CleanupClient` | `Cleanup`, `DryRun` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Tasks()` | `TasksClient` | `List(ctx, *TaskListOptions) ([]Task, error)` |
+| | | `Get(ctx, id int) (*Task, error)` |
+| | | `GetOutput(ctx, id int, *TaskOutputOptions) (string, error)` |
+| | | `Cancel(ctx, id int) error` |
+| | | `PollUntilComplete(ctx, id int, *PollOptions) (*Task, error)` |
+| `Events()` | `EventsClient` | `List(ctx, *EventListOptions) ([]Event, error)` |
+| | | `Get(ctx, id string) (*Event, error)` |
+| | | `Create(ctx, *CreateEventRequest) error` |
+| `Locks()` | `LocksClient` | `List(ctx) ([]Lock, error)` |
+| `Resurrection()` | `ResurrectionClient` | `Get(ctx) (bool, error)` |
+| | | `Set(ctx, paused bool) error` |
+| `Cleanup()` | `CleanupClient` | `Cleanup(ctx, *CleanupRequest) (*Task, error)` |
+| | | `DryRun(ctx, *CleanupDryRunOptions) (*CleanupDryRunResult, error)` |
 
 ### Variables and Deployment Configs
 
-| Accessor | Interface | Key Methods |
-|----------|-----------|-------------|
-| `Variables()` | `VariablesClient` | `List` |
-| `DeployedVariables()` | `DeployedVariablesClient` | `Get` |
-| `DeploymentConfigs()` | `DeploymentConfigsClient` | `List` |
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `Variables()` | `VariablesClient` | `List(ctx, deployment string) ([]Variable, error)` |
+| `DeployedVariables()` | `DeployedVariablesClient` | `Get(ctx, variableName string) (*DeployedVariableUsage, error)` |
+| `DeploymentConfigs()` | `DeploymentConfigsClient` | `List(ctx, *DeploymentConfigListOptions) ([]DeploymentConfig, error)` |
+
+## Usage Guide
+
+### Deploy a Manifest and Poll to Completion
+
+```go
+manifest := `---
+name: my-deployment
+releases:
+- name: my-release
+  version: latest
+stemcells:
+- alias: default
+  os: ubuntu-jammy
+  version: latest
+...`
+
+// Start the deployment
+task, err := cli.Deployments().Deploy(ctx, manifest, &boshapi.DeployOptions{
+	Fix:    true,
+	DryRun: false,
+})
+if err != nil {
+	log.Fatalf("Deploy failed: %v", err)
+}
+
+fmt.Printf("Task #%d started\n", task.ID)
+
+// Poll until the task completes
+completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptions{
+	Interval: 5 * time.Second,
+	Timeout:  30 * time.Minute,
+})
+if err != nil {
+	// Check if the task itself failed (vs. a polling/network error)
+	var taskErr *boshapi.TaskError
+	if errors.As(err, &taskErr) {
+		fmt.Printf("Task #%d failed: %s\n", taskErr.Task.ID, taskErr.Task.Result)
+	} else {
+		log.Fatalf("Polling error: %v", err)
+	}
+}
+
+fmt.Printf("Task #%d completed: %s\n", completed.ID, completed.State)
+```
+
+### Manage Cloud Config
+
+```go
+// Get the current cloud config
+configs, err := cli.CloudConfigs().Get(ctx, &boshapi.CloudConfigListOptions{
+	Latest: true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+if len(configs) > 0 {
+	fmt.Printf("Current cloud config (ID %s):\n%s\n", configs[0].ID, configs[0].Content)
+}
+
+// Diff proposed changes against current config
+newConfig := `---
+azs:
+- name: z1
+  cloud_properties:
+    availability_zone: us-east-1a
+...`
+
+diff, err := cli.CloudConfigs().Diff(ctx, newConfig, &boshapi.DiffOptions{
+	Redact: false,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Printf("Diff contains %d change(s)\n", len(diff.Diff))
+
+// Apply the new cloud config
+err = cli.CloudConfigs().Update(ctx, newConfig, nil)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+### Instance Lifecycle Operations
+
+```go
+deployment := "cf"
+job := "diego-cell"
+indexOrID := "0"
+
+// Stop an instance (with skip_drain)
+task, err := cli.Instances().Stop(ctx, deployment, job, indexOrID, &boshapi.UpdateStateOptions{
+	SkipDrain: true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+// Restart the instance
+task, err = cli.Instances().Restart(ctx, deployment, job, indexOrID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+// Recreate with a hard stop
+task, err = cli.Instances().Recreate(ctx, deployment, job, indexOrID, &boshapi.UpdateStateOptions{
+	Hard: true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+### Cloud Check (Scan and Resolve Problems)
+
+```go
+deployment := "cf"
+
+// Scan for problems
+scanTask, err := cli.CloudCheck().Scan(ctx, deployment)
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, scanTask.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+// List discovered problems
+problems, err := cli.CloudCheck().ListProblems(ctx, deployment)
+if err != nil {
+	log.Fatal(err)
+}
+
+for _, p := range problems {
+	fmt.Printf("Problem #%d [%s]: %s\n", p.ID, p.Type, p.Description)
+	for _, r := range p.Resolutions {
+		fmt.Printf("  Resolution: %s (%s)\n", r.Name, r.Plan)
+	}
+}
+
+// Resolve all problems with chosen resolutions
+resolutions := make(map[string]string)
+for _, p := range problems {
+	if len(p.Resolutions) > 0 {
+		resolutions[fmt.Sprintf("%d", p.ID)] = p.Resolutions[0].Plan
+	}
+}
+
+resolveTask, err := cli.CloudCheck().ResolveProblems(ctx, deployment, &boshapi.ResolveProblemsRequest{
+	Resolutions: resolutions,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, resolveTask.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+### Monitor Tasks
+
+```go
+// List recent failed tasks
+tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
+	State: "error",
+	Limit: 10,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+for _, t := range tasks {
+	fmt.Printf("Task #%d [%s]: %s\n", t.ID, t.State, t.Description)
+}
+
+// List tasks for a specific deployment
+tasks, err = cli.Tasks().List(ctx, &boshapi.TaskListOptions{
+	Deployment: "cf",
+	Limit:      5,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+// Get task output (debug, event, result, or cpi)
+output, err := cli.Tasks().GetOutput(ctx, tasks[0].ID, &boshapi.TaskOutputOptions{
+	Type: "event",
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(output)
+
+// Cancel a running task
+err = cli.Tasks().Cancel(ctx, 42)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+### Upload Releases and Stemcells
+
+```go
+// Check if a stemcell upload is needed
+needed, err := cli.StemcellUploads().CheckUploadNeeded(ctx, "bosh-aws-xen-hvm-ubuntu-jammy-go_agent", "1.200")
+if err != nil {
+	log.Fatal(err)
+}
+
+if needed {
+	task, err := cli.Stemcells().Upload(ctx, &boshapi.UploadStemcellOptions{
+		URL:  "https://bosh.io/d/stemcells/bosh-aws-xen-hvm-ubuntu-jammy-go_agent?v=1.200",
+		SHA1: "abc123...",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptions{
+		Timeout: 15 * time.Minute,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// Upload a release from URL
+task, err := cli.Releases().Upload(ctx, &boshapi.UploadReleaseOptions{
+	URL:  "https://bosh.io/d/github.com/cloudfoundry/cf-networking-release?v=3.45.0",
+	SHA1: "def456...",
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptions{
+	Timeout: 10 * time.Minute,
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+### Run Errands
+
+```go
+deployment := "cf"
+
+// List available errands
+errands, err := cli.Errands().List(ctx, deployment)
+if err != nil {
+	log.Fatal(err)
+}
+
+for _, e := range errands {
+	fmt.Printf("  %s\n", e.Name)
+}
+
+// Run an errand with KeepAlive
+task, err := cli.Errands().Run(ctx, deployment, "smoke-tests", &boshapi.RunErrandOptions{
+	KeepAlive:   true,
+	WhenChanged: true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptions{
+	Timeout: 20 * time.Minute,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+// Get errand result output
+output, err := cli.Tasks().GetOutput(ctx, completed.ID, &boshapi.TaskOutputOptions{
+	Type: "result",
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(output)
+```
+
+### Cleanup Resources
+
+```go
+// Preview what would be cleaned up (dry run)
+preview, err := cli.Cleanup().DryRun(ctx, &boshapi.CleanupDryRunOptions{
+	RemoveAll: true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Printf("Cleanup preview:\n")
+fmt.Printf("  Orphaned disks:     %d\n", preview.OrphanedDisks)
+fmt.Printf("  Orphaned VMs:       %d\n", preview.OrphanedVMs)
+fmt.Printf("  Orphaned networks:  %d\n", preview.OrphanedNetworks)
+fmt.Printf("  Releases:           %d\n", preview.Releases)
+fmt.Printf("  Stemcells:          %d\n", preview.Stemcells)
+fmt.Printf("  Compiled packages:  %d\n", preview.CompiledPackages)
+fmt.Printf("  DNS blobs:          %d\n", preview.DNSBlobs)
+fmt.Printf("  Exported releases:  %d\n", preview.ExportedReleases)
+
+// Run cleanup, keeping orphaned disks
+task, err := cli.Cleanup().Cleanup(ctx, &boshapi.CleanupRequest{
+	Config: boshapi.CleanupConfig{
+		RemoveAll:         true,
+		KeepOrphanedDisks: true,
+	},
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+```
 
 ## Async Operations
 
@@ -258,6 +867,58 @@ fmt.Printf("Task #%d finished: %s\n", completed.ID, completed.State)
 
 - `Timeout` -- maximum time to wait before returning `ErrTaskTimeout`
 
+### Context-Based Cancellation
+
+Use Go contexts to set deadlines or cancel polling externally:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+defer cancel()
+
+completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptions{
+	Interval: 5 * time.Second,
+})
+if err != nil {
+	// context.DeadlineExceeded if the 10-minute deadline is reached
+	log.Fatal(err)
+}
+```
+
+### Fire and Forget with Later Status Check
+
+For operations where you do not need to wait immediately:
+
+```go
+// Start the operation
+task, err := cli.Deployments().Deploy(ctx, manifest, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Printf("Deployment started as task #%d\n", task.ID)
+
+// ... do other work ...
+
+// Check status later
+current, err := cli.Tasks().Get(ctx, task.ID)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Printf("Task #%d is %s\n", current.ID, current.State)
+```
+
+### Task States
+
+| State | Description |
+|-------|-------------|
+| `queued` | Task is waiting to be processed |
+| `processing` | Task is currently running |
+| `done` | Task completed successfully |
+| `error` | Task completed with an error |
+| `cancelling` | Task cancellation is in progress |
+| `cancelled` | Task was cancelled |
+
 ## Error Handling
 
 API errors from the BOSH Director are returned as `*boshapi.APIError` values
@@ -275,6 +936,41 @@ if err != nil {
 		fmt.Println("Permission denied")
 	default:
 		fmt.Printf("Error: %v\n", err)
+	}
+}
+```
+
+### TaskError Extraction
+
+When `PollUntilComplete` returns an error because the task itself failed, you can
+extract the `*TaskError` to inspect the task details:
+
+```go
+completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	var taskErr *boshapi.TaskError
+	if errors.As(err, &taskErr) {
+		fmt.Printf("Task #%d failed with result: %s\n", taskErr.Task.ID, taskErr.Task.Result)
+
+		// Get the detailed debug output
+		output, _ := cli.Tasks().GetOutput(ctx, taskErr.Task.ID, &boshapi.TaskOutputOptions{
+			Type: "debug",
+		})
+		fmt.Println(output)
+	}
+}
+```
+
+### APIError Type Assertion
+
+For fine-grained error handling, unwrap the `*APIError` directly:
+
+```go
+_, err := cli.Deployments().Get(ctx, "nonexistent")
+if err != nil {
+	var apiErr *boshapi.APIError
+	if errors.As(err, &apiErr) {
+		fmt.Printf("API error code %d: %s\n", apiErr.Code, apiErr.Description)
 	}
 }
 ```
@@ -304,17 +1000,105 @@ if err != nil {
 | `ErrTaskFailed` | Task completed with error state |
 | `ErrNoUAAEndpoint` | UAA endpoint not found in Director info |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |
+| `ErrSkipTLSOnlyInDev` | SkipTLSVerify is only allowed in development environments |
 | `ErrNotImplemented` | Feature not yet implemented |
+
+## Retry Behavior
+
+The client automatically retries requests that fail with transient errors using
+exponential backoff.
+
+**Retried conditions:**
+
+- Connection errors (TCP reset, DNS failure, TLS handshake errors)
+
+- HTTP 5xx responses (server errors)
+
+- HTTP 429 responses (rate limiting)
+
+**Not retried:**
+
+- HTTP 4xx responses (except 429)
+
+- Context cancellation (`context.Canceled`, `context.DeadlineExceeded`)
+
+- Request body read errors
+
+**Configuration:**
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
+	ClientSecret: "admin-secret",
+	RetryMax:     5,                    // up to 5 retries
+	RetryWaitMin: 1 * time.Second,      // initial backoff
+	RetryWaitMax: 30 * time.Second,     // max backoff
+})
+```
+
+When `RetryMax` is 0 (the default), the retry behavior uses the defaults from
+`go-retryablehttp`.
+
+## Logging and Debugging
+
+Implement the `boshapi.Logger` interface to receive structured log output:
+
+```go
+type Logger interface {
+	Debug(msg string, fields map[string]interface{})
+	Info(msg string, fields map[string]interface{})
+	Warn(msg string, fields map[string]interface{})
+	Error(msg string, fields map[string]interface{})
+}
+```
+
+**Example implementation:**
+
+```go
+type myLogger struct{}
+
+func (l *myLogger) Debug(msg string, fields map[string]interface{}) {
+	log.Printf("[DEBUG] %s %v", msg, fields)
+}
+func (l *myLogger) Info(msg string, fields map[string]interface{}) {
+	log.Printf("[INFO]  %s %v", msg, fields)
+}
+func (l *myLogger) Warn(msg string, fields map[string]interface{}) {
+	log.Printf("[WARN]  %s %v", msg, fields)
+}
+func (l *myLogger) Error(msg string, fields map[string]interface{}) {
+	log.Printf("[ERROR] %s %v", msg, fields)
+}
+
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
+	ClientSecret: "admin-secret",
+	Logger:       &myLogger{},
+	Debug:        true, // enables verbose HTTP request/response logging
+})
+```
+
+When `Debug` is `true`, the client logs full HTTP request and response details
+including method, URL, status code, and timing. This is useful for diagnosing
+authentication issues, unexpected API responses, or network problems.
 
 ## Examples
 
 Three example programs are included in the `examples/` directory:
 
-- **[basic](examples/basic/main.go)** -- Connect to a Director, print info, and list deployments
+- **[basic](examples/basic/main.go)** -- Connect to a BOSH Director, print
+  director info (name, version, UUID, CPI), and list all deployments with their
+  associated releases and stemcells.
 
-- **[deployments](examples/deployments/main.go)** -- Inspect deployments with releases, stemcells, and instances
+- **[deployments](examples/deployments/main.go)** -- Inspect deployments in
+  detail: list all deployments, then for each one show the manifest, associated
+  releases, stemcells, and instance information.
 
-- **[tasks](examples/tasks/main.go)** -- List recent tasks and retrieve task output
+- **[tasks](examples/tasks/main.go)** -- List recent tasks filtered by state,
+  retrieve task output in different formats (debug, event, result), and
+  demonstrate task status checking.
 
 Run an example with:
 
@@ -360,7 +1144,7 @@ boshapi/
 ├── pkg/
 │   ├── boshapi/        # Public types, interfaces, and error helpers
 │   └── boshclient/     # Client constructors (New, NewWithClientCredentials, etc.)
-├── internal/
+├── internal/           # Not importable by consumers
 │   ├── client/         # Concrete resource client implementations
 │   ├── auth/           # UAA token management
 │   ├── http/           # HTTP client with retry, auth, and YAML support
@@ -374,6 +1158,10 @@ boshapi/
 ├── CONTRIBUTING.md
 └── CHANGELOG.md
 ```
+
+The `internal/` directory contains the concrete implementations and is not
+importable by external consumers. All public API surface is in `pkg/boshapi`
+(types and interfaces) and `pkg/boshclient` (constructors).
 
 ## License
 
