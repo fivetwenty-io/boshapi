@@ -26,11 +26,11 @@ type AuthOption struct {
 
 // Features represents enabled Director features.
 type Features struct {
-	DNSEnabled             bool               `json:"dns_enabled"`
-	ConfigServer           ConfigServerStatus `json:"config_server"`
-	LocalDNS               LocalDNSStatus     `json:"local_dns"`
-	SNATEnabled            bool               `json:"snapshots_enabled"`
-	CompiledPackageCache   CPCStatus          `json:"compiled_package_cache"`
+	DNSEnabled           bool               `json:"dns_enabled"`
+	ConfigServer         ConfigServerStatus `json:"config_server"`
+	LocalDNS             LocalDNSStatus     `json:"local_dns"`
+	SNATEnabled          bool               `json:"snapshots_enabled"`
+	CompiledPackageCache CPCStatus          `json:"compiled_package_cache"`
 }
 
 // ConfigServerStatus represents config server feature status.

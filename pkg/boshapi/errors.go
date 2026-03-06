@@ -19,12 +19,12 @@ func (e *APIError) Error() string {
 
 // Common BOSH Director error codes.
 const (
-	ErrorCodeNotAuthenticated  = 10000
-	ErrorCodeNotAuthorized     = 10001
-	ErrorCodeDirectorNotFound  = 20000
-	ErrorCodeBadRequest        = 40000
-	ErrorCodeServerError       = 50000
-	ErrorCodeTaskNotFound      = 60000
+	ErrorCodeNotAuthenticated   = 10000
+	ErrorCodeNotAuthorized      = 10001
+	ErrorCodeDirectorNotFound   = 20000
+	ErrorCodeBadRequest         = 40000
+	ErrorCodeServerError        = 50000
+	ErrorCodeTaskNotFound       = 60000
 	ErrorCodeDeploymentNotFound = 70000
 	ErrorCodeConfigTypeRequired = 190011
 	ErrorCodeConfigNameRequired = 190012
@@ -32,12 +32,12 @@ const (
 
 // Common BOSH API error types.
 var (
-	ErrNotAuthenticated  = &APIError{Code: ErrorCodeNotAuthenticated, Description: "Not authenticated"}
-	ErrNotAuthorized     = &APIError{Code: ErrorCodeNotAuthorized, Description: "Not authorized"}
-	ErrDirectorNotFound  = &APIError{Code: ErrorCodeDirectorNotFound, Description: "Director not found"}
-	ErrBadRequest        = &APIError{Code: ErrorCodeBadRequest, Description: "Bad request"}
-	ErrServerError       = &APIError{Code: ErrorCodeServerError, Description: "Server error"}
-	ErrTaskNotFound      = &APIError{Code: ErrorCodeTaskNotFound, Description: "Task not found"}
+	ErrNotAuthenticated   = &APIError{Code: ErrorCodeNotAuthenticated, Description: "Not authenticated"}
+	ErrNotAuthorized      = &APIError{Code: ErrorCodeNotAuthorized, Description: "Not authorized"}
+	ErrDirectorNotFound   = &APIError{Code: ErrorCodeDirectorNotFound, Description: "Director not found"}
+	ErrBadRequest         = &APIError{Code: ErrorCodeBadRequest, Description: "Bad request"}
+	ErrServerError        = &APIError{Code: ErrorCodeServerError, Description: "Server error"}
+	ErrTaskNotFound       = &APIError{Code: ErrorCodeTaskNotFound, Description: "Task not found"}
 	ErrDeploymentNotFound = &APIError{Code: ErrorCodeDeploymentNotFound, Description: "Deployment not found"}
 	ErrConfigTypeRequired = &APIError{Code: ErrorCodeConfigTypeRequired, Description: "Config type is required"}
 	ErrConfigNameRequired = &APIError{Code: ErrorCodeConfigNameRequired, Description: "Config name is required"}

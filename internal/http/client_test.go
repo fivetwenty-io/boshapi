@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	boshhttp "github.com/fivetwenty-io/boshapi/v1/internal/http"
+	boshhttp "github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

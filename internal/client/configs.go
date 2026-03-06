@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/fivetwenty-io/boshapi/v1/internal/http"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
+	"github.com/fivetwenty-io/boshapi/internal/http"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
 type configsClient struct {

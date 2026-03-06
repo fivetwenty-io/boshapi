@@ -2,30 +2,30 @@ package boshapi
 
 // Instance represents a BOSH deployment instance.
 type Instance struct {
-	AgentID       string   `json:"agent_id"`
-	CID           string   `json:"cid"`
-	Job           string   `json:"job"`
-	Index         int      `json:"index"`
-	ID            string   `json:"id"`
-	AZ            string   `json:"az"`
-	IPs           []string `json:"ips"`
-	VMType        string   `json:"vm_type"`
-	VMCreatedAt   string   `json:"vm_created_at"`
-	DiskCIDs      []string `json:"disk_cids"`
-	State         string   `json:"state"`
-	Bootstrap     bool     `json:"bootstrap"`
-	Ignore        bool     `json:"ignore"`
-	Processes     []Process `json:"processes,omitempty"`
-	Vitals        *Vitals   `json:"vitals,omitempty"`
-	ResurrectionPaused bool `json:"resurrection_paused"`
+	AgentID            string    `json:"agent_id"`
+	CID                string    `json:"cid"`
+	Job                string    `json:"job"`
+	Index              int       `json:"index"`
+	ID                 string    `json:"id"`
+	AZ                 string    `json:"az"`
+	IPs                []string  `json:"ips"`
+	VMType             string    `json:"vm_type"`
+	VMCreatedAt        string    `json:"vm_created_at"`
+	DiskCIDs           []string  `json:"disk_cids"`
+	State              string    `json:"state"`
+	Bootstrap          bool      `json:"bootstrap"`
+	Ignore             bool      `json:"ignore"`
+	Processes          []Process `json:"processes,omitempty"`
+	Vitals             *Vitals   `json:"vitals,omitempty"`
+	ResurrectionPaused bool      `json:"resurrection_paused"`
 }
 
 // InstanceDetail represents detailed instance information (from format=full).
 type InstanceDetail struct {
 	Instance
-	VMCID          string   `json:"vm_cid"`
-	DiskCID        string   `json:"disk_cid"`
-	Expects        *Expects `json:"expects,omitempty"`
+	VMCID   string   `json:"vm_cid"`
+	DiskCID string   `json:"disk_cid"`
+	Expects *Expects `json:"expects,omitempty"`
 }
 
 // Expects represents expected configuration for an instance.
@@ -37,11 +37,11 @@ type Expects struct {
 
 // Process represents a running process on an instance.
 type Process struct {
-	Name   string        `json:"name"`
-	State  string        `json:"state"`
-	Uptime *UptimeInfo   `json:"uptime,omitempty"`
-	Mem    *MemInfo      `json:"mem,omitempty"`
-	CPU    *CPUInfo      `json:"cpu,omitempty"`
+	Name   string      `json:"name"`
+	State  string      `json:"state"`
+	Uptime *UptimeInfo `json:"uptime,omitempty"`
+	Mem    *MemInfo    `json:"mem,omitempty"`
+	CPU    *CPUInfo    `json:"cpu,omitempty"`
 }
 
 // UptimeInfo represents process uptime.
@@ -97,12 +97,12 @@ type VitalsMem struct {
 
 // UpdateStateOptions represents options for updating instance state.
 type UpdateStateOptions struct {
-	NewState  string `json:"new_state"`
-	SkipDrain bool   `json:"skip_drain,omitempty"`
-	Fix       bool   `json:"fix,omitempty"`
-	DryRun    bool   `json:"dry_run,omitempty"`
-	Hard      bool   `json:"hard,omitempty"`
-	Canaries  string `json:"canaries,omitempty"`
+	NewState    string `json:"new_state"`
+	SkipDrain   bool   `json:"skip_drain,omitempty"`
+	Fix         bool   `json:"fix,omitempty"`
+	DryRun      bool   `json:"dry_run,omitempty"`
+	Hard        bool   `json:"hard,omitempty"`
+	Canaries    string `json:"canaries,omitempty"`
 	MaxInFlight string `json:"max_in_flight,omitempty"`
 }
 

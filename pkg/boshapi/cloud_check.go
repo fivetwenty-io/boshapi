@@ -28,6 +28,6 @@ type ScanAndFixRequest struct {
 
 // ScanAndFixJob represents a job to scan and fix.
 type ScanAndFixJob struct {
-	Name    string   `json:"name"`
-	Indices []int    `json:"indices"`
+	Name    string `json:"name"`
+	Indices []int  `json:"indices"`
 }

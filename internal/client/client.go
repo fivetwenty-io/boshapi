@@ -7,16 +7,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fivetwenty-io/boshapi/v1/internal/auth"
-	"github.com/fivetwenty-io/boshapi/v1/internal/constants"
-	"github.com/fivetwenty-io/boshapi/v1/internal/http"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
+	"github.com/fivetwenty-io/boshapi/internal/auth"
+	"github.com/fivetwenty-io/boshapi/internal/constants"
+	"github.com/fivetwenty-io/boshapi/internal/http"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
 // Client implements the boshapi.Client interface.
 // Static errors for err113 compliance.
 var (
-	ErrDirectorURLRequired      = errors.New("Director URL is required")
+	ErrDirectorURLRequired      = errors.New("director URL is required")
 	ErrNoTokenManagerConfigured = errors.New("no token manager configured")
 	ErrStaticTokenCannotRefresh = errors.New("static token cannot be refreshed")
 )

@@ -17,19 +17,19 @@ type DeploymentManifest struct {
 
 // DeployOptions represents options for deploying a manifest.
 type DeployOptions struct {
-	Recreate          bool   `json:"recreate,omitempty"`
-	RecreatePersistent bool  `json:"recreate_persistent_disks,omitempty"`
-	SkipDrain         string `json:"skip_drain,omitempty"`
-	Fix               bool   `json:"fix,omitempty"`
-	DryRun            bool   `json:"dry_run,omitempty"`
-	MaxInFlight       string `json:"max_in_flight,omitempty"`
-	Canaries          string `json:"canaries,omitempty"`
-	ContextID         string `json:"-"`
+	Recreate           bool   `json:"recreate,omitempty"`
+	RecreatePersistent bool   `json:"recreate_persistent_disks,omitempty"`
+	SkipDrain          string `json:"skip_drain,omitempty"`
+	Fix                bool   `json:"fix,omitempty"`
+	DryRun             bool   `json:"dry_run,omitempty"`
+	MaxInFlight        string `json:"max_in_flight,omitempty"`
+	Canaries           string `json:"canaries,omitempty"`
+	ContextID          string `json:"-"`
 }
 
 // DeleteDeploymentOptions represents options for deleting a deployment.
 type DeleteDeploymentOptions struct {
-	Force     bool `json:"force,omitempty"`
+	Force     bool   `json:"force,omitempty"`
 	ContextID string `json:"-"`
 }
 

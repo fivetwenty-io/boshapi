@@ -1,6 +1,6 @@
 # boshapi
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/fivetwenty-io/boshapi/v1.svg)](https://pkg.go.dev/github.com/fivetwenty-io/boshapi/v1)
+[![Go Reference](https://pkg.go.dev/badge/github.com/fivetwenty-io/boshapi.svg)](https://pkg.go.dev/github.com/fivetwenty-io/boshapi)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/fivetwenty-io/boshapi)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -54,7 +54,7 @@ testability and reducing mock boilerplate.
 ## Installation
 
 ```bash
-go get github.com/fivetwenty-io/boshapi/v1
+go get github.com/fivetwenty-io/boshapi
 ```
 
 Requires Go 1.26.0 or later.
@@ -70,8 +70,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshclient"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
+	"github.com/fivetwenty-io/boshapi/pkg/boshclient"
 )
 
 func main() {
@@ -180,8 +180,8 @@ graph TD
 
 ```go
 import (
-    "github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"    // types and interfaces
-    "github.com/fivetwenty-io/boshapi/v1/pkg/boshclient"  // constructors
+    "github.com/fivetwenty-io/boshapi/pkg/boshapi"    // types and interfaces
+    "github.com/fivetwenty-io/boshapi/pkg/boshclient"  // constructors
 )
 ```
 

@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	. "github.com/fivetwenty-io/boshapi/v1/internal/client"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
+	. "github.com/fivetwenty-io/boshapi/internal/client"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/require"
 )
 

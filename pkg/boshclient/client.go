@@ -10,8 +10,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fivetwenty-io/boshapi/v1/internal/client"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
+	"github.com/fivetwenty-io/boshapi/internal/client"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
 // New creates a new BOSH Director API client with automatic UAA discovery.

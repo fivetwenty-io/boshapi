@@ -4,18 +4,18 @@ import "net/url"
 
 // Event represents a BOSH Director event.
 type Event struct {
-	ID              string                 `json:"id"`
-	ParentID        string                 `json:"parent_id,omitempty"`
-	Timestamp       int64                  `json:"timestamp"`
-	User            string                 `json:"user"`
-	Action          string                 `json:"action"`
-	ObjectType      string                 `json:"object_type"`
-	ObjectName      string                 `json:"object_name"`
-	TaskID          string                 `json:"task"`
-	DeploymentName  string                 `json:"deployment"`
-	Instance        string                 `json:"instance"`
-	Context         map[string]interface{} `json:"context,omitempty"`
-	Error           string                 `json:"error,omitempty"`
+	ID             string                 `json:"id"`
+	ParentID       string                 `json:"parent_id,omitempty"`
+	Timestamp      int64                  `json:"timestamp"`
+	User           string                 `json:"user"`
+	Action         string                 `json:"action"`
+	ObjectType     string                 `json:"object_type"`
+	ObjectName     string                 `json:"object_name"`
+	TaskID         string                 `json:"task"`
+	DeploymentName string                 `json:"deployment"`
+	Instance       string                 `json:"instance"`
+	Context        map[string]interface{} `json:"context,omitempty"`
+	Error          string                 `json:"error,omitempty"`
 }
 
 // EventListOptions represents options for listing events.

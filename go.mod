@@ -1,4 +1,4 @@
-module github.com/fivetwenty-io/boshapi/v1
+module github.com/fivetwenty-io/boshapi
 
 go 1.26.0
 

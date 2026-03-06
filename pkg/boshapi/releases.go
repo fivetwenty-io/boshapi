@@ -47,10 +47,10 @@ type ReleaseGetOptions struct {
 
 // UploadReleaseOptions represents options for uploading a release.
 type UploadReleaseOptions struct {
-	URL     string `json:"location,omitempty"`
-	SHA1    string `json:"sha1,omitempty"`
-	Rebase  bool   `json:"rebase,omitempty"`
-	Fix     bool   `json:"fix,omitempty"`
+	URL    string `json:"location,omitempty"`
+	SHA1   string `json:"sha1,omitempty"`
+	Rebase bool   `json:"rebase,omitempty"`
+	Fix    bool   `json:"fix,omitempty"`
 }
 
 // DeleteReleaseOptions represents options for deleting a release.
@@ -61,13 +61,13 @@ type DeleteReleaseOptions struct {
 
 // ExportReleaseRequest represents a request to export a compiled release.
 type ExportReleaseRequest struct {
-	DeploymentName  string              `json:"deployment_name"`
-	ReleaseName     string              `json:"release_name"`
-	ReleaseVersion  string              `json:"release_version"`
-	StemcellOS      string              `json:"stemcell_os"`
-	StemcellVersion string              `json:"stemcell_version"`
-	SHA2            bool                `json:"sha2,omitempty"`
-	Jobs            []ExportReleaseJob  `json:"jobs,omitempty"`
+	DeploymentName  string             `json:"deployment_name"`
+	ReleaseName     string             `json:"release_name"`
+	ReleaseVersion  string             `json:"release_version"`
+	StemcellOS      string             `json:"stemcell_os"`
+	StemcellVersion string             `json:"stemcell_version"`
+	SHA2            bool               `json:"sha2,omitempty"`
+	Jobs            []ExportReleaseJob `json:"jobs,omitempty"`
 }
 
 // ExportReleaseJob represents a job to include in an exported release.

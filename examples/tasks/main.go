@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshapi"
-	"github.com/fivetwenty-io/boshapi/v1/pkg/boshclient"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
+	"github.com/fivetwenty-io/boshapi/pkg/boshclient"
 )
 
 func main() {

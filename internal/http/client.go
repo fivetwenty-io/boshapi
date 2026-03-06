@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/fivetwenty-io/boshapi/v1/internal/auth"
+	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/hashicorp/go-retryablehttp"
 )
 
