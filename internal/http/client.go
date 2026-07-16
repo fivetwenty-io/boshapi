@@ -198,6 +198,20 @@ func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, que
 	})
 }
 
+// PutYAML performs a PUT request with YAML body (Content-Type: text/yaml)
+// and query parameters. An empty yamlBody sends a zero-length body, which
+// the director treats as "use the stored manifest" on state-change routes.
+func (c *Client) PutYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
+	queryMap := urlValuesToMap(query)
+	return c.Do(ctx, &Request{
+		Method:      http.MethodPut,
+		Path:        path,
+		RawBody:     []byte(yamlBody),
+		ContentType: "text/yaml",
+		Query:       queryMap,
+	})
+}
+
 // Put performs a PUT request.
 func (c *Client) Put(ctx context.Context, path string, body interface{}) (*Response, error) {
 	return c.Do(ctx, &Request{Method: "PUT", Path: path, Body: body})
