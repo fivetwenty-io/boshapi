@@ -128,6 +128,7 @@ func TestDeploymentsClient_DeployWithOptions(t *testing.T) {
 		assert.Equal(t, "2", q.Get("canaries"))
 		assert.Equal(t, "5", q.Get("max_in_flight"))
 		assert.Equal(t, "2026-01-02T15:04:05Z", q.Get("recreate_vms_created_before"))
+		assert.Equal(t, "true", q.Get("force_latest_variables"))
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -151,6 +152,7 @@ func TestDeploymentsClient_DeployWithOptions(t *testing.T) {
 		Canaries:                 "2",
 		MaxInFlight:              "5",
 		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+		ForceLatestVariables:     true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 45, task.ID)

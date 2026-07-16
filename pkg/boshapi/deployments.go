@@ -29,7 +29,10 @@ type DeployOptions struct {
 	// RFC 3339 timestamp. Requires Recreate to be true. Supported by BOSH
 	// Director v283.0.0 and later.
 	RecreateVMsCreatedBefore string `json:"recreate_vms_created_before,omitempty"`
-	ContextID                string `json:"-"`
+	// ForceLatestVariables makes the director use the latest version of every
+	// variable instead of reusing versions from the previous deployment.
+	ForceLatestVariables bool   `json:"force_latest_variables,omitempty"`
+	ContextID            string `json:"-"`
 }
 
 // DeleteDeploymentOptions represents options for deleting a deployment.

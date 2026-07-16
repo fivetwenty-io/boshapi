@@ -132,6 +132,10 @@ func (o *DeployOptions) ToValues() url.Values {
 		values.Set("recreate_vms_created_before", o.RecreateVMsCreatedBefore)
 	}
 
+	if o.ForceLatestVariables {
+		values.Set("force_latest_variables", "true")
+	}
+
 	return values
 }
 
