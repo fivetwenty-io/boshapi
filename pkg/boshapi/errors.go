@@ -66,6 +66,9 @@ var (
 	// UpdateStateOptions.RecreateVMsCreatedBefore is used with a per-instance
 	// state change; the director only accepts it on job-level state changes.
 	ErrRecreateVMsCreatedBeforeJobLevelOnly = errors.New("recreate_vms_created_before is only supported for job-level state changes")
+	// ErrDiskNameRequired is returned when a dynamic disk operation is
+	// attempted with an empty disk name.
+	ErrDiskNameRequired = errors.New("disk name is required")
 )
 
 // IsNotFound checks if the error represents a not-found condition. It matches

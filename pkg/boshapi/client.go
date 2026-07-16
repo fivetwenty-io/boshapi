@@ -110,6 +110,11 @@ type OrphanedResourcesClient interface {
 	Networks() NetworksClient
 }
 
+// DynamicDiskOperationsClient provides access to dynamic disk operations.
+type DynamicDiskOperationsClient interface {
+	DynamicDisks() DynamicDisksClient
+}
+
 // MonitoringClient provides access to monitoring and lifecycle operations.
 type MonitoringClient interface {
 	Tasks() TasksClient
@@ -133,6 +138,7 @@ type ResourceClients interface {
 	ConfigurationClient
 	DiscoveryClient
 	OrphanedResourcesClient
+	DynamicDiskOperationsClient
 	MonitoringClient
 	VariablesDeploymentConfigsClient
 }

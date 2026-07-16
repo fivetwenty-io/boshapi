@@ -47,6 +47,7 @@ type Client struct {
 	errands           boshapi.ErrandsClient
 	cloudCheck        boshapi.CloudCheckClient
 	disks             boshapi.DisksClient
+	dynamicDisks      boshapi.DynamicDisksClient
 	snapshots         boshapi.SnapshotsClient
 	links             boshapi.LinksClient
 	linkProviders     boshapi.LinkProvidersClient
@@ -363,6 +364,11 @@ func (c *Client) Disks() boshapi.DisksClient {
 	return c.disks
 }
 
+// DynamicDisks implements boshapi.Client.DynamicDisks.
+func (c *Client) DynamicDisks() boshapi.DynamicDisksClient {
+	return c.dynamicDisks
+}
+
 // Snapshots implements boshapi.Client.Snapshots.
 func (c *Client) Snapshots() boshapi.SnapshotsClient {
 	return c.snapshots
@@ -450,6 +456,7 @@ func (c *Client) initializeResourceClients() {
 	c.errands = NewErrandsClient(c.httpClient)
 	c.cloudCheck = NewCloudCheckClient(c.httpClient)
 	c.disks = NewDisksClient(c.httpClient)
+	c.dynamicDisks = NewDynamicDisksClient(c.httpClient)
 	c.snapshots = NewSnapshotsClient(c.httpClient)
 	c.links = NewLinksClient(c.httpClient)
 	c.linkProviders = NewLinkProvidersClient(c.httpClient)
