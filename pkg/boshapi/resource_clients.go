@@ -24,6 +24,16 @@ type InstancesClient interface {
 	Start(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Restart(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Recreate(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	// StopInstance, StartInstance, RestartInstance, and RecreateInstance use
+	// the per-instance action routes
+	// (POST /deployments/{deployment}/instance_groups/{group}/{id}/actions/*).
+	// Unlike the state-change methods above, they act on exactly one instance
+	// and enqueue a single-instance director task. All operations return a
+	// task via 302 redirect.
+	StopInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *StopInstanceOptions) (*Task, error)
+	StartInstance(ctx context.Context, deployment, instanceGroup, indexOrID string) (*Task, error)
+	RestartInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *RestartInstanceOptions) (*Task, error)
+	RecreateInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *RecreateInstanceOptions) (*Task, error)
 	Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error
 	FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *LogOptions) (*Task, error)
 }

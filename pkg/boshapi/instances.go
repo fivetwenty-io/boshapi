@@ -117,6 +117,29 @@ type UpdateStateOptions struct {
 	RecreateVMsCreatedBefore string `json:"recreate_vms_created_before,omitempty"`
 }
 
+// StopInstanceOptions represents options for the per-instance stop action
+// (POST /deployments/{deployment}/instance_groups/{group}/{id}/actions/stop).
+type StopInstanceOptions struct {
+	SkipDrain bool `json:"skip_drain,omitempty"`
+	// Hard deletes the VM while keeping the persistent disk.
+	Hard bool `json:"hard,omitempty"`
+}
+
+// RestartInstanceOptions represents options for the per-instance restart
+// action.
+type RestartInstanceOptions struct {
+	SkipDrain bool `json:"skip_drain,omitempty"`
+}
+
+// RecreateInstanceOptions represents options for the per-instance recreate
+// action. Recreate is always a hard stop; the director enforces this.
+type RecreateInstanceOptions struct {
+	SkipDrain bool `json:"skip_drain,omitempty"`
+	// IgnoreUnresponsiveAgent proceeds with recreation even when the
+	// instance's agent does not respond.
+	IgnoreUnresponsiveAgent bool `json:"ignore_unresponsive_agent,omitempty"`
+}
+
 // LogOptions represents options for fetching instance logs.
 type LogOptions struct {
 	Type    string   `json:"type,omitempty"`    // "job" or "agent"

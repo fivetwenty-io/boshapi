@@ -341,6 +341,162 @@ func TestInstancesClient_UpdateJobStateInvalidRecreateVMsCreatedBefore(t *testin
 	assert.ErrorContains(t, err, "RFC 3339")
 }
 
+func TestInstancesClient_StopInstance(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/stop", r.URL.Path)
+
+		q := r.URL.Query()
+		assert.Equal(t, "true", q.Get("skip_drain"))
+		assert.Equal(t, "true", q.Get("hard"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    110,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().StopInstance(ctx, "cf", "web", "uuid-1", &boshapi.StopInstanceOptions{
+		SkipDrain: true,
+		Hard:      true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 110, task.ID)
+	assert.Equal(t, "queued", task.State)
+}
+
+func TestInstancesClient_StopInstanceNoOptions(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments/cf/instance_groups/web/0/actions/stop", r.URL.Path)
+		assert.Empty(t, r.URL.RawQuery)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    111,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().StopInstance(ctx, "cf", "web", "0", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 111, task.ID)
+}
+
+func TestInstancesClient_StartInstance(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/start", r.URL.Path)
+		assert.Empty(t, r.URL.RawQuery)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    112,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().StartInstance(ctx, "cf", "web", "uuid-1")
+	require.NoError(t, err)
+	assert.Equal(t, 112, task.ID)
+}
+
+func TestInstancesClient_RestartInstance(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/restart", r.URL.Path)
+		assert.Equal(t, "true", r.URL.Query().Get("skip_drain"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    113,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().RestartInstance(ctx, "cf", "web", "uuid-1", &boshapi.RestartInstanceOptions{
+		SkipDrain: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 113, task.ID)
+}
+
+func TestInstancesClient_RecreateInstance(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/recreate", r.URL.Path)
+
+		q := r.URL.Query()
+		assert.Equal(t, "true", q.Get("skip_drain"))
+		assert.Equal(t, "true", q.Get("ignore_unresponsive_agent"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    114,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().RecreateInstance(ctx, "cf", "web", "uuid-1", &boshapi.RecreateInstanceOptions{
+		SkipDrain:               true,
+		IgnoreUnresponsiveAgent: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 114, task.ID)
+}
+
+func TestInstancesClient_RecreateInstanceViaTaskRedirect(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/deployments/cf/instance_groups/web/uuid-1/actions/recreate", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/tasks/115")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/tasks/115", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    115,
+			State: "queued",
+		})
+	})
+
+	client, cleanup := setupTestClient(t, mux.ServeHTTP)
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().RecreateInstance(ctx, "cf", "web", "uuid-1", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 115, task.ID)
+}
+
 func TestInstancesClient_Ignore(t *testing.T) {
 	t.Parallel()
 

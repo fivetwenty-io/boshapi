@@ -166,6 +166,60 @@ func (c *instancesClient) Recreate(ctx context.Context, deployment, job, indexOr
 	return c.UpdateState(ctx, deployment, job, indexOrID, opts)
 }
 
+// postInstanceAction posts to a per-instance action route
+// (/deployments/{d}/instance_groups/{ig}/{id}/actions/{action}) and parses
+// the resulting task from the 302 redirect.
+func (c *instancesClient) postInstanceAction(ctx context.Context, deployment, instanceGroup, indexOrID, action string, query url.Values) (*boshapi.Task, error) {
+	path := fmt.Sprintf("/deployments/%s/instance_groups/%s/%s/actions/%s", deployment, instanceGroup, indexOrID, action)
+
+	resp, err := c.httpClient.PostWithQuery(ctx, path, nil, query)
+	if err != nil {
+		return nil, fmt.Errorf("%s instance %s/%s/%s: %w", action, deployment, instanceGroup, indexOrID, err)
+	}
+
+	var task boshapi.Task
+
+	if err := json.Unmarshal(resp.Body, &task); err != nil {
+		return nil, fmt.Errorf("parsing %s instance task: %w", action, err)
+	}
+
+	return &task, nil
+}
+
+func (c *instancesClient) StopInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *boshapi.StopInstanceOptions) (*boshapi.Task, error) {
+	var query url.Values
+
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
+	return c.postInstanceAction(ctx, deployment, instanceGroup, indexOrID, "stop", query)
+}
+
+func (c *instancesClient) StartInstance(ctx context.Context, deployment, instanceGroup, indexOrID string) (*boshapi.Task, error) {
+	return c.postInstanceAction(ctx, deployment, instanceGroup, indexOrID, "start", nil)
+}
+
+func (c *instancesClient) RestartInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *boshapi.RestartInstanceOptions) (*boshapi.Task, error) {
+	var query url.Values
+
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
+	return c.postInstanceAction(ctx, deployment, instanceGroup, indexOrID, "restart", query)
+}
+
+func (c *instancesClient) RecreateInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *boshapi.RecreateInstanceOptions) (*boshapi.Task, error) {
+	var query url.Values
+
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
+	return c.postInstanceAction(ctx, deployment, instanceGroup, indexOrID, "recreate", query)
+}
+
 func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error {
 	path := fmt.Sprintf("/deployments/%s/instance_groups/%s/%s/ignore", deployment, instanceGroup, indexOrID)
 

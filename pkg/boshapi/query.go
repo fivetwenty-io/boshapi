@@ -181,6 +181,50 @@ func (o *UpdateStateOptions) ToValues() url.Values {
 	return values
 }
 
+// ToValues converts StopInstanceOptions to url.Values. Zero-value fields are
+// omitted.
+func (o *StopInstanceOptions) ToValues() url.Values {
+	values := url.Values{}
+
+	if o.SkipDrain {
+		values.Set("skip_drain", "true")
+	}
+
+	if o.Hard {
+		values.Set("hard", "true")
+	}
+
+	return values
+}
+
+// ToValues converts RestartInstanceOptions to url.Values. Zero-value fields
+// are omitted.
+func (o *RestartInstanceOptions) ToValues() url.Values {
+	values := url.Values{}
+
+	if o.SkipDrain {
+		values.Set("skip_drain", "true")
+	}
+
+	return values
+}
+
+// ToValues converts RecreateInstanceOptions to url.Values. Zero-value fields
+// are omitted.
+func (o *RecreateInstanceOptions) ToValues() url.Values {
+	values := url.Values{}
+
+	if o.SkipDrain {
+		values.Set("skip_drain", "true")
+	}
+
+	if o.IgnoreUnresponsiveAgent {
+		values.Set("ignore_unresponsive_agent", "true")
+	}
+
+	return values
+}
+
 // DeploymentListOptions provides structured options for filtering deployment
 // lists.
 type DeploymentListOptions struct {
