@@ -95,6 +95,88 @@ func (o *TaskListOptions) ToValues() url.Values {
 	return values
 }
 
+// ToValues converts DeployOptions to url.Values. Zero-value fields are
+// omitted.
+func (o *DeployOptions) ToValues() url.Values {
+	values := url.Values{}
+
+	if o.Recreate {
+		values.Set("recreate", "true")
+	}
+
+	if o.RecreatePersistent {
+		values.Set("recreate_persistent_disks", "true")
+	}
+
+	if o.SkipDrain != "" {
+		values.Set("skip_drain", o.SkipDrain)
+	}
+
+	if o.Fix {
+		values.Set("fix", "true")
+	}
+
+	if o.DryRun {
+		values.Set("dry_run", "true")
+	}
+
+	if o.MaxInFlight != "" {
+		values.Set("max_in_flight", o.MaxInFlight)
+	}
+
+	if o.Canaries != "" {
+		values.Set("canaries", o.Canaries)
+	}
+
+	if o.RecreateVMsCreatedBefore != "" {
+		values.Set("recreate_vms_created_before", o.RecreateVMsCreatedBefore)
+	}
+
+	return values
+}
+
+// ToValues converts UpdateStateOptions to url.Values. Zero-value fields are
+// omitted. Hard combined with NewState "stopped" is translated to state
+// "detached".
+func (o *UpdateStateOptions) ToValues() url.Values {
+	values := url.Values{}
+
+	state := o.NewState
+	if o.Hard && state == "stopped" {
+		state = "detached"
+	}
+
+	if state != "" {
+		values.Set("state", state)
+	}
+
+	if o.SkipDrain {
+		values.Set("skip_drain", "true")
+	}
+
+	if o.Fix {
+		values.Set("fix", "true")
+	}
+
+	if o.DryRun {
+		values.Set("dry_run", "true")
+	}
+
+	if o.Canaries != "" {
+		values.Set("canaries", o.Canaries)
+	}
+
+	if o.MaxInFlight != "" {
+		values.Set("max_in_flight", o.MaxInFlight)
+	}
+
+	if o.RecreateVMsCreatedBefore != "" {
+		values.Set("recreate_vms_created_before", o.RecreateVMsCreatedBefore)
+	}
+
+	return values
+}
+
 // DeploymentListOptions provides structured options for filtering deployment
 // lists.
 type DeploymentListOptions struct {

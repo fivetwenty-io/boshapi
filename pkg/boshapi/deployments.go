@@ -15,7 +15,8 @@ type DeploymentManifest struct {
 	Manifest string `json:"manifest"`
 }
 
-// DeployOptions represents options for deploying a manifest.
+// DeployOptions represents options for deploying a manifest. Options are
+// transmitted as query parameters on POST /deployments.
 type DeployOptions struct {
 	Recreate           bool   `json:"recreate,omitempty"`
 	RecreatePersistent bool   `json:"recreate_persistent_disks,omitempty"`
@@ -24,7 +25,11 @@ type DeployOptions struct {
 	DryRun             bool   `json:"dry_run,omitempty"`
 	MaxInFlight        string `json:"max_in_flight,omitempty"`
 	Canaries           string `json:"canaries,omitempty"`
-	ContextID          string `json:"-"`
+	// RecreateVMsCreatedBefore limits recreation to VMs created before this
+	// RFC 3339 timestamp. Requires Recreate to be true. Supported by BOSH
+	// Director v283.0.0 and later.
+	RecreateVMsCreatedBefore string `json:"recreate_vms_created_before,omitempty"`
+	ContextID                string `json:"-"`
 }
 
 // DeleteDeploymentOptions represents options for deleting a deployment.

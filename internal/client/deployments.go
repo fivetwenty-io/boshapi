@@ -5,10 +5,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
+
+// validateRFC3339 checks that a recreate_vms_created_before value parses as
+// an RFC 3339 timestamp, mirroring the director's server-side validation.
+func validateRFC3339(timestamp string) error {
+	if _, err := time.Parse(time.RFC3339, timestamp); err != nil {
+		return fmt.Errorf("invalid RFC 3339 timestamp for recreate_vms_created_before: %w", err)
+	}
+
+	return nil
+}
+
+// validateDeployOptions applies the director's constraints on
+// recreate_vms_created_before before any request is sent.
+func validateDeployOptions(opts *boshapi.DeployOptions) error {
+	if opts == nil || opts.RecreateVMsCreatedBefore == "" {
+		return nil
+	}
+
+	if !opts.Recreate {
+		return boshapi.ErrRecreateVMsCreatedBeforeRequiresRecreate
+	}
+
+	return validateRFC3339(opts.RecreateVMsCreatedBefore)
+}
 
 type deploymentsClient struct {
 	httpClient *http.Client
@@ -48,8 +73,18 @@ func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.Depl
 }
 
 func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *boshapi.DeployOptions) (*boshapi.Task, error) {
+	if err := validateDeployOptions(opts); err != nil {
+		return nil, err
+	}
+
+	var query url.Values
+
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
 	// BOSH Deploy sends manifest as YAML body, receives 302 redirect to task
-	resp, err := c.httpClient.PostYAML(ctx, "/deployments", manifest, nil)
+	resp, err := c.httpClient.PostYAML(ctx, "/deployments", manifest, query)
 	if err != nil {
 		return nil, fmt.Errorf("deploying: %w", err)
 	}

@@ -16,6 +16,10 @@ type InstancesClient interface {
 	List(ctx context.Context, deployment string) ([]Instance, error)
 	ListDetailed(ctx context.Context, deployment string) (*Task, error)
 	UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
+	// UpdateJobState changes the state of all instances of a job; job may be
+	// "*" to target every job in the deployment. Unlike UpdateState, this
+	// job-level route accepts UpdateStateOptions.RecreateVMsCreatedBefore.
+	UpdateJobState(ctx context.Context, deployment, job string, opts *UpdateStateOptions) (*Task, error)
 	Stop(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Start(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Restart(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)

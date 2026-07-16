@@ -95,15 +95,26 @@ type VitalsMem struct {
 	Percent string `json:"percent"`
 }
 
-// UpdateStateOptions represents options for updating instance state.
+// UpdateStateOptions represents options for updating instance or job state.
+// Options are transmitted as query parameters on
+// PUT /deployments/{deployment}/jobs/{job}[/{index_or_id}].
 type UpdateStateOptions struct {
-	NewState    string `json:"new_state"`
-	SkipDrain   bool   `json:"skip_drain,omitempty"`
-	Fix         bool   `json:"fix,omitempty"`
-	DryRun      bool   `json:"dry_run,omitempty"`
-	Hard        bool   `json:"hard,omitempty"`
+	NewState  string `json:"new_state"`
+	SkipDrain bool   `json:"skip_drain,omitempty"`
+	Fix       bool   `json:"fix,omitempty"`
+	DryRun    bool   `json:"dry_run,omitempty"`
+	// Hard requests a hard stop (VM deleted, persistent disk kept). It is
+	// translated to state "detached" when NewState is "stopped".
+	Hard bool `json:"hard,omitempty"`
+	// Canaries and MaxInFlight only take effect on job-level state changes
+	// (UpdateJobState); the director ignores them on per-instance routes.
 	Canaries    string `json:"canaries,omitempty"`
 	MaxInFlight string `json:"max_in_flight,omitempty"`
+	// RecreateVMsCreatedBefore limits recreation to VMs created before this
+	// RFC 3339 timestamp. Requires NewState "recreate" and is only accepted
+	// by the director on job-level state changes (use UpdateJobState).
+	// Supported by BOSH Director v283.0.0 and later.
+	RecreateVMsCreatedBefore string `json:"recreate_vms_created_before,omitempty"`
 }
 
 // LogOptions represents options for fetching instance logs.

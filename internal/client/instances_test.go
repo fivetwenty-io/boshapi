@@ -76,10 +76,12 @@ func TestInstancesClient_Stop(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
+		assert.Equal(t, "stopped", r.URL.Query().Get("state"))
+		assert.Equal(t, "text/yaml", r.Header.Get("Content-Type"))
 
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
-		assert.Contains(t, string(body), `"new_state":"stopped"`)
+		assert.Empty(t, body)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -97,16 +99,36 @@ func TestInstancesClient_Stop(t *testing.T) {
 	assert.Equal(t, "queued", task.State)
 }
 
+func TestInstancesClient_StopHard(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
+		assert.Equal(t, "detached", r.URL.Query().Get("state"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    106,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().Stop(ctx, "cf", "web", "0", &boshapi.UpdateStateOptions{Hard: true})
+	require.NoError(t, err)
+	assert.Equal(t, 106, task.ID)
+}
+
 func TestInstancesClient_Start(t *testing.T) {
 	t.Parallel()
 
 	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
-
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		assert.Contains(t, string(body), `"new_state":"started"`)
+		assert.Equal(t, "started", r.URL.Query().Get("state"))
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -130,10 +152,7 @@ func TestInstancesClient_Restart(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
-
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		assert.Contains(t, string(body), `"new_state":"restart"`)
+		assert.Equal(t, "restart", r.URL.Query().Get("state"))
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -157,10 +176,7 @@ func TestInstancesClient_Recreate(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
-
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		assert.Contains(t, string(body), `"new_state":"recreate"`)
+		assert.Equal(t, "recreate", r.URL.Query().Get("state"))
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -176,6 +192,153 @@ func TestInstancesClient_Recreate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 104, task.ID)
 	assert.Equal(t, "queued", task.State)
+}
+
+func TestInstancesClient_UpdateStateWithOptions(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/0", r.URL.Path)
+
+		q := r.URL.Query()
+		assert.Equal(t, "recreate", q.Get("state"))
+		assert.Equal(t, "true", q.Get("skip_drain"))
+		assert.Equal(t, "true", q.Get("fix"))
+		assert.Equal(t, "true", q.Get("dry_run"))
+		assert.Equal(t, "1", q.Get("canaries"))
+		assert.Equal(t, "3", q.Get("max_in_flight"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    107,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().UpdateState(ctx, "cf", "web", "0", &boshapi.UpdateStateOptions{
+		NewState:    "recreate",
+		SkipDrain:   true,
+		Fix:         true,
+		DryRun:      true,
+		Canaries:    "1",
+		MaxInFlight: "3",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 107, task.ID)
+}
+
+func TestInstancesClient_UpdateStateRejectsRecreateVMsCreatedBefore(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("no request should be sent when client-side validation fails")
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	_, err := client.Instances().UpdateState(ctx, "cf", "web", "0", &boshapi.UpdateStateOptions{
+		NewState:                 "recreate",
+		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, boshapi.ErrRecreateVMsCreatedBeforeJobLevelOnly)
+}
+
+func TestInstancesClient_UpdateJobState(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web", r.URL.Path)
+		assert.Equal(t, "text/yaml", r.Header.Get("Content-Type"))
+
+		q := r.URL.Query()
+		assert.Equal(t, "recreate", q.Get("state"))
+		assert.Equal(t, "2026-01-02T15:04:05Z", q.Get("recreate_vms_created_before"))
+
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		assert.Empty(t, body)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    108,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().UpdateJobState(ctx, "cf", "web", &boshapi.UpdateStateOptions{
+		NewState:                 "recreate",
+		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 108, task.ID)
+}
+
+func TestInstancesClient_UpdateJobStateAllJobs(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/deployments/cf/jobs/*", r.URL.Path)
+		assert.Equal(t, "recreate", r.URL.Query().Get("state"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    109,
+			State: "queued",
+		})
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().UpdateJobState(ctx, "cf", "*", &boshapi.UpdateStateOptions{
+		NewState: "recreate",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 109, task.ID)
+}
+
+func TestInstancesClient_UpdateJobStateRecreateVMsCreatedBeforeRequiresRecreate(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("no request should be sent when client-side validation fails")
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	_, err := client.Instances().UpdateJobState(ctx, "cf", "web", &boshapi.UpdateStateOptions{
+		NewState:                 "started",
+		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, boshapi.ErrRecreateVMsCreatedBeforeRequiresRecreateState)
+}
+
+func TestInstancesClient_UpdateJobStateInvalidRecreateVMsCreatedBefore(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("no request should be sent when client-side validation fails")
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	_, err := client.Instances().UpdateJobState(ctx, "cf", "web", &boshapi.UpdateStateOptions{
+		NewState:                 "recreate",
+		RecreateVMsCreatedBefore: "not-a-timestamp",
+	})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "RFC 3339")
 }
 
 func TestInstancesClient_Ignore(t *testing.T) {

@@ -111,6 +111,88 @@ func TestDeploymentsClient_Deploy(t *testing.T) {
 	assert.Equal(t, "queued", task.State)
 }
 
+func TestDeploymentsClient_DeployWithOptions(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/deployments", r.URL.Path)
+		assert.Equal(t, "text/yaml", r.Header.Get("Content-Type"))
+
+		q := r.URL.Query()
+		assert.Equal(t, "true", q.Get("recreate"))
+		assert.Equal(t, "true", q.Get("recreate_persistent_disks"))
+		assert.Equal(t, "true", q.Get("fix"))
+		assert.Equal(t, "true", q.Get("dry_run"))
+		assert.Equal(t, "*", q.Get("skip_drain"))
+		assert.Equal(t, "2", q.Get("canaries"))
+		assert.Equal(t, "5", q.Get("max_in_flight"))
+		assert.Equal(t, "2026-01-02T15:04:05Z", q.Get("recreate_vms_created_before"))
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":          45,
+			"state":       "queued",
+			"description": "create deployment",
+		})
+	})
+
+	c, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := c.Deployments().Deploy(ctx, "---\nname: cf", &boshapi.DeployOptions{
+		Recreate:                 true,
+		RecreatePersistent:       true,
+		Fix:                      true,
+		DryRun:                   true,
+		SkipDrain:                "*",
+		Canaries:                 "2",
+		MaxInFlight:              "5",
+		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 45, task.ID)
+}
+
+func TestDeploymentsClient_DeployRecreateVMsCreatedBeforeRequiresRecreate(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("no request should be sent when client-side validation fails")
+	})
+
+	c, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	ctx := context.Background()
+	_, err := c.Deployments().Deploy(ctx, "---\nname: cf", &boshapi.DeployOptions{
+		RecreateVMsCreatedBefore: "2026-01-02T15:04:05Z",
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, boshapi.ErrRecreateVMsCreatedBeforeRequiresRecreate)
+}
+
+func TestDeploymentsClient_DeployInvalidRecreateVMsCreatedBefore(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("no request should be sent when client-side validation fails")
+	})
+
+	c, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	ctx := context.Background()
+	_, err := c.Deployments().Deploy(ctx, "---\nname: cf", &boshapi.DeployOptions{
+		Recreate:                 true,
+		RecreateVMsCreatedBefore: "not-a-timestamp",
+	})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "RFC 3339")
+}
+
 func TestDeploymentsClient_Delete(t *testing.T) {
 	t.Parallel()
 

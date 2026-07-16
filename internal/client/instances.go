@@ -19,6 +19,20 @@ func NewInstancesClient(httpClient *http.Client) boshapi.InstancesClient {
 	return &instancesClient{httpClient: httpClient}
 }
 
+// validateJobStateOptions applies the director's constraints on
+// recreate_vms_created_before before any request is sent.
+func validateJobStateOptions(opts *boshapi.UpdateStateOptions) error {
+	if opts == nil || opts.RecreateVMsCreatedBefore == "" {
+		return nil
+	}
+
+	if opts.NewState != "recreate" {
+		return boshapi.ErrRecreateVMsCreatedBeforeRequiresRecreateState
+	}
+
+	return validateRFC3339(opts.RecreateVMsCreatedBefore)
+}
+
 func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshapi.Instance, error) {
 	path := fmt.Sprintf("/deployments/%s/instances", deployment)
 
@@ -55,9 +69,23 @@ func (c *instancesClient) ListDetailed(ctx context.Context, deployment string) (
 }
 
 func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.UpdateStateOptions) (*boshapi.Task, error) {
+	var query url.Values
+
+	if opts != nil {
+		// The director only accepts recreate_vms_created_before on the
+		// job-level route; reject it here instead of letting it be ignored.
+		if opts.RecreateVMsCreatedBefore != "" {
+			return nil, boshapi.ErrRecreateVMsCreatedBeforeJobLevelOnly
+		}
+
+		query = opts.ToValues()
+	}
+
 	path := fmt.Sprintf("/deployments/%s/jobs/%s/%s", deployment, job, indexOrID)
 
-	resp, err := c.httpClient.Put(ctx, path, opts)
+	// State changes send options as query parameters with an empty YAML
+	// body; the director then applies the change to the stored manifest.
+	resp, err := c.httpClient.PutYAML(ctx, path, "", query)
 	if err != nil {
 		return nil, fmt.Errorf("updating state for %s/%s/%s: %w", deployment, job, indexOrID, err)
 	}
@@ -66,6 +94,33 @@ func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, inde
 
 	if err := json.Unmarshal(resp.Body, &task); err != nil {
 		return nil, fmt.Errorf("parsing update state task: %w", err)
+	}
+
+	return &task, nil
+}
+
+func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job string, opts *boshapi.UpdateStateOptions) (*boshapi.Task, error) {
+	if err := validateJobStateOptions(opts); err != nil {
+		return nil, err
+	}
+
+	var query url.Values
+
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
+	path := fmt.Sprintf("/deployments/%s/jobs/%s", deployment, job)
+
+	resp, err := c.httpClient.PutYAML(ctx, path, "", query)
+	if err != nil {
+		return nil, fmt.Errorf("updating job state for %s/%s: %w", deployment, job, err)
+	}
+
+	var task boshapi.Task
+
+	if err := json.Unmarshal(resp.Body, &task); err != nil {
+		return nil, fmt.Errorf("parsing update job state task: %w", err)
 	}
 
 	return &task, nil

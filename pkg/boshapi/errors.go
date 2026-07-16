@@ -54,6 +54,18 @@ var (
 	ErrSkipTLSOnlyInDev         = errors.New("skipTLS is only allowed in development environments")
 	ErrNoUAAEndpoint            = errors.New("no UAA endpoint found in director info")
 	ErrNotImplemented           = errors.New("not implemented")
+
+	// ErrRecreateVMsCreatedBeforeRequiresRecreate is returned when
+	// DeployOptions.RecreateVMsCreatedBefore is set without Recreate.
+	ErrRecreateVMsCreatedBeforeRequiresRecreate = errors.New("recreate_vms_created_before requires Recreate to be true")
+	// ErrRecreateVMsCreatedBeforeRequiresRecreateState is returned when
+	// UpdateStateOptions.RecreateVMsCreatedBefore is set with a state other
+	// than "recreate".
+	ErrRecreateVMsCreatedBeforeRequiresRecreateState = errors.New(`recreate_vms_created_before requires state "recreate"`)
+	// ErrRecreateVMsCreatedBeforeJobLevelOnly is returned when
+	// UpdateStateOptions.RecreateVMsCreatedBefore is used with a per-instance
+	// state change; the director only accepts it on job-level state changes.
+	ErrRecreateVMsCreatedBeforeJobLevelOnly = errors.New("recreate_vms_created_before is only supported for job-level state changes")
 )
 
 // IsNotFound checks if the error represents a not-found condition. It matches
