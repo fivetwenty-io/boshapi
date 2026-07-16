@@ -124,6 +124,81 @@ func TestDynamicDisksClient_Delete(t *testing.T) {
 	assert.Equal(t, 204, task.ID)
 }
 
+func TestDynamicDisksClient_ProvideValidation(t *testing.T) {
+	t.Parallel()
+
+	valid := func() *boshapi.ProvideDynamicDiskRequest {
+		return &boshapi.ProvideDynamicDiskRequest{
+			InstanceID:   "instance-uuid-1",
+			DiskName:     "my-disk",
+			DiskPoolName: "fast-disks",
+			DiskSize:     1024,
+		}
+	}
+
+	cases := []struct {
+		name    string
+		mutate  func(*boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest
+		wantErr error
+	}{
+		{
+			name: "nil request",
+			mutate: func(*boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest {
+				return nil
+			},
+			wantErr: boshapi.ErrProvideRequestRequired,
+		},
+		{
+			name: "empty instance ID",
+			mutate: func(r *boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest {
+				r.InstanceID = ""
+				return r
+			},
+			wantErr: boshapi.ErrInstanceIDRequired,
+		},
+		{
+			name: "empty disk name",
+			mutate: func(r *boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest {
+				r.DiskName = ""
+				return r
+			},
+			wantErr: boshapi.ErrDiskNameRequired,
+		},
+		{
+			name: "empty disk pool name",
+			mutate: func(r *boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest {
+				r.DiskPoolName = ""
+				return r
+			},
+			wantErr: boshapi.ErrDiskPoolNameRequired,
+		},
+		{
+			name: "zero disk size",
+			mutate: func(r *boshapi.ProvideDynamicDiskRequest) *boshapi.ProvideDynamicDiskRequest {
+				r.DiskSize = 0
+				return r
+			},
+			wantErr: boshapi.ErrDiskSizeInvalid,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				t.Error("no request should be sent when client-side validation fails")
+			})
+			defer cleanup()
+
+			ctx := context.Background()
+			_, err := client.DynamicDisks().Provide(ctx, tc.mutate(valid()))
+			require.Error(t, err)
+			assert.ErrorIs(t, err, tc.wantErr)
+		})
+	}
+}
+
 func TestDynamicDisksClient_DetachRequiresDiskName(t *testing.T) {
 	t.Parallel()
 

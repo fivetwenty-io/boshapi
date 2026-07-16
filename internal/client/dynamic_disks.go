@@ -18,7 +18,31 @@ func NewDynamicDisksClient(httpClient *http.Client) boshapi.DynamicDisksClient {
 	return &dynamicDisksClient{httpClient: httpClient}
 }
 
+// validateProvideRequest mirrors the director's required-field constraints
+// (all names non-empty, disk size at least 1) so invalid requests fail
+// before any request is sent.
+func validateProvideRequest(req *boshapi.ProvideDynamicDiskRequest) error {
+	switch {
+	case req == nil:
+		return boshapi.ErrProvideRequestRequired
+	case req.InstanceID == "":
+		return boshapi.ErrInstanceIDRequired
+	case req.DiskName == "":
+		return boshapi.ErrDiskNameRequired
+	case req.DiskPoolName == "":
+		return boshapi.ErrDiskPoolNameRequired
+	case req.DiskSize < 1:
+		return boshapi.ErrDiskSizeInvalid
+	}
+
+	return nil
+}
+
 func (c *dynamicDisksClient) Provide(ctx context.Context, req *boshapi.ProvideDynamicDiskRequest) (*boshapi.Task, error) {
+	if err := validateProvideRequest(req); err != nil {
+		return nil, err
+	}
+
 	resp, err := c.httpClient.Post(ctx, "/dynamic_disks/provide", req)
 	if err != nil {
 		return nil, fmt.Errorf("providing dynamic disk: %w", err)
