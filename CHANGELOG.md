@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.283.1] - 2026-07-16
+
+First tagged release. Tracks the BOSH Director API as of director v283.1.0.
+
 ### Added
 
 - Initial release of the BOSH Director API Go client library
@@ -32,3 +36,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - X-Bosh-Context-Id header support for tracking related operations
 
 - Example programs for basic usage, deployments, and tasks
+
+- `DynamicDisksClient` with `Provide`, `Detach`, and `Delete` operations for
+  the `/dynamic_disks` endpoints introduced in director v283.0.0
+
+- `RecreateVMsCreatedBefore` option on `DeployOptions` and
+  `UpdateStateOptions`, mapping to the `recreate_vms_created_before` query
+  parameter (director v283.0.0+) with client-side RFC 3339 and
+  recreate-state validation
+
+- `InstancesClient.UpdateJobState` for job-level state changes
+  (`PUT /deployments/{deployment}/jobs/{job}`, job may be `*`), the only
+  route that accepts `recreate_vms_created_before`
+
+- `PutYAML` HTTP helper for YAML `PUT` requests with query parameters
+
+### Fixed
+
+Relative to earlier untagged commits on `main`:
+
+- `DeploymentsClient.Deploy` now transmits `DeployOptions` as query
+  parameters; previously all deploy options were silently ignored
+
+- `InstancesClient.UpdateState` (and `Stop`/`Start`/`Restart`/`Recreate`) now
+  send state-change options as query parameters with an empty YAML body, as
+  the director expects; previously options were sent as a JSON body that the
+  director interpreted as a deployment manifest
+
+- `UpdateStateOptions.Hard` with state `stopped` now translates to state
+  `detached` (hard stop) instead of being ignored

@@ -8,7 +8,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Features
 
-- Complete API coverage with 29 typed resource client interfaces
+- Complete API coverage with 30 typed resource client interfaces (BOSH Director v283.1.0)
 
 - Type-safe interfaces for every BOSH Director endpoint
 
@@ -29,8 +29,9 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 ## Overview
 
 boshapi provides a complete, type-safe Go client for all BOSH Director REST API
-endpoints. It covers 29 resource client interfaces spanning deployments, releases,
-stemcells, configs, tasks, events, and more. The library handles OAuth2 and Basic
+endpoints, tracking BOSH Director v283.1.0. It covers 30 resource client
+interfaces spanning deployments, releases, stemcells, configs, tasks, events,
+dynamic disks, and more. The library handles OAuth2 and Basic
 authentication, automatic UAA endpoint discovery, async task polling, retry with
 backoff, and TLS configuration -- with only two direct dependencies
 (`go-retryablehttp` and `testify`).
@@ -128,6 +129,7 @@ graph TD
     Configuration["ConfigurationClient"]
     Discovery["DiscoveryClient"]
     OrphanedResources["OrphanedResourcesClient"]
+    DynamicDiskOps["DynamicDiskOperationsClient"]
     Monitoring["MonitoringClient"]
     VariablesConfigs["VariablesDeploymentConfigsClient"]
 
@@ -136,6 +138,7 @@ graph TD
     ResourceClients --> Configuration
     ResourceClients --> Discovery
     ResourceClients --> OrphanedResources
+    ResourceClients --> DynamicDiskOps
     ResourceClients --> Monitoring
     ResourceClients --> VariablesConfigs
 
@@ -164,6 +167,8 @@ graph TD
     OrphanedResources --> DisksClient
     OrphanedResources --> OrphanedVMsClient
     OrphanedResources --> NetworksClient
+
+    DynamicDiskOps --> DynamicDisksClient
 
     Monitoring --> TasksClient
     Monitoring --> EventsClient
@@ -384,6 +389,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `Instances()` | `InstancesClient` | `List(ctx, deployment string) ([]Instance, error)` |
 | | | `ListDetailed(ctx, deployment string) (*Task, error)` |
 | | | `UpdateState(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `UpdateJobState(ctx, deployment, job string, *UpdateStateOptions) (*Task, error)` |
 | | | `Stop(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
 | | | `Start(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
 | | | `Restart(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
@@ -464,6 +470,16 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `OrphanedVMs()` | `OrphanedVMsClient` | `List(ctx) ([]OrphanedVM, error)` |
 | `Networks()` | `NetworksClient` | `ListOrphaned(ctx) ([]OrphanedNetwork, error)` |
 | | | `DeleteOrphaned(ctx, name string) (*Task, error)` |
+
+### Dynamic Disks
+
+Requires BOSH Director v283.0.0 or later.
+
+| Accessor | Interface | Method Signatures |
+|----------|-----------|-------------------|
+| `DynamicDisks()` | `DynamicDisksClient` | `Provide(ctx, *ProvideDynamicDiskRequest) (*Task, error)` |
+| | | `Detach(ctx, diskName string) (*Task, error)` |
+| | | `Delete(ctx, diskName string) (*Task, error)` |
 
 ### Monitoring
 
