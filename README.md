@@ -394,6 +394,10 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Start(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
 | | | `Restart(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
 | | | `Recreate(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
+| | | `StopInstance(ctx, deployment, instanceGroup, indexOrID string, *StopInstanceOptions) (*Task, error)` |
+| | | `StartInstance(ctx, deployment, instanceGroup, indexOrID string) (*Task, error)` |
+| | | `RestartInstance(ctx, deployment, instanceGroup, indexOrID string, *RestartInstanceOptions) (*Task, error)` |
+| | | `RecreateInstance(ctx, deployment, instanceGroup, indexOrID string, *RecreateInstanceOptions) (*Task, error)` |
 | | | `Ignore(ctx, deployment, instanceGroup, indexOrID string, ignore bool) error` |
 | | | `FetchLogs(ctx, deployment, job, indexOrID string, *LogOptions) (*Task, error)` |
 | `VMs()` | `VMsClient` | `List(ctx, deployment string) ([]VM, error)` |
@@ -631,6 +635,29 @@ if err != nil {
 }
 
 _, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+The per-instance action routes act on exactly one instance and accept the
+director's action-specific options:
+
+```go
+// Stop one instance via the actions API (hard stop deletes the VM,
+// keeps the persistent disk)
+task, err := cli.Instances().StopInstance(ctx, deployment, "diego-cell", "uuid-1", &boshapi.StopInstanceOptions{
+	SkipDrain: true,
+	Hard:      true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+// Recreate one instance even if its agent is unresponsive
+task, err = cli.Instances().RecreateInstance(ctx, deployment, "diego-cell", "uuid-1", &boshapi.RecreateInstanceOptions{
+	IgnoreUnresponsiveAgent: true,
+})
 if err != nil {
 	log.Fatal(err)
 }

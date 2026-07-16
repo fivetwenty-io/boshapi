@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.283.2] - 2026-07-16
+
+### Added
+
+- `ForceLatestVariables` option on `DeployOptions`, mapping to the
+  `force_latest_variables` query parameter on `POST /deployments`
+
+- Per-instance action methods on `InstancesClient` — `StopInstance`,
+  `StartInstance`, `RestartInstance`, and `RecreateInstance` — covering
+  `POST /deployments/{deployment}/instance_groups/{group}/{id}/actions/*`
+  with the action-specific options (`skip_drain`, `hard`,
+  `ignore_unresponsive_agent`)
+
+- Client-side validation of required fields on `DynamicDisksClient.Provide`
+  (`instance_id`, `disk_name`, `disk_pool_name`, `disk_size` at least 1),
+  mirroring the director's constraints, with new sentinel errors
+  `ErrProvideRequestRequired`, `ErrInstanceIDRequired`,
+  `ErrDiskPoolNameRequired`, and `ErrDiskSizeInvalid`
+
 ## [0.283.1] - 2026-07-16
 
 First tagged release. Tracks the BOSH Director API as of director v283.1.0.
