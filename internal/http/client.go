@@ -347,20 +347,9 @@ func (c *Client) executeRequest(httpReq *retryablehttp.Request) (*Response, erro
 func (c *Client) handleResponse(ctx context.Context, response *Response, req *Request) (*Response, error) {
 	// Handle 302 task redirect.
 	if response.StatusCode == http.StatusFound {
-		location := response.Headers.Get("Location")
-		if location != "" {
-			matches := taskIDRegex.FindStringSubmatch(location)
-			if len(matches) >= 2 {
-				taskID, err := strconv.Atoi(matches[1])
-				if err == nil {
-					// Fetch the task details.
-					taskResp, err := c.Get(ctx, "/tasks/"+strconv.Itoa(taskID), nil)
-					if err != nil {
-						return nil, fmt.Errorf("fetching redirected task %d: %w", taskID, err)
-					}
-					return taskResp, nil
-				}
-			}
+		taskResp, handled, err := c.followTaskRedirect(ctx, response)
+		if handled {
+			return taskResp, err
 		}
 	}
 
@@ -375,11 +364,45 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		if err == nil {
 			retryReq := *req
 			retryReq.isRetry = true
+
 			return c.Do(ctx, &retryReq)
 		}
 	}
 
 	return response, c.parseError(response)
+}
+
+// taskIDRegexMatchCount is the expected number of taskIDRegex submatches:
+// the full match plus the captured task ID.
+const taskIDRegexMatchCount = 2
+
+// followTaskRedirect fetches the task referenced by a 302 Location header.
+// handled reports whether the Location header matched a task redirect;
+// when it does not, the caller falls through to normal status-code
+// handling using the original response.
+func (c *Client) followTaskRedirect(ctx context.Context, response *Response) (*Response, bool, error) {
+	location := response.Headers.Get("Location")
+	if location == "" {
+		return nil, false, nil
+	}
+
+	matches := taskIDRegex.FindStringSubmatch(location)
+	if len(matches) < taskIDRegexMatchCount {
+		return nil, false, nil
+	}
+
+	taskID, err := strconv.Atoi(matches[1])
+	if err == nil {
+		// Fetch the task details.
+		taskResp, getErr := c.Get(ctx, "/tasks/"+strconv.Itoa(taskID), nil)
+		if getErr != nil {
+			return nil, true, fmt.Errorf("fetching redirected task %d: %w", taskID, getErr)
+		}
+
+		return taskResp, true, nil
+	}
+
+	return nil, false, nil
 }
 
 // buildURL constructs the full URL.
