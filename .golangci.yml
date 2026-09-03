@@ -141,4 +141,5 @@ formatters:
 
 # Issues configuration
 issues:
-  max-same-issues: 3
+  max-same-issues: 0
+  max-issues-per-linter: 0
