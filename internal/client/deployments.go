@@ -56,6 +56,7 @@ func (c *deploymentsClient) List(ctx context.Context, opts *boshapi.DeploymentLi
 	if err := json.Unmarshal(resp.Body, &deployments); err != nil {
 		return nil, fmt.Errorf("parsing deployments: %w", err)
 	}
+
 	return deployments, nil
 }
 
@@ -69,6 +70,7 @@ func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.Depl
 	if err := json.Unmarshal(resp.Body, &manifest); err != nil {
 		return nil, fmt.Errorf("parsing deployment manifest: %w", err)
 	}
+
 	return &manifest, nil
 }
 
@@ -93,6 +95,7 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 	if err := json.Unmarshal(resp.Body, &task); err != nil {
 		return nil, fmt.Errorf("parsing deploy task: %w", err)
 	}
+
 	return &task, nil
 }
 
@@ -110,6 +113,7 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 	if err := json.Unmarshal(resp.Body, &task); err != nil {
 		return nil, fmt.Errorf("parsing delete task: %w", err)
 	}
+
 	return &task, nil
 }
 
@@ -127,5 +131,6 @@ func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opt
 	if err := json.Unmarshal(resp.Body, &diff); err != nil {
 		return nil, fmt.Errorf("parsing deployment diff: %w", err)
 	}
+
 	return &diff, nil
 }

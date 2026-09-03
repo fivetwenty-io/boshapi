@@ -38,6 +38,7 @@ func (c *tasksClient) List(ctx context.Context, opts *boshapi.TaskListOptions) (
 	if err := json.Unmarshal(resp.Body, &tasks); err != nil {
 		return nil, fmt.Errorf("parsing tasks: %w", err)
 	}
+
 	return tasks, nil
 }
 
@@ -51,6 +52,7 @@ func (c *tasksClient) Get(ctx context.Context, id int) (*boshapi.Task, error) {
 	if err := json.Unmarshal(resp.Body, &task); err != nil {
 		return nil, fmt.Errorf("parsing task: %w", err)
 	}
+
 	return &task, nil
 }
 
@@ -64,6 +66,7 @@ func (c *tasksClient) GetOutput(ctx context.Context, id int, opts *boshapi.TaskO
 	if err != nil {
 		return "", fmt.Errorf("getting task output: %w", err)
 	}
+
 	return string(resp.Body), nil
 }
 
@@ -73,6 +76,7 @@ func (c *tasksClient) Cancel(ctx context.Context, id int) error {
 	if err != nil {
 		return fmt.Errorf("cancelling task %d: %w", id, err)
 	}
+
 	return nil
 }
 

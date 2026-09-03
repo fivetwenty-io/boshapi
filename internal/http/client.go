@@ -123,6 +123,7 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return true, nil
 		}
+
 		return false, nil
 	}
 
@@ -173,6 +174,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 // Get performs a GET request.
 func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{Method: "GET", Path: path, Query: queryMap})
 }
 
@@ -184,12 +186,14 @@ func (c *Client) Post(ctx context.Context, path string, body interface{}) (*Resp
 // PostWithQuery performs a POST with JSON body and query parameters.
 func (c *Client) PostWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body, Query: queryMap})
 }
 
 // PostYAML performs a POST request with YAML body (Content-Type: text/yaml).
 func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{
 		Method:      http.MethodPost,
 		Path:        path,
@@ -204,6 +208,7 @@ func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, que
 // the director treats as "use the stored manifest" on state-change routes.
 func (c *Client) PutYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{
 		Method:      http.MethodPut,
 		Path:        path,
@@ -221,6 +226,7 @@ func (c *Client) Put(ctx context.Context, path string, body interface{}) (*Respo
 // PutWithQuery performs a PUT request with query parameters.
 func (c *Client) PutWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{Method: "PUT", Path: path, Body: body, Query: queryMap})
 }
 
@@ -232,6 +238,7 @@ func (c *Client) Delete(ctx context.Context, path string) (*Response, error) {
 // DeleteWithQuery performs a DELETE request with query parameters.
 func (c *Client) DeleteWithQuery(ctx context.Context, path string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
+
 	return c.Do(ctx, &Request{Method: "DELETE", Path: path, Query: queryMap})
 }
 
@@ -241,6 +248,7 @@ func (c *Client) GetWithRange(ctx context.Context, path string, query url.Values
 	headers := map[string]string{
 		"Range": fmt.Sprintf("bytes=%d-%d", rangeStart, rangeEnd),
 	}
+
 	return c.Do(ctx, &Request{Method: "GET", Path: path, Query: queryMap, Headers: headers})
 }
 
@@ -253,6 +261,7 @@ func (c *Client) GetAuthToken(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to get token: %w", err)
 	}
+
 	return token, nil
 }
 
@@ -268,6 +277,7 @@ func (c *Client) prepareBody(req *Request) (io.Reader, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshaling request body: %w", err)
 	}
+
 	return bytes.NewReader(bodyBytes), nil
 }
 
@@ -498,5 +508,6 @@ func urlValuesToMap(values url.Values) map[string]string {
 			result[k] = v[0]
 		}
 	}
+
 	return result
 }
