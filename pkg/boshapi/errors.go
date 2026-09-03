@@ -72,14 +72,14 @@ var (
 	// ErrProvideRequestRequired is returned when Provide is called with a nil
 	// request.
 	ErrProvideRequestRequired = errors.New("provide dynamic disk request is required")
-	// ErrInstanceIDRequired is returned when Provide is called with an empty
-	// instance ID.
+	// ErrInstanceIDRequired is returned when a dynamic disk operation that
+	// targets an instance is given an empty instance ID.
 	ErrInstanceIDRequired = errors.New("instance ID is required")
-	// ErrDiskPoolNameRequired is returned when Provide is called with an
-	// empty disk pool name.
+	// ErrDiskPoolNameRequired is returned when a dynamic disk operation is
+	// given an empty disk pool name.
 	ErrDiskPoolNameRequired = errors.New("disk pool name is required")
-	// ErrDiskSizeInvalid is returned when Provide is called with a disk size
-	// below 1.
+	// ErrDiskSizeInvalid is returned when a dynamic disk operation is given
+	// a disk size below 1.
 	ErrDiskSizeInvalid = errors.New("disk size must be at least 1")
 	// ErrCreateRequestRequired is returned when Create is called with a nil
 	// request.
