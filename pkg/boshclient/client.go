@@ -79,7 +79,7 @@ func discoverUAAEndpoint(ctx context.Context, directorURL string, skipTLS bool) 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 
-		return "", fmt.Errorf("director info request failed with status %d: %s", resp.StatusCode, string(body))
+		return "", fmt.Errorf("%w: status %d: %s", boshapi.ErrDirectorInfoRequest, resp.StatusCode, body)
 	}
 
 	var info struct {

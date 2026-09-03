@@ -93,6 +93,9 @@ var (
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
+	// ErrDirectorInfoRequest is returned when the Director's /info endpoint
+	// used for UAA discovery responds with a non-200 status.
+	ErrDirectorInfoRequest = errors.New("director info request failed")
 )
 
 // IsNotFound checks if the error represents a not-found condition. It matches
