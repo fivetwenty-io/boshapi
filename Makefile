@@ -253,7 +253,7 @@ deps: ## Download and verify dependencies
 .PHONY: deps-update
 deps-update: ## Update all dependencies to latest versions
 	@echo "$(GREEN)Updating dependencies...$(RESET)"
-	@go get -u ./...
+	@go get -u -t ./...
 	@go mod tidy
 	@echo "$(GREEN)✓ Dependencies updated$(RESET)"
 
