@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
+	"github.com/fivetwenty-io/boshapi/internal/constants"
 	"github.com/hashicorp/go-retryablehttp"
 )
 
@@ -100,7 +101,7 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 	retryClient := retryablehttp.NewClient()
 	retryClient.RetryMax = 3
 	retryClient.RetryWaitMin = 1 * time.Second
-	retryClient.RetryWaitMax = 30 * time.Second
+	retryClient.RetryWaitMax = constants.DefaultRetryWaitMax
 	retryClient.Logger = nil
 
 	// Don't follow redirects - we need to handle 302 task redirects manually.
@@ -354,7 +355,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 	}
 
 	// Handle success.
-	if response.StatusCode < 400 {
+	if response.StatusCode < constants.HTTPStatusBadRequest {
 		return response, nil
 	}
 
