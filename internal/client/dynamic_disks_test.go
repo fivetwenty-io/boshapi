@@ -381,6 +381,74 @@ func TestDynamicDisksClient_CreateViaTaskRedirect(t *testing.T) {
 	assert.Equal(t, 206, task.ID)
 }
 
+// dynamicDiskCreateValidationCase is one table row for
+// TestDynamicDisksClient_CreateValidation.
+type dynamicDiskCreateValidationCase struct {
+	name    string
+	mutate  func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest
+	wantErr error
+}
+
+// dynamicDiskCreateValidationCases builds the Create validation table. It is
+// factored out of TestDynamicDisksClient_CreateValidation so the test
+// function body only loops over the cases.
+func dynamicDiskCreateValidationCases() []dynamicDiskCreateValidationCase {
+	return []dynamicDiskCreateValidationCase{
+		{
+			name: "nil request",
+			mutate: func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				return nil
+			},
+			wantErr: boshapi.ErrCreateRequestRequired,
+		},
+		{
+			name: "empty deployment name",
+			mutate: func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				r.DeploymentName = ""
+
+				return r
+			},
+			wantErr: boshapi.ErrDeploymentNameRequired,
+		},
+		{
+			name: "empty AZ",
+			mutate: func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				r.AZ = ""
+
+				return r
+			},
+			wantErr: boshapi.ErrAZRequired,
+		},
+		{
+			name: "empty disk name",
+			mutate: func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				r.DiskName = ""
+
+				return r
+			},
+			wantErr: boshapi.ErrDiskNameRequired,
+		},
+		{
+			name: "empty disk pool name",
+			mutate: func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				r.DiskPoolName = ""
+
+				return r
+			},
+			wantErr: boshapi.ErrDiskPoolNameRequired,
+		},
+		{
+			name: "zero disk size",
+			mutate: func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+				r.DiskSize = 0
+
+				return r
+			},
+			wantErr: boshapi.ErrDiskSizeInvalid,
+		},
+	}
+}
+
 func TestDynamicDisksClient_CreateValidation(t *testing.T) {
 	t.Parallel()
 
@@ -394,40 +462,7 @@ func TestDynamicDisksClient_CreateValidation(t *testing.T) {
 		}
 	}
 
-	cases := []struct {
-		name    string
-		mutate  func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest
-		wantErr error
-	}{
-		{"nil request", func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest { return nil }, boshapi.ErrCreateRequestRequired},
-		{"empty deployment name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
-			r.DeploymentName = ""
-
-			return r
-		}, boshapi.ErrDeploymentNameRequired},
-		{"empty AZ", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
-			r.AZ = ""
-
-			return r
-		}, boshapi.ErrAZRequired},
-		{"empty disk name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
-			r.DiskName = ""
-
-			return r
-		}, boshapi.ErrDiskNameRequired},
-		{"empty disk pool name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
-			r.DiskPoolName = ""
-
-			return r
-		}, boshapi.ErrDiskPoolNameRequired},
-		{"zero disk size", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
-			r.DiskSize = 0
-
-			return r
-		}, boshapi.ErrDiskSizeInvalid},
-	}
-
-	for _, testCase := range cases {
+	for _, testCase := range dynamicDiskCreateValidationCases() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
