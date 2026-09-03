@@ -37,3 +37,21 @@ type ProvideDynamicDiskRequest struct {
 	// Metadata is optional metadata attached to the disk.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
+
+// CreateDynamicDiskRequest represents a request to create a dynamic disk in
+// a deployment's availability zone without attaching it. Supported by BOSH
+// Director v283.1.2 and later.
+type CreateDynamicDiskRequest struct {
+	// DeploymentName is the deployment that owns the disk.
+	DeploymentName string `json:"deployment_name"`
+	// AZ is the availability zone to create the disk in.
+	AZ string `json:"az"`
+	// DiskName is the unique name for the dynamic disk.
+	DiskName string `json:"disk_name"`
+	// DiskPoolName is the name of the disk pool to allocate from.
+	DiskPoolName string `json:"disk_pool_name"`
+	// DiskSize is the disk size in megabytes; must be at least 1.
+	DiskSize int `json:"disk_size"`
+	// Metadata is optional metadata attached to the disk.
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
+}

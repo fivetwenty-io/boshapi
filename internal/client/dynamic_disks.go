@@ -33,6 +33,47 @@ func (c *dynamicDisksClient) List(ctx context.Context) ([]boshapi.DynamicDisk, e
 	return disks, nil
 }
 
+// validateCreateRequest mirrors the director's required-field constraints
+// (all names non-empty, disk size at least 1) so invalid requests fail
+// before any request is sent.
+func validateCreateRequest(req *boshapi.CreateDynamicDiskRequest) error {
+	switch {
+	case req == nil:
+		return boshapi.ErrCreateRequestRequired
+	case req.DeploymentName == "":
+		return boshapi.ErrDeploymentNameRequired
+	case req.AZ == "":
+		return boshapi.ErrAZRequired
+	case req.DiskName == "":
+		return boshapi.ErrDiskNameRequired
+	case req.DiskPoolName == "":
+		return boshapi.ErrDiskPoolNameRequired
+	case req.DiskSize < 1:
+		return boshapi.ErrDiskSizeInvalid
+	}
+
+	return nil
+}
+
+func (c *dynamicDisksClient) Create(ctx context.Context, req *boshapi.CreateDynamicDiskRequest) (*boshapi.Task, error) {
+	if err := validateCreateRequest(req); err != nil {
+		return nil, err
+	}
+
+	resp, err := c.httpClient.Post(ctx, "/dynamic_disks", req)
+	if err != nil {
+		return nil, fmt.Errorf("creating dynamic disk: %w", err)
+	}
+
+	var task boshapi.Task
+
+	if err := json.Unmarshal(resp.Body, &task); err != nil {
+		return nil, fmt.Errorf("parsing create dynamic disk task: %w", err)
+	}
+
+	return &task, nil
+}
+
 // validateProvideRequest mirrors the director's required-field constraints
 // (all names non-empty, disk size at least 1) so invalid requests fail
 // before any request is sent.

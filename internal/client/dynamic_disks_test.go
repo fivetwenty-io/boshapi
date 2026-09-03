@@ -12,6 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// dynamicDiskMetadataFixture returns the metadata fixture shared by the
+// dynamic-disk tests, avoiding repeated "purpose"/"cache" string literals.
+func dynamicDiskMetadataFixture() map[string]interface{} {
+	return map[string]interface{}{"purpose": "cache"}
+}
+
 func TestDynamicDisksClient_List(t *testing.T) {
 	t.Parallel()
 
@@ -61,7 +67,7 @@ func TestDynamicDisksClient_List(t *testing.T) {
 	assert.Equal(t, 1024, first.Size)
 	assert.Equal(t, "fast-disks", first.DiskPoolName)
 	assert.Equal(t, "pve", first.CPI)
-	assert.Equal(t, map[string]interface{}{"purpose": "cache"}, first.Metadata) //nolint:goconst // mirrors the Provide test fixture value
+	assert.Equal(t, dynamicDiskMetadataFixture(), first.Metadata)
 
 	second := disks[1]
 	assert.Empty(t, second.Deployment)
@@ -101,7 +107,7 @@ func TestDynamicDisksClient_Provide(t *testing.T) {
 		assert.Equal(t, "my-disk", body["disk_name"])
 		assert.Equal(t, "fast-disks", body["disk_pool_name"])
 		assert.InDelta(t, 1024, body["disk_size"], 0)
-		assert.Equal(t, map[string]interface{}{"purpose": "cache"}, body["metadata"])
+		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -118,7 +124,7 @@ func TestDynamicDisksClient_Provide(t *testing.T) {
 		DiskName:     "my-disk",
 		DiskPoolName: "fast-disks",
 		DiskSize:     1024,
-		Metadata:     map[string]interface{}{"purpose": "cache"},
+		Metadata:     dynamicDiskMetadataFixture(),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 201, task.ID)
@@ -301,4 +307,139 @@ func TestDynamicDisksClient_DeleteRequiresDiskName(t *testing.T) {
 	_, err := client.DynamicDisks().Delete(ctx, "")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, boshapi.ErrDiskNameRequired)
+}
+
+func TestDynamicDisksClient_Create(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/dynamic_disks", req.URL.Path)
+		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+
+		var body map[string]interface{}
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		assert.Equal(t, "cf", body["deployment_name"])
+		assert.Equal(t, "z1", body["az"])
+		assert.Equal(t, "my-disk", body["disk_name"])
+		assert.Equal(t, "fast-disks", body["disk_pool_name"])
+		assert.InDelta(t, 1024, body["disk_size"], 0)
+		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    205,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Create(ctx, &boshapi.CreateDynamicDiskRequest{
+		DeploymentName: "cf",
+		AZ:             "z1",
+		DiskName:       "my-disk",
+		DiskPoolName:   "fast-disks",
+		DiskSize:       1024,
+		Metadata:       dynamicDiskMetadataFixture(),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 205, task.ID)
+	assert.Equal(t, "queued", task.State)
+}
+
+func TestDynamicDisksClient_CreateViaTaskRedirect(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/dynamic_disks", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/tasks/206")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/tasks/206", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(w).Encode(boshapi.Task{
+			ID:    206,
+			State: "queued",
+		}))
+	})
+
+	client, cleanup := setupTestClient(t, mux.ServeHTTP)
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Create(ctx, &boshapi.CreateDynamicDiskRequest{
+		DeploymentName: "cf",
+		AZ:             "z1",
+		DiskName:       "my-disk",
+		DiskPoolName:   "fast-disks",
+		DiskSize:       1024,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 206, task.ID)
+}
+
+func TestDynamicDisksClient_CreateValidation(t *testing.T) {
+	t.Parallel()
+
+	valid := func() *boshapi.CreateDynamicDiskRequest {
+		return &boshapi.CreateDynamicDiskRequest{
+			DeploymentName: "cf",
+			AZ:             "z1",
+			DiskName:       "my-disk",
+			DiskPoolName:   "fast-disks",
+			DiskSize:       1024,
+		}
+	}
+
+	cases := []struct {
+		name    string
+		mutate  func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest
+		wantErr error
+	}{
+		{"nil request", func(*boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest { return nil }, boshapi.ErrCreateRequestRequired},
+		{"empty deployment name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+			r.DeploymentName = ""
+
+			return r
+		}, boshapi.ErrDeploymentNameRequired},
+		{"empty AZ", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+			r.AZ = ""
+
+			return r
+		}, boshapi.ErrAZRequired},
+		{"empty disk name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+			r.DiskName = ""
+
+			return r
+		}, boshapi.ErrDiskNameRequired},
+		{"empty disk pool name", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+			r.DiskPoolName = ""
+
+			return r
+		}, boshapi.ErrDiskPoolNameRequired},
+		{"zero disk size", func(r *boshapi.CreateDynamicDiskRequest) *boshapi.CreateDynamicDiskRequest {
+			r.DiskSize = 0
+
+			return r
+		}, boshapi.ErrDiskSizeInvalid},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				t.Error("no request should be sent when client-side validation fails")
+			})
+			defer cleanup()
+
+			ctx := context.Background()
+			_, err := client.DynamicDisks().Create(ctx, testCase.mutate(valid()))
+			require.Error(t, err)
+			assert.ErrorIs(t, err, testCase.wantErr)
+		})
+	}
 }

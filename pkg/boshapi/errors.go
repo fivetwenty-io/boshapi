@@ -81,6 +81,15 @@ var (
 	// ErrDiskSizeInvalid is returned when Provide is called with a disk size
 	// below 1.
 	ErrDiskSizeInvalid = errors.New("disk size must be at least 1")
+	// ErrCreateRequestRequired is returned when Create is called with a nil
+	// request.
+	ErrCreateRequestRequired = errors.New("create dynamic disk request is required")
+	// ErrDeploymentNameRequired is returned when Create is called with an
+	// empty deployment name.
+	ErrDeploymentNameRequired = errors.New("deployment name is required")
+	// ErrAZRequired is returned when Create is called with an empty
+	// availability zone.
+	ErrAZRequired = errors.New("availability zone is required")
 )
 
 // IsNotFound checks if the error represents a not-found condition. It matches
