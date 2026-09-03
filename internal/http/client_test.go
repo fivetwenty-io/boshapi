@@ -3,7 +3,6 @@ package http_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,13 +34,13 @@ func (s *staticToken) SetToken(token string, expiresAt time.Time) {
 func TestClient_Get_Success(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/test", r.URL.Path)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/test", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{"key":"value"}`)
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{"key":"value"}`)
 	}))
 	defer server.Close()
 
@@ -61,20 +60,23 @@ func TestClient_Get_Success(t *testing.T) {
 func TestClient_Post_JSON(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
 
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		defer r.Body.Close()
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		defer func() {
+			assert.NoError(t, req.Body.Close())
+		}()
 
 		var payload map[string]interface{}
 		err = json.Unmarshal(body, &payload)
 		assert.NoError(t, err, "request body should be valid JSON")
 
-		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusCreated)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -90,18 +92,21 @@ func TestClient_Post_JSON(t *testing.T) {
 func TestClient_PostYAML(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "text/yaml", r.Header.Get("Content-Type"))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "text/yaml", req.Header.Get("Content-Type"))
 
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		defer r.Body.Close()
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		defer func() {
+			assert.NoError(t, req.Body.Close())
+		}()
 
 		assert.Equal(t, "name: cf", string(body))
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -116,11 +121,11 @@ func TestClient_PostYAML(t *testing.T) {
 func TestClient_Put(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -135,11 +140,11 @@ func TestClient_Put(t *testing.T) {
 func TestClient_Delete(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -155,13 +160,13 @@ func TestClient_TaskRedirect(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/deployments", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "/tasks/42")
-		w.WriteHeader(http.StatusFound)
+	mux.HandleFunc("/deployments", func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Location", "/tasks/42")
+		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/42", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"id": 42, "state": "queued"})
+	mux.HandleFunc("/tasks/42", func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, map[string]interface{}{"id": 42, "state": "queued"})
 	})
 
 	server := httptest.NewServer(mux)
@@ -176,17 +181,17 @@ func TestClient_TaskRedirect(t *testing.T) {
 	var result map[string]interface{}
 	err = json.Unmarshal(resp.Body, &result)
 	require.NoError(t, err)
-	assert.Equal(t, float64(42), result["id"])
+	assert.InDelta(t, float64(42), result["id"], 0)
 	assert.Equal(t, "queued", result["state"])
 }
 
 func TestClient_ErrorParsing(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"code":20000,"description":"Director not found"}`)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":20000,"description":"Director not found"}`)
 	}))
 	defer server.Close()
 
@@ -201,12 +206,12 @@ func TestClient_ErrorParsing(t *testing.T) {
 func TestClient_AuthHeader_Bearer(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authHeader := r.Header.Get("Authorization")
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		authHeader := req.Header.Get("Authorization")
 		assert.Equal(t, "Bearer test-bearer-token", authHeader)
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -222,14 +227,14 @@ func TestClient_AuthHeader_Bearer(t *testing.T) {
 func TestClient_BasicAuth(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, pass, ok := r.BasicAuth()
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		user, pass, ok := req.BasicAuth()
 		assert.True(t, ok, "Basic auth should be present")
 		assert.Equal(t, "user", user)
 		assert.Equal(t, "pass", pass)
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -244,11 +249,11 @@ func TestClient_BasicAuth(t *testing.T) {
 func TestClient_ContextID_Header(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "ctx-123", r.Header.Get("X-Bosh-Context-Id"))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "ctx-123", req.Header.Get("X-Bosh-Context-Id"))
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -263,12 +268,12 @@ func TestClient_ContextID_Header(t *testing.T) {
 func TestClient_GetWithRange(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "bytes=0-1000", r.Header.Get("Range"))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "bytes=0-1000", req.Header.Get("Range"))
 
-		w.WriteHeader(http.StatusPartialContent)
-		fmt.Fprint(w, "partial content here")
+		writer.WriteHeader(http.StatusPartialContent)
+		writeString(t, writer, "partial content here")
 	}))
 	defer server.Close()
 
@@ -284,11 +289,11 @@ func TestClient_GetWithRange(t *testing.T) {
 func TestClient_QueryParams(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "val1", r.URL.Query().Get("key"))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "val1", req.URL.Query().Get("key"))
 
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `{"results":[]}`)
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, `{"results":[]}`)
 	}))
 	defer server.Close()
 
@@ -309,8 +314,7 @@ func TestClient_EscapedPathSegment(t *testing.T) {
 		assert.Equal(t, "/deployments/a/b c", req.URL.Path)
 
 		writer.WriteHeader(http.StatusOK)
-		_, writeErr := fmt.Fprint(writer, `{}`)
-		assert.NoError(t, writeErr)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -330,8 +334,7 @@ func TestClient_PlainPathUnchanged(t *testing.T) {
 		assert.Equal(t, "/deployments/plain", req.URL.Path)
 
 		writer.WriteHeader(http.StatusOK)
-		_, writeErr := fmt.Fprint(writer, `{}`)
-		assert.NoError(t, writeErr)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
@@ -351,8 +354,7 @@ func TestClient_EscapedPathWithQuery(t *testing.T) {
 		assert.Equal(t, "key=val1", req.URL.RawQuery)
 
 		writer.WriteHeader(http.StatusOK)
-		_, writeErr := fmt.Fprint(writer, `{}`)
-		assert.NoError(t, writeErr)
+		writeString(t, writer, `{}`)
 	}))
 	defer server.Close()
 
