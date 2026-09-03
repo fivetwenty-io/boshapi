@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,19 +13,19 @@ import (
 func TestErrandsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/errands", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/errands", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Errand{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Errand{
 			{Name: "smoke-tests"},
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	errands, err := c.Errands().List(ctx, "cf")
+	errands, err := client.Errands().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, errands, 1)
 	assert.Equal(t, "smoke-tests", errands[0].Name)
@@ -35,18 +34,18 @@ func TestErrandsClient_List(t *testing.T) {
 func TestErrandsClient_Run(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/deployments/cf/errands/smoke-tests/runs", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/deployments/cf/errands/smoke-tests/runs", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 60, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 60, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Errands().Run(ctx, "cf", "smoke-tests", &boshapi.RunErrandOptions{})
+	task, err := client.Errands().Run(ctx, "cf", "smoke-tests", &boshapi.RunErrandOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 60, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }

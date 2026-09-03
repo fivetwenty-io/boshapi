@@ -2,8 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -17,60 +15,60 @@ import (
 func TestTasksClient_List(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/tasks", r.URL.Path)
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/tasks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode([]map[string]interface{}{
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, []map[string]interface{}{
 			{
-				"id":          1,
-				"state":       "done",
-				"description": "create deployment",
-				"user":        "admin",
+				"id":                 1,
+				taskFieldState:       taskStateDone,
+				taskFieldDescription: taskDescriptionCreate,
+				"user":               testUserAdmin,
 			},
 		})
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
-	tasks, err := c.Tasks().List(ctx, nil)
+	tasks, err := client.Tasks().List(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, tasks, 1)
 
 	task := tasks[0]
 	assert.Equal(t, 1, task.ID)
-	assert.Equal(t, "done", task.State)
-	assert.Equal(t, "create deployment", task.Description)
-	assert.Equal(t, "admin", task.User)
+	assert.Equal(t, taskStateDone, task.State)
+	assert.Equal(t, taskDescriptionCreate, task.Description)
+	assert.Equal(t, testUserAdmin, task.User)
 }
 
 func TestTasksClient_ListWithOptions(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/tasks", r.URL.Path)
-		assert.Equal(t, "done", r.URL.Query().Get("state"))
-		assert.Equal(t, "5", r.URL.Query().Get("limit"))
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/tasks", req.URL.Path)
+		assert.Equal(t, taskStateDone, req.URL.Query().Get(taskFieldState))
+		assert.Equal(t, "5", req.URL.Query().Get("limit"))
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode([]map[string]interface{}{})
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, []map[string]interface{}{})
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
 	opts := &boshapi.TaskListOptions{
-		State: "done",
+		State: taskStateDone,
 		Limit: 5,
 	}
-	tasks, err := c.Tasks().List(ctx, opts)
+	tasks, err := client.Tasks().List(ctx, opts)
 	require.NoError(t, err)
 	assert.NotNil(t, tasks)
 }
@@ -78,24 +76,24 @@ func TestTasksClient_ListWithOptions(t *testing.T) {
 func TestTasksClient_Get(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/tasks/42", r.URL.Path)
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/tasks/42", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"id":          42,
-			"state":       "processing",
-			"description": "deploy",
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, map[string]interface{}{
+			"id":                 42,
+			taskFieldState:       "processing",
+			taskFieldDescription: "deploy",
 		})
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Tasks().Get(ctx, 42)
+	task, err := client.Tasks().Get(ctx, 42)
 	require.NoError(t, err)
 	assert.Equal(t, 42, task.ID)
 	assert.Equal(t, "processing", task.State)
@@ -105,21 +103,21 @@ func TestTasksClient_Get(t *testing.T) {
 func TestTasksClient_GetOutput(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/tasks/42/output", r.URL.Path)
-		assert.Equal(t, "event", r.URL.Query().Get("type"))
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/tasks/42/output", req.URL.Path)
+		assert.Equal(t, "event", req.URL.Query().Get("type"))
 
-		w.Header().Set("Content-Type", "text/plain")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, "task output log")
+		writer.Header().Set("Content-Type", "text/plain")
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, "task output log")
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
-	output, err := c.Tasks().GetOutput(ctx, 42, &boshapi.TaskOutputOptions{Type: "event"})
+	output, err := client.Tasks().GetOutput(ctx, 42, &boshapi.TaskOutputOptions{Type: "event"})
 	require.NoError(t, err)
 	assert.Equal(t, "task output log", output)
 }
@@ -127,18 +125,18 @@ func TestTasksClient_GetOutput(t *testing.T) {
 func TestTasksClient_Cancel(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/tasks/42", r.URL.Path)
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/tasks/42", req.URL.Path)
 
-		w.WriteHeader(http.StatusNoContent)
+		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
-	err := c.Tasks().Cancel(ctx, 42)
+	err := client.Tasks().Cancel(ctx, 42)
 	require.NoError(t, err)
 }
 
@@ -147,27 +145,27 @@ func TestTasksClient_PollUntilComplete_Done(t *testing.T) {
 
 	var callCount int64
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		count := atomic.AddInt64(&callCount, 1)
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
 
 		if count == 1 {
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"id":    1,
-				"state": "processing",
+			writeJSON(t, writer, map[string]interface{}{
+				"id":           1,
+				taskFieldState: "processing",
 			})
 		} else {
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"id":     1,
-				"state":  "done",
-				"result": "ok",
+			writeJSON(t, writer, map[string]interface{}{
+				"id":           1,
+				taskFieldState: taskStateDone,
+				"result":       "ok",
 			})
 		}
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
@@ -176,26 +174,26 @@ func TestTasksClient_PollUntilComplete_Done(t *testing.T) {
 		Timeout:  5 * time.Second,
 	}
 
-	task, err := c.Tasks().PollUntilComplete(ctx, 1, opts)
+	task, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
 	require.NoError(t, err)
-	assert.Equal(t, "done", task.State)
+	assert.Equal(t, taskStateDone, task.State)
 	assert.Equal(t, "ok", task.Result)
 }
 
 func TestTasksClient_PollUntilComplete_Error(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"id":     1,
-			"state":  "error",
-			"result": "failed",
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, map[string]interface{}{
+			"id":           1,
+			taskFieldState: "error",
+			"result":       "failed",
 		})
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
@@ -204,24 +202,26 @@ func TestTasksClient_PollUntilComplete_Error(t *testing.T) {
 		Timeout:  5 * time.Second,
 	}
 
-	_, err := c.Tasks().PollUntilComplete(ctx, 1, opts)
+	_, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
 	require.Error(t, err)
-	assert.IsType(t, &boshapi.TaskError{}, err)
+
+	var taskErr *boshapi.TaskError
+	assert.ErrorAs(t, err, &taskErr)
 }
 
 func TestTasksClient_PollUntilComplete_Cancelled(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"id":    1,
-			"state": "cancelled",
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, map[string]interface{}{
+			"id":           1,
+			taskFieldState: "cancelled",
 		})
 	})
 
-	c, cleanup := setupTestClient(t, handler)
+	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
 	ctx := context.Background()
@@ -230,7 +230,7 @@ func TestTasksClient_PollUntilComplete_Cancelled(t *testing.T) {
 		Timeout:  5 * time.Second,
 	}
 
-	_, err := c.Tasks().PollUntilComplete(ctx, 1, opts)
+	_, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, boshapi.ErrTaskCancelled)
 }

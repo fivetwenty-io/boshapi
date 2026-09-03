@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,31 +13,31 @@ import (
 func TestCloudCheckClient_Scan(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/deployments/cf/scans", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/deployments/cf/scans", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 101, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 101, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.CloudCheck().Scan(ctx, "cf")
+	task, err := client.CloudCheck().Scan(ctx, "cf")
 	require.NoError(t, err)
 	assert.Equal(t, 101, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestCloudCheckClient_ListProblems(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/problems", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/problems", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Problem{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Problem{
 			{
 				ID:          1,
 				Type:        "unresponsive_agent",
@@ -55,7 +54,7 @@ func TestCloudCheckClient_ListProblems(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	problems, err := c.CloudCheck().ListProblems(ctx, "cf")
+	problems, err := client.CloudCheck().ListProblems(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, problems, 1)
 	assert.Equal(t, 1, problems[0].ID)
@@ -69,43 +68,43 @@ func TestCloudCheckClient_ListProblems(t *testing.T) {
 func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/deployments/cf/problems", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
+		assert.Equal(t, "/deployments/cf/problems", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 102, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 102, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.CloudCheck().ResolveProblems(ctx, "cf", &boshapi.ResolveProblemsRequest{
+	task, err := client.CloudCheck().ResolveProblems(ctx, "cf", &boshapi.ResolveProblemsRequest{
 		Resolutions: map[string]string{"1": "recreate_vm"},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 102, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestCloudCheckClient_ScanAndFix(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/deployments/cf/scan_and_fix", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
+		assert.Equal(t, "/deployments/cf/scan_and_fix", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 103, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 103, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.CloudCheck().ScanAndFix(ctx, "cf", &boshapi.ScanAndFixRequest{
+	task, err := client.CloudCheck().ScanAndFix(ctx, "cf", &boshapi.ScanAndFixRequest{
 		Jobs: []boshapi.ScanAndFixJob{
-			{Name: "web", Indices: []int{0}},
+			{Name: testJobWeb, Indices: []int{0}},
 		},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 103, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }

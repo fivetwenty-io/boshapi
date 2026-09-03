@@ -2,10 +2,8 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -16,14 +14,14 @@ import (
 func TestLocksClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/locks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/locks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Lock{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Lock{
 			{
-				Type:     "deployment",
+				Type:     testObjectTypeDeployment,
 				Resource: []string{"cf"},
 				Timeout:  "1800",
 				TaskID:   "1",
@@ -33,10 +31,10 @@ func TestLocksClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	locks, err := c.Locks().List(ctx)
+	locks, err := client.Locks().List(ctx)
 	require.NoError(t, err)
 	require.Len(t, locks, 1)
-	assert.Equal(t, "deployment", locks[0].Type)
+	assert.Equal(t, testObjectTypeDeployment, locks[0].Type)
 	assert.Equal(t, []string{"cf"}, locks[0].Resource)
 	assert.Equal(t, "1800", locks[0].Timeout)
 	assert.Equal(t, "1", locks[0].TaskID)
@@ -45,61 +43,61 @@ func TestLocksClient_List(t *testing.T) {
 func TestNetworksClient_ListOrphaned(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/networks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/networks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.OrphanedNetwork{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.OrphanedNetwork{
 			{
 				Name:       "net-1",
 				Type:       "manual",
-				OrphanedAt: "2024-01-01",
+				OrphanedAt: testDate,
 			},
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	networks, err := c.Networks().ListOrphaned(ctx)
+	networks, err := client.Networks().ListOrphaned(ctx)
 	require.NoError(t, err)
 	require.Len(t, networks, 1)
 	assert.Equal(t, "net-1", networks[0].Name)
 	assert.Equal(t, "manual", networks[0].Type)
-	assert.Equal(t, "2024-01-01", networks[0].OrphanedAt)
+	assert.Equal(t, testDate, networks[0].OrphanedAt)
 }
 
 func TestNetworksClient_DeleteOrphaned(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/networks/net-1", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/networks/net-1", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 401, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 401, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Networks().DeleteOrphaned(ctx, "net-1")
+	task, err := client.Networks().DeleteOrphaned(ctx, "net-1")
 	require.NoError(t, err)
 	assert.Equal(t, 401, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestOrphanedVMsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/orphaned_vms", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/orphaned_vms", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.OrphanedVM{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.OrphanedVM{
 			{
 				CID:            "vm-123",
-				OrphanedAt:     "2024-01-01",
+				OrphanedAt:     testDate,
 				DeploymentName: "cf",
 			},
 		})
@@ -107,30 +105,30 @@ func TestOrphanedVMsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	vms, err := c.OrphanedVMs().List(ctx)
+	vms, err := client.OrphanedVMs().List(ctx)
 	require.NoError(t, err)
 	require.Len(t, vms, 1)
 	assert.Equal(t, "vm-123", vms[0].CID)
-	assert.Equal(t, "2024-01-01", vms[0].OrphanedAt)
+	assert.Equal(t, testDate, vms[0].OrphanedAt)
 	assert.Equal(t, "cf", vms[0].DeploymentName)
 }
 
 func TestResurrectionClient_Get(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/resurrection", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/resurrection", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.ResurrectionState{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.ResurrectionState{
 			Paused: false,
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	paused, err := c.Resurrection().Get(ctx)
+	paused, err := client.Resurrection().Get(ctx)
 	require.NoError(t, err)
 	assert.False(t, paused)
 }
@@ -138,51 +136,51 @@ func TestResurrectionClient_Get(t *testing.T) {
 func TestResurrectionClient_Set(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/resurrection", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
+		assert.Equal(t, "/resurrection", req.URL.Path)
 
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		assert.True(t, strings.Contains(string(body), `"resurrection_paused":true`))
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.Contains(t, string(body), `"resurrection_paused":true`)
 
-		w.WriteHeader(http.StatusOK)
+		writer.WriteHeader(http.StatusOK)
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	err := c.Resurrection().Set(ctx, true)
+	err := client.Resurrection().Set(ctx, true)
 	require.NoError(t, err)
 }
 
 func TestCleanupClient_Cleanup(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/cleanup", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/cleanup", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 501, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 501, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Cleanup().Cleanup(ctx, &boshapi.CleanupRequest{})
+	task, err := client.Cleanup().Cleanup(ctx, &boshapi.CleanupRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, 501, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestCleanupClient_DryRun(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/cleanup/dryrun", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/cleanup/dryrun", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.CleanupDryRunResult{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.CleanupDryRunResult{
 			OrphanedDisks: 2,
 			Releases:      3,
 		})
@@ -190,7 +188,7 @@ func TestCleanupClient_DryRun(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	result, err := c.Cleanup().DryRun(ctx, nil)
+	result, err := client.Cleanup().DryRun(ctx, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.OrphanedDisks)
 	assert.Equal(t, 3, result.Releases)
@@ -199,18 +197,18 @@ func TestCleanupClient_DryRun(t *testing.T) {
 func TestPackagesClient_MatchPackages(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/packages/matches", r.URL.Path)
-		assert.Equal(t, "text/yaml", r.Header.Get("Content-Type"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/packages/matches", req.URL.Path)
+		assert.Equal(t, "text/yaml", req.Header.Get("Content-Type"))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]string{"pkg1", "pkg2"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []string{"pkg1", "pkg2"})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	matches, err := c.Packages().MatchPackages(ctx, "name: test\nversion: 1")
+	matches, err := client.Packages().MatchPackages(ctx, "name: test\nversion: 1")
 	require.NoError(t, err)
 	require.Len(t, matches, 2)
 	assert.Equal(t, "pkg1", matches[0])
@@ -220,31 +218,31 @@ func TestPackagesClient_MatchPackages(t *testing.T) {
 func TestSSHClient_Setup(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/deployments/cf/ssh", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/deployments/cf/ssh", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 601, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 601, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.SSHClient().Setup(ctx, "cf", &boshapi.SSHRequest{})
+	task, err := client.SSHClient().Setup(ctx, "cf", &boshapi.SSHRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, 601, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestVariablesClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/variables", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/variables", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Variable{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Variable{
 			{
 				ID:   "1",
 				Name: "admin_password",
@@ -254,7 +252,7 @@ func TestVariablesClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	vars, err := c.Variables().List(ctx, "cf")
+	vars, err := client.Variables().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, vars, 1)
 	assert.Equal(t, "1", vars[0].ID)
@@ -264,12 +262,12 @@ func TestVariablesClient_List(t *testing.T) {
 func TestDeployedVariablesClient_Get(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployed_variables/admin_password", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployed_variables/admin_password", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.DeployedVariableUsage{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.DeployedVariableUsage{
 			VariableName: "admin_password",
 			Deployments: []boshapi.DeployedVariableEntry{
 				{
@@ -282,7 +280,7 @@ func TestDeployedVariablesClient_Get(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	dv, err := c.DeployedVariables().Get(ctx, "admin_password")
+	dv, err := client.DeployedVariables().Get(ctx, "admin_password")
 	require.NoError(t, err)
 	assert.Equal(t, "admin_password", dv.VariableName)
 	require.Len(t, dv.Deployments, 1)
@@ -293,46 +291,46 @@ func TestDeployedVariablesClient_Get(t *testing.T) {
 func TestDeploymentConfigsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployment_configs", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployment_configs", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.DeploymentConfig{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.DeploymentConfig{
 			{
 				ID:   "1",
-				Name: "default",
-				Type: "cloud",
+				Name: testConfigDefault,
+				Type: testConfigTypeCloud,
 			},
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	configs, err := c.DeploymentConfigs().List(ctx, nil)
+	configs, err := client.DeploymentConfigs().List(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, configs, 1)
 	assert.Equal(t, "1", configs[0].ID)
-	assert.Equal(t, "default", configs[0].Name)
-	assert.Equal(t, "cloud", configs[0].Type)
+	assert.Equal(t, testConfigDefault, configs[0].Name)
+	assert.Equal(t, testConfigTypeCloud, configs[0].Type)
 }
 
 func TestVMsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/vms", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/vms", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.VM{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.VM{
 			{
-				AgentID: "abc",
+				AgentID: testAgentIDABC,
 				CID:     "vm-1",
-				Job:     "web",
+				Job:     testJobWeb,
 				Index:   0,
 				ID:      "uuid-1",
-				IPs:     []string{"10.0.0.1"},
+				IPs:     []string{testIPAddress},
 				Active:  true,
 			},
 		})
@@ -340,53 +338,53 @@ func TestVMsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	vms, err := c.VMs().List(ctx, "cf")
+	vms, err := client.VMs().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, vms, 1)
-	assert.Equal(t, "abc", vms[0].AgentID)
+	assert.Equal(t, testAgentIDABC, vms[0].AgentID)
 	assert.Equal(t, "vm-1", vms[0].CID)
-	assert.Equal(t, "web", vms[0].Job)
+	assert.Equal(t, testJobWeb, vms[0].Job)
 	assert.Equal(t, 0, vms[0].Index)
 	assert.Equal(t, "uuid-1", vms[0].ID)
-	assert.Equal(t, []string{"10.0.0.1"}, vms[0].IPs)
+	assert.Equal(t, []string{testIPAddress}, vms[0].IPs)
 	assert.True(t, vms[0].Active)
 }
 
 func TestVMsClient_ListDetailed(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/vms", r.URL.Path)
-		assert.Equal(t, "full", r.URL.Query().Get("format"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/vms", req.URL.Path)
+		assert.Equal(t, "full", req.URL.Query().Get("format"))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 701, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 701, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.VMs().ListDetailed(ctx, "cf")
+	task, err := client.VMs().ListDetailed(ctx, "cf")
 	require.NoError(t, err)
 	assert.Equal(t, 701, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestVMsClient_DeleteVM(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/vms/vm-cid-123", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/vms/vm-cid-123", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 702, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 702, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.VMs().DeleteVM(ctx, "vm-cid-123")
+	task, err := client.VMs().DeleteVM(ctx, "vm-cid-123")
 	require.NoError(t, err)
 	assert.Equal(t, 702, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }

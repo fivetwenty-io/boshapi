@@ -14,17 +14,17 @@ import (
 func TestEventsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/events", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/events", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Event{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Event{
 			{
 				ID:         "1",
-				User:       "admin",
-				Action:     "create",
-				ObjectType: "deployment",
+				User:       testUserAdmin,
+				Action:     eventActionCreate,
+				ObjectType: testObjectTypeDeployment,
 				ObjectName: "cf",
 				Timestamp:  1234567890,
 			},
@@ -33,14 +33,14 @@ func TestEventsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	events, err := c.Events().List(ctx, nil)
+	events, err := client.Events().List(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 
 	assert.Equal(t, "1", events[0].ID)
-	assert.Equal(t, "admin", events[0].User)
-	assert.Equal(t, "create", events[0].Action)
-	assert.Equal(t, "deployment", events[0].ObjectType)
+	assert.Equal(t, testUserAdmin, events[0].User)
+	assert.Equal(t, eventActionCreate, events[0].Action)
+	assert.Equal(t, testObjectTypeDeployment, events[0].ObjectType)
 	assert.Equal(t, "cf", events[0].ObjectName)
 	assert.Equal(t, int64(1234567890), events[0].Timestamp)
 }
@@ -48,19 +48,19 @@ func TestEventsClient_List(t *testing.T) {
 func TestEventsClient_ListWithOptions(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/events", r.URL.Path)
-		assert.Equal(t, "cf", r.URL.Query().Get("deployment"))
-		assert.Equal(t, "create", r.URL.Query().Get("action"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/events", req.URL.Path)
+		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
+		assert.Equal(t, eventActionCreate, req.URL.Query().Get("action"))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Event{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Event{
 			{
 				ID:         "1",
-				User:       "admin",
-				Action:     "create",
-				ObjectType: "deployment",
+				User:       testUserAdmin,
+				Action:     eventActionCreate,
+				ObjectType: testObjectTypeDeployment,
 				ObjectName: "cf",
 				Timestamp:  1234567890,
 			},
@@ -69,30 +69,30 @@ func TestEventsClient_ListWithOptions(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	events, err := c.Events().List(ctx, &boshapi.EventListOptions{
+	events, err := client.Events().List(ctx, &boshapi.EventListOptions{
 		Deployment: "cf",
-		Action:     "create",
+		Action:     eventActionCreate,
 	})
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 
 	assert.Equal(t, "1", events[0].ID)
-	assert.Equal(t, "create", events[0].Action)
+	assert.Equal(t, eventActionCreate, events[0].Action)
 }
 
 func TestEventsClient_Get(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/events/1", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/events/1", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Event{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Event{
 			ID:         "1",
-			User:       "admin",
-			Action:     "create",
-			ObjectType: "deployment",
+			User:       testUserAdmin,
+			Action:     eventActionCreate,
+			ObjectType: testObjectTypeDeployment,
 			ObjectName: "cf",
 			Timestamp:  1234567890,
 		})
@@ -100,13 +100,13 @@ func TestEventsClient_Get(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	event, err := c.Events().Get(ctx, "1")
+	event, err := client.Events().Get(ctx, "1")
 	require.NoError(t, err)
 
 	assert.Equal(t, "1", event.ID)
-	assert.Equal(t, "admin", event.User)
-	assert.Equal(t, "create", event.Action)
-	assert.Equal(t, "deployment", event.ObjectType)
+	assert.Equal(t, testUserAdmin, event.User)
+	assert.Equal(t, eventActionCreate, event.Action)
+	assert.Equal(t, testObjectTypeDeployment, event.ObjectType)
 	assert.Equal(t, "cf", event.ObjectName)
 	assert.Equal(t, int64(1234567890), event.Timestamp)
 }
@@ -114,27 +114,27 @@ func TestEventsClient_Get(t *testing.T) {
 func TestEventsClient_Create(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/events", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/events", req.URL.Path)
 
 		var body map[string]interface{}
-		err := json.NewDecoder(r.Body).Decode(&body)
-		require.NoError(t, err)
+		err := json.NewDecoder(req.Body).Decode(&body)
+		assert.NoError(t, err)
 
-		assert.Equal(t, "create", body["action"])
-		assert.Equal(t, "deployment", body["object_type"])
+		assert.Equal(t, eventActionCreate, body["action"])
+		assert.Equal(t, testObjectTypeDeployment, body["object_type"])
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("{}"))
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, "{}")
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	err := c.Events().Create(ctx, &boshapi.CreateEventRequest{
-		Action:     "create",
-		ObjectType: "deployment",
+	err := client.Events().Create(ctx, &boshapi.CreateEventRequest{
+		Action:     eventActionCreate,
+		ObjectType: testObjectTypeDeployment,
 	})
 	require.NoError(t, err)
 }

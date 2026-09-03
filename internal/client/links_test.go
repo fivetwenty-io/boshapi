@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,13 +13,13 @@ import (
 func TestLinksClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/links", r.URL.Path)
-		assert.Equal(t, "cf", r.URL.Query().Get("deployment"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/links", req.URL.Path)
+		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Link{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Link{
 			{
 				ID:             "1",
 				Name:           "db",
@@ -32,7 +31,7 @@ func TestLinksClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	links, err := c.Links().List(ctx, "cf")
+	links, err := client.Links().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, links, 1)
 	assert.Equal(t, "1", links[0].ID)
@@ -44,12 +43,12 @@ func TestLinksClient_List(t *testing.T) {
 func TestLinksClient_Create(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/links", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/links", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Link{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Link{
 			ID:             "1",
 			Name:           "db",
 			LinkConsumerID: "c1",
@@ -59,7 +58,7 @@ func TestLinksClient_Create(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	link, err := c.Links().Create(ctx, &boshapi.CreateLinkRequest{})
+	link, err := client.Links().Create(ctx, &boshapi.CreateLinkRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "1", link.ID)
 	assert.Equal(t, "db", link.Name)
@@ -68,36 +67,36 @@ func TestLinksClient_Create(t *testing.T) {
 func TestLinksClient_Delete(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/links/1", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/links/1", req.URL.Path)
 
-		w.WriteHeader(http.StatusNoContent)
+		writer.WriteHeader(http.StatusNoContent)
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	err := c.Links().Delete(ctx, "1")
+	err := client.Links().Delete(ctx, "1")
 	require.NoError(t, err)
 }
 
 func TestLinksClient_GetAddress(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/link_address", r.URL.Path)
-		assert.Equal(t, "1", r.URL.Query().Get("link_id"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/link_address", req.URL.Path)
+		assert.Equal(t, "1", req.URL.Query().Get("link_id"))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.LinkAddress{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.LinkAddress{
 			Address: "q-s0.db.default.cf.bosh",
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	addr, err := c.Links().GetAddress(ctx, &boshapi.LinkAddressOptions{LinkID: "1"})
+	addr, err := client.Links().GetAddress(ctx, &boshapi.LinkAddressOptions{LinkID: "1"})
 	require.NoError(t, err)
 	assert.Equal(t, "q-s0.db.default.cf.bosh", addr.Address)
 }
@@ -105,13 +104,13 @@ func TestLinksClient_GetAddress(t *testing.T) {
 func TestLinkProvidersClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/link_providers", r.URL.Path)
-		assert.Equal(t, "cf", r.URL.Query().Get("deployment"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/link_providers", req.URL.Path)
+		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.LinkProvider{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.LinkProvider{
 			{
 				ID:             "1",
 				Name:           "db",
@@ -123,7 +122,7 @@ func TestLinkProvidersClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	providers, err := c.LinkProviders().List(ctx, "cf")
+	providers, err := client.LinkProviders().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, providers, 1)
 	assert.Equal(t, "1", providers[0].ID)
@@ -135,13 +134,13 @@ func TestLinkProvidersClient_List(t *testing.T) {
 func TestLinkConsumersClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/link_consumers", r.URL.Path)
-		assert.Equal(t, "cf", r.URL.Query().Get("deployment"))
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/link_consumers", req.URL.Path)
+		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.LinkConsumer{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.LinkConsumer{
 			{
 				ID:             "1",
 				Name:           "db",
@@ -152,7 +151,7 @@ func TestLinkConsumersClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	consumers, err := c.LinkConsumers().List(ctx, "cf")
+	consumers, err := client.LinkConsumers().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, consumers, 1)
 	assert.Equal(t, "1", consumers[0].ID)

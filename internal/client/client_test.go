@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -15,23 +14,23 @@ import (
 func TestNew_Success(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		writer.WriteHeader(http.StatusOK)
 	})
 	defer cleanup()
 
-	assert.NotNil(t, c)
+	assert.NotNil(t, client)
 }
 
 func TestNew_MissingDirectorURL(t *testing.T) {
 	t.Parallel()
 
-	c, err := New(context.Background(), &boshapi.Config{
+	client, err := New(context.Background(), &boshapi.Config{
 		DirectorURL: "",
 		AccessToken: "test-token",
 	})
 
-	assert.Nil(t, c)
+	assert.Nil(t, client)
 	assert.Error(t, err)
 }
 
@@ -39,10 +38,10 @@ func TestGetInfo_Success(t *testing.T) {
 	t.Parallel()
 
 	infoResponse := map[string]interface{}{
-		"name":    "bosh-lite",
-		"uuid":    "abc-123",
-		"version": "280.1.0",
-		"cpi":     "warden_cpi",
+		testFieldName:    "bosh-lite",
+		"uuid":           "abc-123",
+		testFieldVersion: "280.1.0",
+		"cpi":            "warden_cpi",
 		"user_authentication": map[string]interface{}{
 			"type": "uaa",
 			"options": map[string]interface{}{
@@ -51,20 +50,18 @@ func TestGetInfo_Success(t *testing.T) {
 		},
 	}
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/info" {
-			w.Header().Set("Content-Type", "application/json")
-			err := json.NewEncoder(w).Encode(infoResponse)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-			}
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/info" {
+			writer.Header().Set("Content-Type", "application/json")
+			writeJSON(t, writer, infoResponse)
+
 			return
 		}
-		http.NotFound(w, r)
+		http.NotFound(writer, req)
 	})
 	defer cleanup()
 
-	info, err := c.GetInfo(context.Background())
+	info, err := client.GetInfo(context.Background())
 	require.NoError(t, err)
 
 	assert.Equal(t, "bosh-lite", info.Name)
@@ -86,20 +83,18 @@ func TestGetCertificateExpiry_Success(t *testing.T) {
 		},
 	}
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/director/certificate_expiry" {
-			w.Header().Set("Content-Type", "application/json")
-			err := json.NewEncoder(w).Encode(certsResponse)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-			}
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/director/certificate_expiry" {
+			writer.Header().Set("Content-Type", "application/json")
+			writeJSON(t, writer, certsResponse)
+
 			return
 		}
-		http.NotFound(w, r)
+		http.NotFound(writer, req)
 	})
 	defer cleanup()
 
-	certs, err := c.GetCertificateExpiry(context.Background())
+	certs, err := client.GetCertificateExpiry(context.Background())
 	require.NoError(t, err)
 
 	require.Len(t, certs, 1)
@@ -111,38 +106,38 @@ func TestGetCertificateExpiry_Success(t *testing.T) {
 func TestResourceClientAccessors(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		writer.WriteHeader(http.StatusOK)
 	})
 	defer cleanup()
 
-	assert.NotNil(t, c.Deployments(), "Deployments() should not be nil")
-	assert.NotNil(t, c.Instances(), "Instances() should not be nil")
-	assert.NotNil(t, c.VMs(), "VMs() should not be nil")
-	assert.NotNil(t, c.Releases(), "Releases() should not be nil")
-	assert.NotNil(t, c.Stemcells(), "Stemcells() should not be nil")
-	assert.NotNil(t, c.StemcellUploads(), "StemcellUploads() should not be nil")
-	assert.NotNil(t, c.Tasks(), "Tasks() should not be nil")
-	assert.NotNil(t, c.Events(), "Events() should not be nil")
-	assert.NotNil(t, c.Configs(), "Configs() should not be nil")
-	assert.NotNil(t, c.CloudConfigs(), "CloudConfigs() should not be nil")
-	assert.NotNil(t, c.RuntimeConfigs(), "RuntimeConfigs() should not be nil")
-	assert.NotNil(t, c.CPIConfigs(), "CPIConfigs() should not be nil")
-	assert.NotNil(t, c.Errands(), "Errands() should not be nil")
-	assert.NotNil(t, c.CloudCheck(), "CloudCheck() should not be nil")
-	assert.NotNil(t, c.Disks(), "Disks() should not be nil")
-	assert.NotNil(t, c.Snapshots(), "Snapshots() should not be nil")
-	assert.NotNil(t, c.Links(), "Links() should not be nil")
-	assert.NotNil(t, c.LinkProviders(), "LinkProviders() should not be nil")
-	assert.NotNil(t, c.LinkConsumers(), "LinkConsumers() should not be nil")
-	assert.NotNil(t, c.Locks(), "Locks() should not be nil")
-	assert.NotNil(t, c.Networks(), "Networks() should not be nil")
-	assert.NotNil(t, c.OrphanedVMs(), "OrphanedVMs() should not be nil")
-	assert.NotNil(t, c.Resurrection(), "Resurrection() should not be nil")
-	assert.NotNil(t, c.Cleanup(), "Cleanup() should not be nil")
-	assert.NotNil(t, c.Packages(), "Packages() should not be nil")
-	assert.NotNil(t, c.SSHClient(), "SSHClient() should not be nil")
-	assert.NotNil(t, c.Variables(), "Variables() should not be nil")
-	assert.NotNil(t, c.DeployedVariables(), "DeployedVariables() should not be nil")
-	assert.NotNil(t, c.DeploymentConfigs(), "DeploymentConfigs() should not be nil")
+	assert.NotNil(t, client.Deployments(), "Deployments() should not be nil")
+	assert.NotNil(t, client.Instances(), "Instances() should not be nil")
+	assert.NotNil(t, client.VMs(), "VMs() should not be nil")
+	assert.NotNil(t, client.Releases(), "Releases() should not be nil")
+	assert.NotNil(t, client.Stemcells(), "Stemcells() should not be nil")
+	assert.NotNil(t, client.StemcellUploads(), "StemcellUploads() should not be nil")
+	assert.NotNil(t, client.Tasks(), "Tasks() should not be nil")
+	assert.NotNil(t, client.Events(), "Events() should not be nil")
+	assert.NotNil(t, client.Configs(), "Configs() should not be nil")
+	assert.NotNil(t, client.CloudConfigs(), "CloudConfigs() should not be nil")
+	assert.NotNil(t, client.RuntimeConfigs(), "RuntimeConfigs() should not be nil")
+	assert.NotNil(t, client.CPIConfigs(), "CPIConfigs() should not be nil")
+	assert.NotNil(t, client.Errands(), "Errands() should not be nil")
+	assert.NotNil(t, client.CloudCheck(), "CloudCheck() should not be nil")
+	assert.NotNil(t, client.Disks(), "Disks() should not be nil")
+	assert.NotNil(t, client.Snapshots(), "Snapshots() should not be nil")
+	assert.NotNil(t, client.Links(), "Links() should not be nil")
+	assert.NotNil(t, client.LinkProviders(), "LinkProviders() should not be nil")
+	assert.NotNil(t, client.LinkConsumers(), "LinkConsumers() should not be nil")
+	assert.NotNil(t, client.Locks(), "Locks() should not be nil")
+	assert.NotNil(t, client.Networks(), "Networks() should not be nil")
+	assert.NotNil(t, client.OrphanedVMs(), "OrphanedVMs() should not be nil")
+	assert.NotNil(t, client.Resurrection(), "Resurrection() should not be nil")
+	assert.NotNil(t, client.Cleanup(), "Cleanup() should not be nil")
+	assert.NotNil(t, client.Packages(), "Packages() should not be nil")
+	assert.NotNil(t, client.SSHClient(), "SSHClient() should not be nil")
+	assert.NotNil(t, client.Variables(), "Variables() should not be nil")
+	assert.NotNil(t, client.DeployedVariables(), "DeployedVariables() should not be nil")
+	assert.NotNil(t, client.DeploymentConfigs(), "DeploymentConfigs() should not be nil")
 }

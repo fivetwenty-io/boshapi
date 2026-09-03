@@ -2,13 +2,47 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	. "github.com/fivetwenty-io/boshapi/internal/client"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+)
+
+// Fixture values shared across client tests, extracted to satisfy goconst.
+const (
+	testFieldName            = "name"
+	testFieldVersion         = "version"
+	testJobWeb               = "web"
+	testConfigDefault        = "default"
+	testConfigTypeCloud      = "cloud"
+	testConfigTypeRuntime    = "runtime"
+	testConfigContentValue   = "yaml"
+	testVersion10            = "1.0"
+	taskStateQueued          = "queued"
+	taskStateRecreate        = "recreate"
+	taskStateDone            = "done"
+	taskDescriptionCreate    = "create deployment"
+	testTimestamp            = "2026-01-02T15:04:05Z"
+	testDate                 = "2024-01-01"
+	testInstanceUUID         = "instance-uuid-1"
+	testDiskName             = "my-disk"
+	testDiskPoolName         = "fast-disks"
+	testUserAdmin            = "admin"
+	eventActionCreate        = "create"
+	testObjectTypeDeployment = "deployment"
+	testAgentIDABC           = "abc"
+	testIPAddress            = "10.0.0.1"
+	testSnapshotUUID         = "snap-1"
+	testDiskCID              = "cid-1"
+	taskFieldState           = "state"
+	taskFieldDescription     = "description"
+	testManifestCF           = "---\nname: cf"
 )
 
 // setupTestClient creates a test HTTP server and a client connected to it.
@@ -16,10 +50,26 @@ import (
 func setupTestClient(t *testing.T, handler http.HandlerFunc) (*Client, func()) {
 	t.Helper()
 	server := httptest.NewServer(handler)
-	c, err := New(context.Background(), &boshapi.Config{
+
+	client, err := New(context.Background(), &boshapi.Config{
 		DirectorURL: server.URL,
 		AccessToken: "test-token",
 	})
 	require.NoError(t, err)
-	return c, server.Close
+
+	return client, server.Close
+}
+
+// writeJSON encodes value as JSON to writer, failing the test on error.
+func writeJSON(tb testing.TB, writer http.ResponseWriter, value any) {
+	tb.Helper()
+	assert.NoError(tb, json.NewEncoder(writer).Encode(value))
+}
+
+// writeString writes value to writer, failing the test on error.
+func writeString(tb testing.TB, writer http.ResponseWriter, value string) {
+	tb.Helper()
+
+	_, err := fmt.Fprint(writer, value)
+	assert.NoError(tb, err)
 }

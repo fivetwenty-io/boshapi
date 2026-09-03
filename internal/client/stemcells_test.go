@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,12 +13,12 @@ import (
 func TestStemcellsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/stemcells", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/stemcells", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Stemcell{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Stemcell{
 			{
 				Name:            "bosh-warden-boshlite-ubuntu-jammy-go_agent",
 				OperatingSystem: "ubuntu-jammy",
@@ -32,7 +31,7 @@ func TestStemcellsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	stemcells, err := c.Stemcells().List(ctx)
+	stemcells, err := client.Stemcells().List(ctx)
 	require.NoError(t, err)
 	require.Len(t, stemcells, 1)
 
@@ -46,67 +45,67 @@ func TestStemcellsClient_List(t *testing.T) {
 func TestStemcellsClient_Upload(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/stemcells", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/stemcells", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{
 			ID:    50,
-			State: "queued",
+			State: taskStateQueued,
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Stemcells().Upload(ctx, &boshapi.UploadStemcellOptions{
+	task, err := client.Stemcells().Upload(ctx, &boshapi.UploadStemcellOptions{
 		URL: "https://example.com/stemcell.tgz",
 	})
 	require.NoError(t, err)
 
 	assert.Equal(t, 50, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestStemcellsClient_Delete(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/stemcells/ubuntu/1.100", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/stemcells/ubuntu/1.100", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{
 			ID:    51,
-			State: "queued",
+			State: taskStateQueued,
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Stemcells().Delete(ctx, "ubuntu", "1.100", nil)
+	task, err := client.Stemcells().Delete(ctx, "ubuntu", "1.100", nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, 51, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestStemcellUploadsClient_CheckUploadNeeded(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/stemcell_uploads", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/stemcell_uploads", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.StemcellUploadNeeded{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.StemcellUploadNeeded{
 			Needed: true,
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	needed, err := c.StemcellUploads().CheckUploadNeeded(ctx,
+	needed, err := client.StemcellUploads().CheckUploadNeeded(ctx,
 		"bosh-warden-boshlite-ubuntu-jammy-go_agent",
 		"1.100",
 	)

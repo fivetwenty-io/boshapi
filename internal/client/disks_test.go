@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,66 +13,66 @@ import (
 func TestDisksClient_ListOrphanDisks(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/orphan_disks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/orphan_disks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.OrphanDisk{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.OrphanDisk{
 			{
 				DiskCID:        "disk-123",
 				Size:           10240,
 				DeploymentName: "cf",
-				OrphanedAt:     "2024-01-01",
+				OrphanedAt:     testDate,
 			},
 		})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	disks, err := c.Disks().ListOrphanDisks(ctx)
+	disks, err := client.Disks().ListOrphanDisks(ctx)
 	require.NoError(t, err)
 	require.Len(t, disks, 1)
 	assert.Equal(t, "disk-123", disks[0].DiskCID)
 	assert.Equal(t, int64(10240), disks[0].Size)
 	assert.Equal(t, "cf", disks[0].DeploymentName)
-	assert.Equal(t, "2024-01-01", disks[0].OrphanedAt)
+	assert.Equal(t, testDate, disks[0].OrphanedAt)
 }
 
 func TestDisksClient_DeleteOrphanDisk(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/orphan_disks/disk-123", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/orphan_disks/disk-123", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 201, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 201, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Disks().DeleteOrphanDisk(ctx, "disk-123")
+	task, err := client.Disks().DeleteOrphanDisk(ctx, "disk-123")
 	require.NoError(t, err)
 	assert.Equal(t, 201, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestDisksClient_AttachDisk(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/disks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
+		assert.Equal(t, "/disks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 202, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 202, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Disks().AttachDisk(ctx, &boshapi.AttachDiskOptions{})
+	task, err := client.Disks().AttachDisk(ctx, &boshapi.AttachDiskOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 202, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }

@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -14,16 +13,16 @@ import (
 func TestSnapshotsClient_List(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/snapshots", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/snapshots", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Snapshot{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Snapshot{
 			{
-				Job:   "web",
-				UUID:  "snap-1",
-				CID:   "cid-1",
+				Job:   testJobWeb,
+				UUID:  testSnapshotUUID,
+				CID:   testDiskCID,
 				Clean: true,
 			},
 		})
@@ -31,28 +30,28 @@ func TestSnapshotsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	snapshots, err := c.Snapshots().List(ctx, "cf")
+	snapshots, err := client.Snapshots().List(ctx, "cf")
 	require.NoError(t, err)
 	require.Len(t, snapshots, 1)
-	assert.Equal(t, "web", snapshots[0].Job)
-	assert.Equal(t, "snap-1", snapshots[0].UUID)
-	assert.Equal(t, "cid-1", snapshots[0].CID)
+	assert.Equal(t, testJobWeb, snapshots[0].Job)
+	assert.Equal(t, testSnapshotUUID, snapshots[0].UUID)
+	assert.Equal(t, testDiskCID, snapshots[0].CID)
 	assert.True(t, snapshots[0].Clean)
 }
 
 func TestSnapshotsClient_ListForInstance(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/deployments/cf/jobs/web/0/snapshots", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/0/snapshots", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]boshapi.Snapshot{
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.Snapshot{
 			{
-				Job:   "web",
-				UUID:  "snap-1",
-				CID:   "cid-1",
+				Job:   testJobWeb,
+				UUID:  testSnapshotUUID,
+				CID:   testDiskCID,
 				Clean: true,
 			},
 		})
@@ -60,10 +59,10 @@ func TestSnapshotsClient_ListForInstance(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	snapshots, err := c.Snapshots().ListForInstance(ctx, "cf", "web", 0)
+	snapshots, err := client.Snapshots().ListForInstance(ctx, "cf", testJobWeb, 0)
 	require.NoError(t, err)
 	require.Len(t, snapshots, 1)
-	assert.Equal(t, "web", snapshots[0].Job)
+	assert.Equal(t, testJobWeb, snapshots[0].Job)
 }
 
 func TestSnapshotsClient_ListForInstance_EscapesSegments(t *testing.T) {
@@ -73,14 +72,14 @@ func TestSnapshotsClient_ListForInstance_EscapesSegments(t *testing.T) {
 		assert.Equal(t, "/deployments/a%2Fb%20c/jobs/a%2Fb%20c/42/snapshots", req.URL.EscapedPath())
 
 		writer.Header().Set("Content-Type", "application/json")
-		assert.NoError(t, json.NewEncoder(writer).Encode([]boshapi.Snapshot{
+		writeJSON(t, writer, []boshapi.Snapshot{
 			{
-				Job:   "web",
-				UUID:  "snap-1",
-				CID:   "cid-1",
+				Job:   testJobWeb,
+				UUID:  testSnapshotUUID,
+				CID:   testDiskCID,
 				Clean: true,
 			},
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -88,81 +87,81 @@ func TestSnapshotsClient_ListForInstance_EscapesSegments(t *testing.T) {
 	snapshots, err := client.Snapshots().ListForInstance(ctx, "a/b c", "a/b c", 42)
 	require.NoError(t, err)
 	require.Len(t, snapshots, 1)
-	assert.Equal(t, "web", snapshots[0].Job)
+	assert.Equal(t, testJobWeb, snapshots[0].Job)
 }
 
 func TestSnapshotsClient_Create(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/deployments/cf/snapshots", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/deployments/cf/snapshots", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 301, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 301, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Snapshots().Create(ctx, "cf")
+	task, err := client.Snapshots().Create(ctx, "cf")
 	require.NoError(t, err)
 	assert.Equal(t, 301, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestSnapshotsClient_CreateForInstance(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/deployments/cf/jobs/web/uuid-1/snapshots", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/uuid-1/snapshots", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 302, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 302, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Snapshots().CreateForInstance(ctx, "cf", "web", "uuid-1")
+	task, err := client.Snapshots().CreateForInstance(ctx, "cf", testJobWeb, "uuid-1")
 	require.NoError(t, err)
 	assert.Equal(t, 302, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestSnapshotsClient_DeleteAll(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/deployments/cf/snapshots", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/deployments/cf/snapshots", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 303, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 303, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Snapshots().DeleteAll(ctx, "cf")
+	task, err := client.Snapshots().DeleteAll(ctx, "cf")
 	require.NoError(t, err)
 	assert.Equal(t, 303, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
 
 func TestSnapshotsClient_Delete(t *testing.T) {
 	t.Parallel()
 
-	c, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/deployments/cf/snapshots/cid-1", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/deployments/cf/snapshots/cid-1", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(boshapi.Task{ID: 304, State: "queued"})
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Task{ID: 304, State: taskStateQueued})
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := c.Snapshots().Delete(ctx, "cf", "cid-1")
+	task, err := client.Snapshots().Delete(ctx, "cf", testDiskCID)
 	require.NoError(t, err)
 	assert.Equal(t, 304, task.ID)
-	assert.Equal(t, "queued", task.State)
+	assert.Equal(t, taskStateQueued, task.State)
 }
