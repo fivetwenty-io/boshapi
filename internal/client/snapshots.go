@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
@@ -20,7 +21,7 @@ func NewSnapshotsClient(httpClient *http.Client) boshapi.SnapshotsClient {
 }
 
 func (c *snapshotsClient) List(ctx context.Context, deployment string) ([]boshapi.Snapshot, error) {
-	path := fmt.Sprintf("/deployments/%s/snapshots", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -37,7 +38,7 @@ func (c *snapshotsClient) List(ctx context.Context, deployment string) ([]boshap
 }
 
 func (c *snapshotsClient) ListForInstance(ctx context.Context, deployment, job string, index int) ([]boshapi.Snapshot, error) {
-	path := fmt.Sprintf("/deployments/%s/jobs/%s/%s/snapshots", deployment, job, strconv.Itoa(index))
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + strconv.Itoa(index) + "/snapshots"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -54,7 +55,7 @@ func (c *snapshotsClient) ListForInstance(ctx context.Context, deployment, job s
 }
 
 func (c *snapshotsClient) Create(ctx context.Context, deployment string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/snapshots", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
 	if err != nil {
@@ -71,7 +72,7 @@ func (c *snapshotsClient) Create(ctx context.Context, deployment string) (*bosha
 }
 
 func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job, indexOrID string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/jobs/%s/%s/snapshots", deployment, job, indexOrID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID) + "/snapshots"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
 	if err != nil {
@@ -88,7 +89,7 @@ func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job
 }
 
 func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/snapshots", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots"
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {
@@ -105,7 +106,7 @@ func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*bo
 }
 
 func (c *snapshotsClient) Delete(ctx context.Context, deployment, snapshotCID string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/snapshots/%s", deployment, snapshotCID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots/" + url.PathEscape(snapshotCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {

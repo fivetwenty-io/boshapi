@@ -60,7 +60,7 @@ func (c *deploymentsClient) List(ctx context.Context, opts *boshapi.DeploymentLi
 }
 
 func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.DeploymentManifest, error) {
-	path := fmt.Sprintf("/deployments/%s", name)
+	path := "/deployments/" + url.PathEscape(name)
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("getting deployment %s: %w", name, err)
@@ -97,7 +97,7 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 }
 
 func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteDeploymentOptions) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s", name)
+	path := "/deployments/" + url.PathEscape(name)
 	var query url.Values
 	if opts != nil && opts.Force {
 		query = url.Values{"force": {"true"}}
@@ -114,7 +114,7 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 }
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {
-	path := fmt.Sprintf("/deployments/%s/diff", name)
+	path := "/deployments/" + url.PathEscape(name) + "/diff"
 	body := map[string]interface{}{"manifest": manifest}
 	if opts != nil {
 		body["redact"] = opts.Redact

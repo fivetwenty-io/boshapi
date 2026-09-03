@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
@@ -41,7 +42,7 @@ func (c *tasksClient) List(ctx context.Context, opts *boshapi.TaskListOptions) (
 }
 
 func (c *tasksClient) Get(ctx context.Context, id int) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/tasks/%d", id)
+	path := "/tasks/" + strconv.Itoa(id)
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("getting task %d: %w", id, err)
@@ -54,7 +55,7 @@ func (c *tasksClient) Get(ctx context.Context, id int) (*boshapi.Task, error) {
 }
 
 func (c *tasksClient) GetOutput(ctx context.Context, id int, opts *boshapi.TaskOutputOptions) (string, error) {
-	path := fmt.Sprintf("/tasks/%d/output", id)
+	path := "/tasks/" + strconv.Itoa(id) + "/output"
 	var query url.Values
 	if opts != nil {
 		query = opts.ToValues()
@@ -67,7 +68,7 @@ func (c *tasksClient) GetOutput(ctx context.Context, id int, opts *boshapi.TaskO
 }
 
 func (c *tasksClient) Cancel(ctx context.Context, id int) error {
-	path := fmt.Sprintf("/tasks/%d", id)
+	path := "/tasks/" + strconv.Itoa(id)
 	_, err := c.httpClient.Delete(ctx, path)
 	if err != nil {
 		return fmt.Errorf("cancelling task %d: %w", id, err)

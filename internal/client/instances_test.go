@@ -540,3 +540,24 @@ func TestInstancesClient_FetchLogs(t *testing.T) {
 	assert.Equal(t, 105, task.ID)
 	assert.Equal(t, "queued", task.State)
 }
+
+func TestInstancesClient_FetchLogs_EscapesSegments(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/a%2Fb%20c/jobs/a%2Fb%20c/a%2Fb%20c/logs", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    106,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.Instances().FetchLogs(ctx, "a/b c", "a/b c", "a/b c", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 106, task.ID)
+}

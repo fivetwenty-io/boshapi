@@ -34,7 +34,7 @@ func validateJobStateOptions(opts *boshapi.UpdateStateOptions) error {
 }
 
 func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshapi.Instance, error) {
-	path := fmt.Sprintf("/deployments/%s/instances", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -51,7 +51,7 @@ func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshap
 }
 
 func (c *instancesClient) ListDetailed(ctx context.Context, deployment string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/instances", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 	query := url.Values{"format": {"full"}}
 
 	resp, err := c.httpClient.Get(ctx, path, query)
@@ -81,7 +81,7 @@ func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, inde
 		query = opts.ToValues()
 	}
 
-	path := fmt.Sprintf("/deployments/%s/jobs/%s/%s", deployment, job, indexOrID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID)
 
 	// State changes send options as query parameters with an empty YAML
 	// body; the director then applies the change to the stored manifest.
@@ -110,7 +110,7 @@ func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job st
 		query = opts.ToValues()
 	}
 
-	path := fmt.Sprintf("/deployments/%s/jobs/%s", deployment, job)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job)
 
 	resp, err := c.httpClient.PutYAML(ctx, path, "", query)
 	if err != nil {
@@ -170,7 +170,7 @@ func (c *instancesClient) Recreate(ctx context.Context, deployment, job, indexOr
 // (/deployments/{d}/instance_groups/{ig}/{id}/actions/{action}) and parses
 // the resulting task from the 302 redirect.
 func (c *instancesClient) postInstanceAction(ctx context.Context, deployment, instanceGroup, indexOrID, action string, query url.Values) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/instance_groups/%s/%s/actions/%s", deployment, instanceGroup, indexOrID, action)
+	path := "/deployments/" + url.PathEscape(deployment) + "/instance_groups/" + url.PathEscape(instanceGroup) + "/" + url.PathEscape(indexOrID) + "/actions/" + url.PathEscape(action)
 
 	resp, err := c.httpClient.PostWithQuery(ctx, path, nil, query)
 	if err != nil {
@@ -221,7 +221,7 @@ func (c *instancesClient) RecreateInstance(ctx context.Context, deployment, inst
 }
 
 func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error {
-	path := fmt.Sprintf("/deployments/%s/instance_groups/%s/%s/ignore", deployment, instanceGroup, indexOrID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/instance_groups/" + url.PathEscape(instanceGroup) + "/" + url.PathEscape(indexOrID) + "/ignore"
 
 	body := map[string]bool{"ignore": ignore}
 
@@ -234,7 +234,7 @@ func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup,
 }
 
 func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.LogOptions) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/jobs/%s/%s/logs", deployment, job, indexOrID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID) + "/logs"
 
 	query := url.Values{}
 

@@ -53,7 +53,7 @@ func (c *linksClient) Create(ctx context.Context, req *boshapi.CreateLinkRequest
 }
 
 func (c *linksClient) Delete(ctx context.Context, linkID string) error {
-	path := fmt.Sprintf("/links/%s", linkID)
+	path := "/links/" + url.PathEscape(linkID)
 
 	_, err := c.httpClient.Delete(ctx, path)
 	if err != nil {

@@ -61,7 +61,7 @@ func (c *networksClient) ListOrphaned(ctx context.Context) ([]boshapi.OrphanedNe
 }
 
 func (c *networksClient) DeleteOrphaned(ctx context.Context, name string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/networks/%s", name)
+	path := "/networks/" + url.PathEscape(name)
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {
@@ -235,7 +235,7 @@ func NewSSHClient(httpClient *http.Client) boshapi.SSHClient {
 }
 
 func (c *sshClient) Setup(ctx context.Context, deployment string, req *boshapi.SSHRequest) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/ssh", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/ssh"
 
 	resp, err := c.httpClient.Post(ctx, path, req)
 	if err != nil {
@@ -262,7 +262,7 @@ func NewVariablesClient(httpClient *http.Client) boshapi.VariablesClient {
 }
 
 func (c *variablesClient) List(ctx context.Context, deployment string) ([]boshapi.Variable, error) {
-	path := fmt.Sprintf("/deployments/%s/variables", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/variables"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -289,7 +289,7 @@ func NewDeployedVariablesClient(httpClient *http.Client) boshapi.DeployedVariabl
 }
 
 func (c *deployedVariablesClient) Get(ctx context.Context, variableName string) (*boshapi.DeployedVariableUsage, error) {
-	path := fmt.Sprintf("/deployed_variables/%s", variableName)
+	path := "/deployed_variables/" + url.PathEscape(variableName)
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {

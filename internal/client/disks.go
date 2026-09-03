@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -34,7 +35,7 @@ func (c *disksClient) ListOrphanDisks(ctx context.Context) ([]boshapi.OrphanDisk
 }
 
 func (c *disksClient) DeleteOrphanDisk(ctx context.Context, diskCID string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/orphan_disks/%s", diskCID)
+	path := "/orphan_disks/" + url.PathEscape(diskCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {

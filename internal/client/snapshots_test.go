@@ -66,6 +66,31 @@ func TestSnapshotsClient_ListForInstance(t *testing.T) {
 	assert.Equal(t, "web", snapshots[0].Job)
 }
 
+func TestSnapshotsClient_ListForInstance_EscapesSegments(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/a%2Fb%20c/jobs/a%2Fb%20c/42/snapshots", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		assert.NoError(t, json.NewEncoder(writer).Encode([]boshapi.Snapshot{
+			{
+				Job:   "web",
+				UUID:  "snap-1",
+				CID:   "cid-1",
+				Clean: true,
+			},
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	snapshots, err := client.Snapshots().ListForInstance(ctx, "a/b c", "a/b c", 42)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	assert.Equal(t, "web", snapshots[0].Job)
+}
+
 func TestSnapshotsClient_Create(t *testing.T) {
 	t.Parallel()
 

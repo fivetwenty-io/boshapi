@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -19,7 +20,7 @@ func NewErrandsClient(httpClient *http.Client) boshapi.ErrandsClient {
 }
 
 func (c *errandsClient) List(ctx context.Context, deployment string) ([]boshapi.Errand, error) {
-	path := fmt.Sprintf("/deployments/%s/errands", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/errands"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -36,7 +37,7 @@ func (c *errandsClient) List(ctx context.Context, deployment string) ([]boshapi.
 }
 
 func (c *errandsClient) Run(ctx context.Context, deployment, errandName string, opts *boshapi.RunErrandOptions) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/errands/%s/runs", deployment, errandName)
+	path := "/deployments/" + url.PathEscape(deployment) + "/errands/" + url.PathEscape(errandName) + "/runs"
 
 	resp, err := c.httpClient.Post(ctx, path, opts)
 	if err != nil {

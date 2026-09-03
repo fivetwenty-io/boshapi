@@ -50,7 +50,7 @@ func (c *stemcellsClient) Upload(ctx context.Context, opts *boshapi.UploadStemce
 }
 
 func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts *boshapi.DeleteStemcellOptions) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/stemcells/%s/%s", name, version)
+	path := "/stemcells/" + url.PathEscape(name) + "/" + url.PathEscape(version)
 
 	query := url.Values{}
 

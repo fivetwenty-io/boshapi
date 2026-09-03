@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -87,7 +88,7 @@ func (c *dynamicDisksClient) Attach(ctx context.Context, diskName string, req *b
 		return nil, boshapi.ErrInstanceIDRequired
 	}
 
-	path := fmt.Sprintf("/dynamic_disks/%s/attach", diskName)
+	path := "/dynamic_disks/" + url.PathEscape(diskName) + "/attach"
 
 	resp, err := c.httpClient.Post(ctx, path, req)
 	if err != nil {
@@ -147,7 +148,7 @@ func (c *dynamicDisksClient) Detach(ctx context.Context, diskName string) (*bosh
 		return nil, boshapi.ErrDiskNameRequired
 	}
 
-	path := fmt.Sprintf("/dynamic_disks/%s/detach", diskName)
+	path := "/dynamic_disks/" + url.PathEscape(diskName) + "/detach"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
 	if err != nil {
@@ -168,7 +169,7 @@ func (c *dynamicDisksClient) Delete(ctx context.Context, diskName string) (*bosh
 		return nil, boshapi.ErrDiskNameRequired
 	}
 
-	path := fmt.Sprintf("/dynamic_disks/%s", diskName)
+	path := "/dynamic_disks/" + url.PathEscape(diskName)
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {

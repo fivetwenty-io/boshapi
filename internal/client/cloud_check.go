@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -19,7 +20,7 @@ func NewCloudCheckClient(httpClient *http.Client) boshapi.CloudCheckClient {
 }
 
 func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/scans", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/scans"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
 	if err != nil {
@@ -36,7 +37,7 @@ func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshap
 }
 
 func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) ([]boshapi.Problem, error) {
-	path := fmt.Sprintf("/deployments/%s/problems", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -53,7 +54,7 @@ func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) 
 }
 
 func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment string, req *boshapi.ResolveProblemsRequest) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/problems", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Put(ctx, path, req)
 	if err != nil {
@@ -70,7 +71,7 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 }
 
 func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, req *boshapi.ScanAndFixRequest) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/scan_and_fix", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/scan_and_fix"
 
 	resp, err := c.httpClient.Put(ctx, path, req)
 	if err != nil {

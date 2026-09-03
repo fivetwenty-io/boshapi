@@ -79,6 +79,28 @@ func TestDeploymentsClient_Get(t *testing.T) {
 	assert.Equal(t, "---\nname: cf", deployment.Manifest)
 }
 
+func TestDeploymentsClient_Get_EscapesName(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/a%2Fb%20c", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(map[string]string{
+			"manifest": "---\nname: cf",
+		}))
+	})
+
+	c, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	ctx := context.Background()
+	deployment, err := c.Deployments().Get(ctx, "a/b c")
+	require.NoError(t, err)
+	assert.Equal(t, "---\nname: cf", deployment.Manifest)
+}
+
 func TestDeploymentsClient_Deploy(t *testing.T) {
 	t.Parallel()
 

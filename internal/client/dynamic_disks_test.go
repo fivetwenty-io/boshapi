@@ -184,6 +184,27 @@ func TestDynamicDisksClient_Detach(t *testing.T) {
 	assert.Equal(t, 203, task.ID)
 }
 
+func TestDynamicDisksClient_Detach_EscapesDiskName(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/dynamic_disks/a%2Fb%20c/detach", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    205,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Detach(ctx, "a/b c")
+	require.NoError(t, err)
+	assert.Equal(t, 205, task.ID)
+}
+
 func TestDynamicDisksClient_Delete(t *testing.T) {
 	t.Parallel()
 
@@ -204,6 +225,27 @@ func TestDynamicDisksClient_Delete(t *testing.T) {
 	task, err := client.DynamicDisks().Delete(ctx, "my-disk")
 	require.NoError(t, err)
 	assert.Equal(t, 204, task.ID)
+}
+
+func TestDynamicDisksClient_Delete_EscapesDiskName(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/dynamic_disks/a%2Fb%20c", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    206,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Delete(ctx, "a/b c")
+	require.NoError(t, err)
+	assert.Equal(t, 206, task.ID)
 }
 
 func TestDynamicDisksClient_ProvideValidation(t *testing.T) {
@@ -509,6 +551,29 @@ func TestDynamicDisksClient_Attach(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 207, task.ID)
 	assert.Equal(t, "queued", task.State)
+}
+
+func TestDynamicDisksClient_Attach_EscapesDiskName(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/dynamic_disks/a%2Fb%20c/attach", req.URL.EscapedPath())
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    208,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Attach(ctx, "a/b c", &boshapi.AttachDynamicDiskRequest{
+		InstanceID: "instance-uuid-1",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 208, task.ID)
 }
 
 func TestDynamicDisksClient_AttachValidation(t *testing.T) {

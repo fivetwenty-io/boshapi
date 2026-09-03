@@ -20,7 +20,7 @@ func NewVMsClient(httpClient *http.Client) boshapi.VMsClient {
 }
 
 func (c *vmsClient) List(ctx context.Context, deployment string) ([]boshapi.VM, error) {
-	path := fmt.Sprintf("/deployments/%s/vms", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/vms"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -37,7 +37,7 @@ func (c *vmsClient) List(ctx context.Context, deployment string) ([]boshapi.VM, 
 }
 
 func (c *vmsClient) ListDetailed(ctx context.Context, deployment string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/deployments/%s/vms", deployment)
+	path := "/deployments/" + url.PathEscape(deployment) + "/vms"
 	query := url.Values{"format": {"full"}}
 
 	resp, err := c.httpClient.Get(ctx, path, query)
@@ -55,7 +55,7 @@ func (c *vmsClient) ListDetailed(ctx context.Context, deployment string) (*bosha
 }
 
 func (c *vmsClient) DeleteVM(ctx context.Context, vmCID string) (*boshapi.Task, error) {
-	path := fmt.Sprintf("/vms/%s", vmCID)
+	path := "/vms/" + url.PathEscape(vmCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
 	if err != nil {
