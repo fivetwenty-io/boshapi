@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -10,6 +11,81 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDynamicDisksClient_List(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, "/dynamic_disks", r.URL.Path)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, err := fmt.Fprint(w, `[
+			{
+				"name": "my-disk",
+				"disk_cid": "disk-cid-1",
+				"deployment": "cf",
+				"instance": "diego-cell/0",
+				"availability_zone": "z1",
+				"size": 1024,
+				"disk_pool_name": "fast-disks",
+				"cpi": "pve",
+				"metadata": {"purpose": "cache"}
+			},
+			{
+				"name": "unowned-disk",
+				"disk_cid": "disk-cid-2",
+				"deployment": null,
+				"instance": null,
+				"availability_zone": "z2",
+				"size": 2048,
+				"disk_pool_name": "slow-disks",
+				"cpi": "pve"
+			}
+		]`)
+		assert.NoError(t, err)
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	disks, err := client.DynamicDisks().List(ctx)
+	require.NoError(t, err)
+	require.Len(t, disks, 2)
+
+	first := disks[0]
+	assert.Equal(t, "my-disk", first.Name)
+	assert.Equal(t, "disk-cid-1", first.DiskCID)
+	assert.Equal(t, "cf", first.Deployment)
+	assert.Equal(t, "diego-cell/0", first.Instance)
+	assert.Equal(t, "z1", first.AvailabilityZone)
+	assert.Equal(t, 1024, first.Size)
+	assert.Equal(t, "fast-disks", first.DiskPoolName)
+	assert.Equal(t, "pve", first.CPI)
+	assert.Equal(t, map[string]interface{}{"purpose": "cache"}, first.Metadata) //nolint:goconst // mirrors the Provide test fixture value
+
+	second := disks[1]
+	assert.Empty(t, second.Deployment)
+	assert.Empty(t, second.Instance)
+}
+
+func TestDynamicDisksClient_ListEmpty(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, "/dynamic_disks", r.URL.Path)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, err := fmt.Fprint(w, `[]`)
+		assert.NoError(t, err)
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	disks, err := client.DynamicDisks().List(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, disks)
+}
 
 func TestDynamicDisksClient_Provide(t *testing.T) {
 	t.Parallel()

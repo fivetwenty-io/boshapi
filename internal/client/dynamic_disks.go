@@ -18,6 +18,21 @@ func NewDynamicDisksClient(httpClient *http.Client) boshapi.DynamicDisksClient {
 	return &dynamicDisksClient{httpClient: httpClient}
 }
 
+func (c *dynamicDisksClient) List(ctx context.Context) ([]boshapi.DynamicDisk, error) {
+	resp, err := c.httpClient.Get(ctx, "/dynamic_disks", nil)
+	if err != nil {
+		return nil, fmt.Errorf("listing dynamic disks: %w", err)
+	}
+
+	var disks []boshapi.DynamicDisk
+
+	if err := json.Unmarshal(resp.Body, &disks); err != nil {
+		return nil, fmt.Errorf("parsing dynamic disks: %w", err)
+	}
+
+	return disks, nil
+}
+
 // validateProvideRequest mirrors the director's required-field constraints
 // (all names non-empty, disk size at least 1) so invalid requests fail
 // before any request is sent.

@@ -134,10 +134,11 @@ type DisksClient interface {
 	AttachDisk(ctx context.Context, opts *AttachDiskOptions) (*Task, error)
 }
 
-// DynamicDisksClient provides access to dynamic disk operations. All
-// operations enqueue a director task. Supported by BOSH Director v283.0.0
-// and later.
+// DynamicDisksClient provides access to dynamic disk operations. Provide,
+// Detach, and Delete enqueue a director task and require BOSH Director
+// v283.0.0 and later. List requires v283.1.2 and later.
 type DynamicDisksClient interface {
+	List(ctx context.Context) ([]DynamicDisk, error)
 	Provide(ctx context.Context, req *ProvideDynamicDiskRequest) (*Task, error)
 	Detach(ctx context.Context, diskName string) (*Task, error)
 	Delete(ctx context.Context, diskName string) (*Task, error)
