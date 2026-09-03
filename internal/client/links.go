@@ -11,6 +11,10 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
+// deploymentQueryKey is the query parameter name used to scope link
+// listings to a single deployment.
+const deploymentQueryKey = "deployment"
+
 type linksClient struct {
 	httpClient *http.Client
 }
@@ -21,7 +25,7 @@ func NewLinksClient(httpClient *http.Client) boshapi.LinksClient {
 }
 
 func (c *linksClient) List(ctx context.Context, deployment string) ([]boshapi.Link, error) {
-	query := url.Values{"deployment": {deployment}}
+	query := url.Values{deploymentQueryKey: {deployment}}
 
 	resp, err := c.httpClient.Get(ctx, "/links", query)
 	if err != nil {
@@ -98,7 +102,7 @@ func NewLinkProvidersClient(httpClient *http.Client) boshapi.LinkProvidersClient
 }
 
 func (c *linkProvidersClient) List(ctx context.Context, deployment string) ([]boshapi.LinkProvider, error) {
-	query := url.Values{"deployment": {deployment}}
+	query := url.Values{deploymentQueryKey: {deployment}}
 
 	resp, err := c.httpClient.Get(ctx, "/link_providers", query)
 	if err != nil {
@@ -124,7 +128,7 @@ func NewLinkConsumersClient(httpClient *http.Client) boshapi.LinkConsumersClient
 }
 
 func (c *linkConsumersClient) List(ctx context.Context, deployment string) ([]boshapi.LinkConsumer, error) {
-	query := url.Values{"deployment": {deployment}}
+	query := url.Values{deploymentQueryKey: {deployment}}
 
 	resp, err := c.httpClient.Get(ctx, "/link_consumers", query)
 	if err != nil {

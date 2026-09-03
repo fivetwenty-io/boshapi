@@ -115,7 +115,7 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {
 	path := "/deployments/" + url.PathEscape(name) + "/diff"
-	body := map[string]interface{}{"manifest": manifest}
+	body := map[string]interface{}{manifestBodyKey: manifest}
 	if opts != nil {
 		body["redact"] = opts.Redact
 	}

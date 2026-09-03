@@ -23,6 +23,10 @@ var (
 // DefaultHTTPTimeout for token requests.
 const defaultHTTPTimeout = 30 * time.Second
 
+// grantTypeFormKey is the OAuth2 token-request form field naming the grant
+// type (client_credentials, password, or refresh_token).
+const grantTypeFormKey = "grant_type"
+
 // OAuth2Config represents OAuth2 configuration.
 type OAuth2Config struct {
 	TokenURL     string
@@ -129,7 +133,7 @@ func (m *OAuth2TokenManager) refreshToken(ctx context.Context) (string, error) {
 
 func (m *OAuth2TokenManager) doClientCredentialsGrant(ctx context.Context) (*Token, error) {
 	data := url.Values{
-		"grant_type": {"client_credentials"},
+		grantTypeFormKey: {"client_credentials"},
 	}
 
 	if len(m.config.Scopes) > 0 {
@@ -141,9 +145,9 @@ func (m *OAuth2TokenManager) doClientCredentialsGrant(ctx context.Context) (*Tok
 
 func (m *OAuth2TokenManager) doPasswordGrant(ctx context.Context) (*Token, error) {
 	data := url.Values{
-		"grant_type": {"password"},
-		"username":   {m.config.Username},
-		"password":   {m.config.Password},
+		grantTypeFormKey: {"password"},
+		"username":       {m.config.Username},
+		"password":       {m.config.Password},
 	}
 
 	if len(m.config.Scopes) > 0 {
@@ -155,8 +159,8 @@ func (m *OAuth2TokenManager) doPasswordGrant(ctx context.Context) (*Token, error
 
 func (m *OAuth2TokenManager) doRefreshTokenGrant(ctx context.Context, refreshToken string) (*Token, error) {
 	data := url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {refreshToken},
+		grantTypeFormKey: {"refresh_token"},
+		"refresh_token":  {refreshToken},
 	}
 
 	return m.doTokenRequest(ctx, data)

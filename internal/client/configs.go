@@ -10,6 +10,10 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
+// manifestBodyKey is the JSON body field name used by the diff endpoints to
+// carry the manifest/config YAML being diffed.
+const manifestBodyKey = "manifest"
+
 type configsClient struct {
 	httpClient *http.Client
 }
@@ -163,7 +167,7 @@ func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *bosh
 }
 
 func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{"manifest": yaml}
+	body := map[string]interface{}{manifestBodyKey: yaml}
 
 	if opts != nil {
 		body["redact"] = opts.Redact
@@ -230,7 +234,7 @@ func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *bo
 }
 
 func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{"manifest": yaml}
+	body := map[string]interface{}{manifestBodyKey: yaml}
 
 	if opts != nil {
 		body["redact"] = opts.Redact
@@ -291,7 +295,7 @@ func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
 }
 
 func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{"manifest": yaml}
+	body := map[string]interface{}{manifestBodyKey: yaml}
 
 	if opts != nil {
 		body["redact"] = opts.Redact

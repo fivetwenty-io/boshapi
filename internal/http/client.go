@@ -178,20 +178,20 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Respo
 
 // Post performs a POST request with JSON body.
 func (c *Client) Post(ctx context.Context, path string, body interface{}) (*Response, error) {
-	return c.Do(ctx, &Request{Method: "POST", Path: path, Body: body})
+	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body})
 }
 
 // PostWithQuery performs a POST with JSON body and query parameters.
 func (c *Client) PostWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
-	return c.Do(ctx, &Request{Method: "POST", Path: path, Body: body, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body, Query: queryMap})
 }
 
 // PostYAML performs a POST request with YAML body (Content-Type: text/yaml).
 func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
 	return c.Do(ctx, &Request{
-		Method:      "POST",
+		Method:      http.MethodPost,
 		Path:        path,
 		RawBody:     []byte(yamlBody),
 		ContentType: "text/yaml",
