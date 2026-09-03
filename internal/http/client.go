@@ -432,7 +432,7 @@ func (c *Client) buildURL(path string, query map[string]string) (string, error) 
 }
 
 // parseError parses BOSH API error responses.
-// BOSH format: {"code": int, "description": string}
+// BOSH format: {"code": int, "description": string}.
 func (c *Client) parseError(resp *Response) error {
 	var apiErr struct {
 		Code        int    `json:"code"`
