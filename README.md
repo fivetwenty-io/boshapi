@@ -58,7 +58,7 @@ testability and reducing mock boilerplate.
 go get github.com/fivetwenty-io/boshapi
 ```
 
-Requires Go 1.26.0 or later.
+Requires Go 1.27.1 or later.
 
 ## Quick Start
 
