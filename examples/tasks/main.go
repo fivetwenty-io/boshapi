@@ -11,6 +11,11 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshclient"
 )
 
+const (
+	taskListLimit       = 10
+	taskOutputCharLimit = 500
+)
+
 func main() {
 	directorURL := os.Getenv("BOSH_DIRECTOR_URL")
 	if directorURL == "" {
@@ -31,7 +36,7 @@ func main() {
 
 	// List recent tasks
 	tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
-		Limit:   10,
+		Limit:   taskListLimit,
 		Verbose: 1,
 	})
 	if err != nil {
@@ -40,15 +45,15 @@ func main() {
 
 	fmt.Printf("Recent tasks (%d):\n\n", len(tasks))
 
-	for _, t := range tasks {
+	for _, task := range tasks {
 		timestamp := ""
 
-		if t.Timestamp != nil {
-			timestamp = time.Unix(*t.Timestamp, 0).Format(time.RFC3339)
+		if task.Timestamp != nil {
+			timestamp = time.Unix(*task.Timestamp, 0).Format(time.RFC3339)
 		}
 
 		fmt.Printf("  #%d [%s] %s (%s) %s\n",
-			t.ID, t.State, t.Description, t.User, timestamp)
+			task.ID, task.State, task.Description, task.User, timestamp)
 	}
 
 	// Get output from the most recent task
@@ -61,9 +66,9 @@ func main() {
 		if err != nil {
 			fmt.Printf("  Error: %v\n", err)
 		} else {
-			// Print first 500 chars
-			if len(output) > 500 {
-				output = output[:500] + "..."
+			// Print first taskOutputCharLimit chars
+			if len(output) > taskOutputCharLimit {
+				output = output[:taskOutputCharLimit] + "..."
 			}
 
 			fmt.Println(output)

@@ -36,27 +36,27 @@ func main() {
 
 	fmt.Printf("Found %d deployments:\n\n", len(deployments))
 
-	for _, d := range deployments {
-		fmt.Printf("Deployment: %s\n", d.Name)
+	for _, deployment := range deployments {
+		fmt.Printf("Deployment: %s\n", deployment.Name)
 
-		if len(d.Releases) > 0 {
+		if len(deployment.Releases) > 0 {
 			fmt.Println("  Releases:")
 
-			for _, r := range d.Releases {
+			for _, r := range deployment.Releases {
 				fmt.Printf("    - %s/%s\n", r.Name, r.Version)
 			}
 		}
 
-		if len(d.Stemcells) > 0 {
+		if len(deployment.Stemcells) > 0 {
 			fmt.Println("  Stemcells:")
 
-			for _, s := range d.Stemcells {
+			for _, s := range deployment.Stemcells {
 				fmt.Printf("    - %s/%s\n", s.Name, s.Version)
 			}
 		}
 
 		// Get instances
-		instances, err := cli.Instances().List(ctx, d.Name)
+		instances, err := cli.Instances().List(ctx, deployment.Name)
 		if err != nil {
 			fmt.Printf("  Instances: (error: %v)\n", err)
 
