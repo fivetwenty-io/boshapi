@@ -8,7 +8,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Features
 
-- Complete API coverage with 30 typed resource client interfaces (BOSH Director v283.1.0)
+- Complete API coverage with 30 typed resource client interfaces (BOSH Director v283.1.8)
 
 - Type-safe interfaces for every BOSH Director endpoint
 
@@ -29,7 +29,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 ## Overview
 
 boshapi provides a complete, type-safe Go client for all BOSH Director REST API
-endpoints, tracking BOSH Director v283.1.0. It covers 30 resource client
+endpoints, tracking BOSH Director v283.1.8. It covers 30 resource client
 interfaces spanning deployments, releases, stemcells, configs, tasks, events,
 dynamic disks, and more. The library handles OAuth2 and Basic
 authentication, automatic UAA endpoint discovery, async task polling, retry with
@@ -477,11 +477,14 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 
 ### Dynamic Disks
 
-Requires BOSH Director v283.0.0 or later.
+`Provide`, `Detach`, and `Delete` require BOSH Director v283.0.0 or later. `List`, `Create`, and `Attach` require v283.1.2 or later.
 
 | Accessor | Interface | Method Signatures |
 |----------|-----------|-------------------|
-| `DynamicDisks()` | `DynamicDisksClient` | `Provide(ctx, *ProvideDynamicDiskRequest) (*Task, error)` |
+| `DynamicDisks()` | `DynamicDisksClient` | `List(ctx) ([]DynamicDisk, error)` |
+| | | `Create(ctx, *CreateDynamicDiskRequest) (*Task, error)` |
+| | | `Attach(ctx, diskName string, *AttachDynamicDiskRequest) (*Task, error)` |
+| | | `Provide(ctx, *ProvideDynamicDiskRequest) (*Task, error)` |
 | | | `Detach(ctx, diskName string) (*Task, error)` |
 | | | `Delete(ctx, diskName string) (*Task, error)` |
 

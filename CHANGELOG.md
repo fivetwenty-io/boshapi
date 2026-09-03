@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.283.3] - 2026-09-03
+
+Tracks the BOSH Director API as of director v283.1.8.
+
+### Added
+
+- `DynamicDisksClient.List`, returning the dynamic disks known to the
+  director via `GET /dynamic_disks` (director v283.1.2+)
+
+- `DynamicDisksClient.Create`, creating a dynamic disk in a deployment's
+  availability zone without attaching it, via the new
+  `CreateDynamicDiskRequest` type (director v283.1.2+)
+
+- `DynamicDisksClient.Attach`, attaching an existing dynamic disk to an
+  instance via the new `AttachDynamicDiskRequest` type (director
+  v283.1.2+)
+
+- `DynamicDisk` type describing a dynamic disk as returned by `List`
+
+- Sentinel errors `ErrCreateRequestRequired`, `ErrAttachRequestRequired`,
+  `ErrDeploymentNameRequired`, and `ErrAZRequired` for client-side
+  validation of the new `Create` and `Attach` requests
+
+### Changed
+
+- Bumped `github.com/stretchr/testify` from v1.11.1 to v1.12.1; indirect
+  modules were refreshed accordingly, replacing `gopkg.in/yaml.v3` with
+  `go.yaml.in/yaml/v3` and dropping the now-unused `go-spew` and
+  `go-difflib` indirect dependencies
+
+- `make deps-update` now runs `go get -u -t ./...` so test-only
+  dependencies, such as `testify`, are included in dependency upgrades
+
 ## [0.283.2] - 2026-07-16
 
 ### Added
