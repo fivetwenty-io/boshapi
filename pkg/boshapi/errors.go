@@ -84,6 +84,9 @@ var (
 	// ErrCreateRequestRequired is returned when Create is called with a nil
 	// request.
 	ErrCreateRequestRequired = errors.New("create dynamic disk request is required")
+	// ErrAttachRequestRequired is returned when Attach is called with a nil
+	// request.
+	ErrAttachRequestRequired = errors.New("attach dynamic disk request is required")
 	// ErrDeploymentNameRequired is returned when Create is called with an
 	// empty deployment name.
 	ErrDeploymentNameRequired = errors.New("deployment name is required")

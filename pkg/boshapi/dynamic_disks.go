@@ -55,3 +55,12 @@ type CreateDynamicDiskRequest struct {
 	// Metadata is optional metadata attached to the disk.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
+
+// AttachDynamicDiskRequest represents a request to attach an existing
+// dynamic disk to an instance. Supported by BOSH Director v283.1.2 and later.
+type AttachDynamicDiskRequest struct {
+	// InstanceID is the ID of the instance the disk is attached to.
+	InstanceID string `json:"instance_id"`
+	// Metadata is optional metadata attached to the disk.
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
+}

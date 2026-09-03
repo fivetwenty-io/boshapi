@@ -443,3 +443,85 @@ func TestDynamicDisksClient_CreateValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestDynamicDisksClient_Attach(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/dynamic_disks/my-disk/attach", req.URL.Path)
+		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+
+		var body map[string]interface{}
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		assert.Equal(t, "instance-uuid-1", body["instance_id"])
+		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+			ID:    207,
+			State: "queued",
+		}))
+	})
+	defer cleanup()
+
+	ctx := context.Background()
+	task, err := client.DynamicDisks().Attach(ctx, "my-disk", &boshapi.AttachDynamicDiskRequest{
+		InstanceID: "instance-uuid-1",
+		Metadata:   dynamicDiskMetadataFixture(),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 207, task.ID)
+	assert.Equal(t, "queued", task.State)
+}
+
+func TestDynamicDisksClient_AttachValidation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty disk name", func(t *testing.T) {
+		t.Parallel()
+
+		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			t.Error("no request should be sent when client-side validation fails")
+		})
+		defer cleanup()
+
+		ctx := context.Background()
+		_, err := client.DynamicDisks().Attach(ctx, "", &boshapi.AttachDynamicDiskRequest{
+			InstanceID: "instance-uuid-1",
+		})
+		require.Error(t, err)
+		assert.ErrorIs(t, err, boshapi.ErrDiskNameRequired)
+	})
+
+	t.Run("nil request", func(t *testing.T) {
+		t.Parallel()
+
+		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			t.Error("no request should be sent when client-side validation fails")
+		})
+		defer cleanup()
+
+		ctx := context.Background()
+		_, err := client.DynamicDisks().Attach(ctx, "my-disk", nil)
+		require.Error(t, err)
+		assert.ErrorIs(t, err, boshapi.ErrAttachRequestRequired)
+	})
+
+	t.Run("empty instance ID", func(t *testing.T) {
+		t.Parallel()
+
+		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			t.Error("no request should be sent when client-side validation fails")
+		})
+		defer cleanup()
+
+		ctx := context.Background()
+		_, err := client.DynamicDisks().Attach(ctx, "my-disk", &boshapi.AttachDynamicDiskRequest{
+			InstanceID: "",
+		})
+		require.Error(t, err)
+		assert.ErrorIs(t, err, boshapi.ErrInstanceIDRequired)
+	})
+}

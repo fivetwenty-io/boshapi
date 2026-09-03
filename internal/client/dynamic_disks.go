@@ -74,6 +74,35 @@ func (c *dynamicDisksClient) Create(ctx context.Context, req *boshapi.CreateDyna
 	return &task, nil
 }
 
+func (c *dynamicDisksClient) Attach(ctx context.Context, diskName string, req *boshapi.AttachDynamicDiskRequest) (*boshapi.Task, error) {
+	if diskName == "" {
+		return nil, boshapi.ErrDiskNameRequired
+	}
+
+	if req == nil {
+		return nil, boshapi.ErrAttachRequestRequired
+	}
+
+	if req.InstanceID == "" {
+		return nil, boshapi.ErrInstanceIDRequired
+	}
+
+	path := fmt.Sprintf("/dynamic_disks/%s/attach", diskName)
+
+	resp, err := c.httpClient.Post(ctx, path, req)
+	if err != nil {
+		return nil, fmt.Errorf("attaching dynamic disk %s: %w", diskName, err)
+	}
+
+	var task boshapi.Task
+
+	if err := json.Unmarshal(resp.Body, &task); err != nil {
+		return nil, fmt.Errorf("parsing attach dynamic disk task: %w", err)
+	}
+
+	return &task, nil
+}
+
 // validateProvideRequest mirrors the director's required-field constraints
 // (all names non-empty, disk size at least 1) so invalid requests fail
 // before any request is sent.
