@@ -96,7 +96,7 @@ func (c *tasksClient) PollUntilComplete(ctx context.Context, id int, opts *bosha
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, fmt.Errorf("waiting for task: %w", ctx.Err())
 		case <-timer.C:
 			return nil, boshapi.ErrTaskTimeout
 		case <-ticker.C:
