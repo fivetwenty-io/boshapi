@@ -12,7 +12,7 @@ type DeploymentsClient interface {
 }
 
 // InstancesClient provides access to instance operations.
-type InstancesClient interface {
+type InstancesClient interface { //nolint:interfacebloat // public API; splitting breaks consumers
 	List(ctx context.Context, deployment string) ([]Instance, error)
 	ListDetailed(ctx context.Context, deployment string) (*Task, error)
 	UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
