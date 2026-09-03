@@ -354,7 +354,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 				taskID, err := strconv.Atoi(matches[1])
 				if err == nil {
 					// Fetch the task details.
-					taskResp, err := c.Get(ctx, fmt.Sprintf("/tasks/%d", taskID), nil)
+					taskResp, err := c.Get(ctx, "/tasks/"+strconv.Itoa(taskID), nil)
 					if err != nil {
 						return nil, fmt.Errorf("fetching redirected task %d: %w", taskID, err)
 					}
@@ -389,7 +389,12 @@ func (c *Client) buildURL(path string, query map[string]string) (string, error) 
 		return "", fmt.Errorf("failed to parse base URL: %w", err)
 	}
 
-	parsedURL.Path = path
+	ref, err := url.Parse(path)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse request path: %w", err)
+	}
+
+	parsedURL.Path, parsedURL.RawPath = ref.Path, ref.RawPath
 
 	if len(query) > 0 {
 		q := parsedURL.Query()

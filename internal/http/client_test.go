@@ -300,3 +300,67 @@ func TestClient_QueryParams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
+
+func TestClient_EscapedPathSegment(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/a%2Fb%20c", req.URL.EscapedPath())
+		assert.Equal(t, "/deployments/a/b c", req.URL.Path)
+
+		writer.WriteHeader(http.StatusOK)
+		_, writeErr := fmt.Fprint(writer, `{}`)
+		assert.NoError(t, writeErr)
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+	ctx := context.Background()
+
+	resp, err := client.Get(ctx, "/deployments/a%2Fb%20c", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestClient_PlainPathUnchanged(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/plain", req.URL.EscapedPath())
+		assert.Equal(t, "/deployments/plain", req.URL.Path)
+
+		writer.WriteHeader(http.StatusOK)
+		_, writeErr := fmt.Fprint(writer, `{}`)
+		assert.NoError(t, writeErr)
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+	ctx := context.Background()
+
+	resp, err := client.Get(ctx, "/deployments/plain", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestClient_EscapedPathWithQuery(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/a%2Fb%20c", req.URL.EscapedPath())
+		assert.Equal(t, "key=val1", req.URL.RawQuery)
+
+		writer.WriteHeader(http.StatusOK)
+		_, writeErr := fmt.Fprint(writer, `{}`)
+		assert.NoError(t, writeErr)
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+	ctx := context.Background()
+
+	params := url.Values{"key": {"val1"}}
+	resp, err := client.Get(ctx, "/deployments/a%2Fb%20c", params)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
