@@ -44,12 +44,12 @@ func (c *configsClient) List(ctx context.Context, opts *boshapi.ConfigListOption
 	return configs, nil
 }
 
-func (c *configsClient) Get(ctx context.Context, id string) (*boshapi.ConfigEntry, error) {
-	query := url.Values{"id": {id}}
+func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.ConfigEntry, error) {
+	query := url.Values{"id": {configID}}
 
 	resp, err := c.httpClient.Get(ctx, "/configs", query)
 	if err != nil {
-		return nil, fmt.Errorf("getting config %s: %w", id, err)
+		return nil, fmt.Errorf("getting config %s: %w", configID, err)
 	}
 
 	var configs []boshapi.ConfigEntry
@@ -59,7 +59,7 @@ func (c *configsClient) Get(ctx context.Context, id string) (*boshapi.ConfigEntr
 	}
 
 	if len(configs) == 0 {
-		return nil, fmt.Errorf("config %s: %w", id, boshapi.ErrDirectorNotFound)
+		return nil, fmt.Errorf("config %s: %w", configID, boshapi.ErrDirectorNotFound)
 	}
 
 	return &configs[0], nil

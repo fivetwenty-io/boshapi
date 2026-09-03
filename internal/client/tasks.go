@@ -76,7 +76,7 @@ func (c *tasksClient) Cancel(ctx context.Context, id int) error {
 	return nil
 }
 
-func (c *tasksClient) PollUntilComplete(ctx context.Context, id int, opts *boshapi.PollOptions) (*boshapi.Task, error) {
+func (c *tasksClient) PollUntilComplete(ctx context.Context, taskID int, opts *boshapi.PollOptions) (*boshapi.Task, error) {
 	interval := defaultPollInterval
 	timeout := defaultPollTimeout
 	if opts != nil {
@@ -100,7 +100,7 @@ func (c *tasksClient) PollUntilComplete(ctx context.Context, id int, opts *bosha
 		case <-timer.C:
 			return nil, boshapi.ErrTaskTimeout
 		case <-ticker.C:
-			task, err := c.Get(ctx, id)
+			task, err := c.Get(ctx, taskID)
 			if err != nil {
 				return nil, err
 			}
