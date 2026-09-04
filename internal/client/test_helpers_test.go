@@ -43,6 +43,10 @@ const (
 	taskFieldState           = "state"
 	taskFieldDescription     = "description"
 	testManifestCF           = "---\nname: cf"
+	deploymentQueryKey       = "deployment"
+	testCommitHash           = "abc"
+	nameQueryKey             = "name"
+	versionQueryKey          = "version"
 )
 
 // setupTestClient creates a test HTTP server and a client connected to it.

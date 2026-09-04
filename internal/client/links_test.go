@@ -16,7 +16,7 @@ func TestLinksClient_List(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/links", req.URL.Path)
-		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
+		assert.Equal(t, "cf", req.URL.Query().Get(deploymentQueryKey))
 
 		writer.Header().Set("Content-Type", "application/json")
 		writeJSON(t, writer, []boshapi.Link{
@@ -107,7 +107,7 @@ func TestLinkProvidersClient_List(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/link_providers", req.URL.Path)
-		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
+		assert.Equal(t, "cf", req.URL.Query().Get(deploymentQueryKey))
 
 		writer.Header().Set("Content-Type", "application/json")
 		writeJSON(t, writer, []boshapi.LinkProvider{
@@ -137,7 +137,7 @@ func TestLinkConsumersClient_List(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/link_consumers", req.URL.Path)
-		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
+		assert.Equal(t, "cf", req.URL.Query().Get(deploymentQueryKey))
 
 		writer.Header().Set("Content-Type", "application/json")
 		writeJSON(t, writer, []boshapi.LinkConsumer{

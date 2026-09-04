@@ -26,7 +26,7 @@ func TestReleasesClient_List(t *testing.T) {
 				ReleaseVersions: []boshapi.ReleaseVersion{
 					{
 						Version:           testVersion10,
-						CommitHash:        testAgentIDABC,
+						CommitHash:        testCommitHash,
 						CurrentlyDeployed: true,
 					},
 				},
@@ -42,7 +42,7 @@ func TestReleasesClient_List(t *testing.T) {
 	assert.Equal(t, "cf", releases[0].Name)
 	require.Len(t, releases[0].ReleaseVersions, 1)
 	assert.Equal(t, testVersion10, releases[0].ReleaseVersions[0].Version)
-	assert.Equal(t, testAgentIDABC, releases[0].ReleaseVersions[0].CommitHash)
+	assert.Equal(t, testCommitHash, releases[0].ReleaseVersions[0].CommitHash)
 	assert.True(t, releases[0].ReleaseVersions[0].CurrentlyDeployed)
 }
 
@@ -80,7 +80,7 @@ func TestReleasesClient_GetWithVersion(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/releases/cf", req.URL.Path)
-		assert.Equal(t, testVersion10, req.URL.Query().Get(testFieldVersion))
+		assert.Equal(t, testVersion10, req.URL.Query().Get(versionQueryKey))
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
@@ -163,7 +163,7 @@ func TestReleasesClient_DeleteWithOptions(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/releases/cf", req.URL.Path)
-		assert.Equal(t, testVersion10, req.URL.Query().Get(testFieldVersion))
+		assert.Equal(t, testVersion10, req.URL.Query().Get(versionQueryKey))
 		assert.Equal(t, "true", req.URL.Query().Get("force"))
 
 		writer.Header().Set("Content-Type", "application/json")

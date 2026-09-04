@@ -126,7 +126,7 @@ func TestConfigsClient_DeleteByTypeAndName(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/configs", req.URL.Path)
 		assert.Equal(t, testConfigTypeCloud, req.URL.Query().Get("type"))
-		assert.Equal(t, testConfigDefault, req.URL.Query().Get(testFieldName))
+		assert.Equal(t, testConfigDefault, req.URL.Query().Get(nameQueryKey))
 
 		writer.WriteHeader(http.StatusNoContent)
 	})

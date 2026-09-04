@@ -51,7 +51,7 @@ func TestEventsClient_ListWithOptions(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/events", req.URL.Path)
-		assert.Equal(t, "cf", req.URL.Query().Get(testObjectTypeDeployment))
+		assert.Equal(t, "cf", req.URL.Query().Get(deploymentQueryKey))
 		assert.Equal(t, eventActionCreate, req.URL.Query().Get("action"))
 
 		writer.Header().Set("Content-Type", "application/json")
