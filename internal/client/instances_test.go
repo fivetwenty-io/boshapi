@@ -287,6 +287,7 @@ func TestInstancesClient_UpdateJobStateAllJobs(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/deployments/cf/jobs/*", req.URL.Path)
+		assert.Equal(t, "/deployments/cf/jobs/%2A", req.URL.EscapedPath())
 		assert.Equal(t, taskStateRecreate, req.URL.Query().Get("state"))
 
 		writer.Header().Set("Content-Type", "application/json")
