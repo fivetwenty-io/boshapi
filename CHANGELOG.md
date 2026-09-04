@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `boshapi.ErrDirectorInfoRequest`, returned (wrapped, matchable with `errors.Is`) when the Director's `/info` endpoint used for UAA discovery responds with a non-200 status.
+
+### Changed
+
+- Raised the Go floor to `go 1.27.1`; `README` now says "Requires Go 1.27.1 or later."
+
+- All caller-supplied URL path segments are now percent-encoded with `url.PathEscape` before the request is built, and `buildURL` preserves the escaped form, fixing cases where a name containing `/`, a space, or `%` produced a wrong path.
+
+- Cleared all golangci-lint findings across source, tests, and examples; `.golangci.yml` now sets `issues.max-same-issues: 0` and `issues.max-issues-per-linter: 0` so the default run reports every finding, with forbidigo excluded under `examples/` because printing is the point of an example.
+
 ## [0.283.3] - 2026-09-03
 
 Tracks the BOSH Director API as of director v283.1.8.
