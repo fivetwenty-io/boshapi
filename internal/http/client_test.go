@@ -181,7 +181,7 @@ func TestClient_TaskRedirect(t *testing.T) {
 	var result map[string]interface{}
 	err = json.Unmarshal(resp.Body, &result)
 	require.NoError(t, err)
-	assert.InDelta(t, float64(42), result["id"], 0)
+	assert.EqualValues(t, 42, result["id"])
 	assert.Equal(t, "queued", result["state"])
 }
 
