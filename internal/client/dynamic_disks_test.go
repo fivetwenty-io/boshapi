@@ -3,7 +3,6 @@ package client_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"testing"
 
@@ -47,13 +46,12 @@ const dynamicDisksListResponseFixture = `[
 func TestDynamicDisksClient_List(t *testing.T) {
 	t.Parallel()
 
-	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/dynamic_disks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/dynamic_disks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		_, err := fmt.Fprint(w, dynamicDisksListResponseFixture)
-		assert.NoError(t, err)
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, dynamicDisksListResponseFixture)
 	})
 	defer cleanup()
 
@@ -81,13 +79,12 @@ func TestDynamicDisksClient_List(t *testing.T) {
 func TestDynamicDisksClient_ListEmpty(t *testing.T) {
 	t.Parallel()
 
-	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/dynamic_disks", r.URL.Path)
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/dynamic_disks", req.URL.Path)
 
-		w.Header().Set("Content-Type", "application/json")
-		_, err := fmt.Fprint(w, `[]`)
-		assert.NoError(t, err)
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[]`)
 	})
 	defer cleanup()
 
@@ -139,9 +136,9 @@ func TestDynamicDisksClient_ProvideViaTaskRedirect(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/dynamic_disks/provide", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "/tasks/202")
-		w.WriteHeader(http.StatusFound)
+	mux.HandleFunc("/dynamic_disks/provide", func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Location", "/tasks/202")
+		writer.WriteHeader(http.StatusFound)
 	})
 	mux.HandleFunc("/tasks/202", func(writer http.ResponseWriter, req *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -196,10 +193,10 @@ func TestDynamicDisksClient_Detach_EscapesDiskName(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+		writeJSON(t, writer, boshapi.Task{
 			ID:    205,
 			State: taskStateQueued,
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -239,10 +236,10 @@ func TestDynamicDisksClient_Delete_EscapesDiskName(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+		writeJSON(t, writer, boshapi.Task{
 			ID:    206,
 			State: taskStateQueued,
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -318,7 +315,7 @@ func TestDynamicDisksClient_ProvideValidation(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 				t.Error("no request should be sent when client-side validation fails")
 			})
 			defer cleanup()
@@ -334,7 +331,7 @@ func TestDynamicDisksClient_ProvideValidation(t *testing.T) {
 func TestDynamicDisksClient_DetachRequiresDiskName(t *testing.T) {
 	t.Parallel()
 
-	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		t.Error("no request should be sent when client-side validation fails")
 	})
 	defer cleanup()
@@ -348,7 +345,7 @@ func TestDynamicDisksClient_DetachRequiresDiskName(t *testing.T) {
 func TestDynamicDisksClient_DeleteRequiresDiskName(t *testing.T) {
 	t.Parallel()
 
-	client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		t.Error("no request should be sent when client-side validation fails")
 	})
 	defer cleanup()
@@ -378,10 +375,10 @@ func TestDynamicDisksClient_Create(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+		writeJSON(t, writer, boshapi.Task{
 			ID:    205,
 			State: taskStateQueued,
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -403,17 +400,17 @@ func TestDynamicDisksClient_CreateViaTaskRedirect(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/dynamic_disks", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "/tasks/206")
-		w.WriteHeader(http.StatusFound)
+	mux.HandleFunc("/dynamic_disks", func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Location", "/tasks/206")
+		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/206", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(w).Encode(boshapi.Task{
+	mux.HandleFunc("/tasks/206", func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, boshapi.Task{
 			ID:    206,
 			State: taskStateQueued,
-		}))
+		})
 	})
 
 	client, cleanup := setupTestClient(t, mux.ServeHTTP)
@@ -516,7 +513,7 @@ func TestDynamicDisksClient_CreateValidation(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 				t.Error("no request should be sent when client-side validation fails")
 			})
 			defer cleanup()
@@ -544,10 +541,10 @@ func TestDynamicDisksClient_Attach(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+		writeJSON(t, writer, boshapi.Task{
 			ID:    207,
 			State: taskStateQueued,
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -569,10 +566,10 @@ func TestDynamicDisksClient_Attach_EscapesDiskName(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)
-		assert.NoError(t, json.NewEncoder(writer).Encode(boshapi.Task{
+		writeJSON(t, writer, boshapi.Task{
 			ID:    208,
 			State: taskStateQueued,
-		}))
+		})
 	})
 	defer cleanup()
 
@@ -590,7 +587,7 @@ func TestDynamicDisksClient_AttachValidation(t *testing.T) {
 	t.Run("empty disk name", func(t *testing.T) {
 		t.Parallel()
 
-		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 			t.Error("no request should be sent when client-side validation fails")
 		})
 		defer cleanup()
@@ -606,7 +603,7 @@ func TestDynamicDisksClient_AttachValidation(t *testing.T) {
 	t.Run("nil request", func(t *testing.T) {
 		t.Parallel()
 
-		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 			t.Error("no request should be sent when client-side validation fails")
 		})
 		defer cleanup()
@@ -620,7 +617,7 @@ func TestDynamicDisksClient_AttachValidation(t *testing.T) {
 	t.Run("empty instance ID", func(t *testing.T) {
 		t.Parallel()
 
-		client, cleanup := setupTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 			t.Error("no request should be sent when client-side validation fails")
 		})
 		defer cleanup()
