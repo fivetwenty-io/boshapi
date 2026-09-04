@@ -175,7 +175,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
 
-	return c.Do(ctx, &Request{Method: "GET", Path: path, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap})
 }
 
 // Post performs a POST request with JSON body.
@@ -220,26 +220,26 @@ func (c *Client) PutYAML(ctx context.Context, path string, yamlBody string, quer
 
 // Put performs a PUT request.
 func (c *Client) Put(ctx context.Context, path string, body interface{}) (*Response, error) {
-	return c.Do(ctx, &Request{Method: "PUT", Path: path, Body: body})
+	return c.Do(ctx, &Request{Method: http.MethodPut, Path: path, Body: body})
 }
 
 // PutWithQuery performs a PUT request with query parameters.
 func (c *Client) PutWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
 
-	return c.Do(ctx, &Request{Method: "PUT", Path: path, Body: body, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodPut, Path: path, Body: body, Query: queryMap})
 }
 
 // Delete performs a DELETE request.
 func (c *Client) Delete(ctx context.Context, path string) (*Response, error) {
-	return c.Do(ctx, &Request{Method: "DELETE", Path: path})
+	return c.Do(ctx, &Request{Method: http.MethodDelete, Path: path})
 }
 
 // DeleteWithQuery performs a DELETE request with query parameters.
 func (c *Client) DeleteWithQuery(ctx context.Context, path string, query url.Values) (*Response, error) {
 	queryMap := urlValuesToMap(query)
 
-	return c.Do(ctx, &Request{Method: "DELETE", Path: path, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodDelete, Path: path, Query: queryMap})
 }
 
 // GetWithRange performs a GET with Range header for task output streaming.
@@ -249,7 +249,7 @@ func (c *Client) GetWithRange(ctx context.Context, path string, query url.Values
 		"Range": fmt.Sprintf("bytes=%d-%d", rangeStart, rangeEnd),
 	}
 
-	return c.Do(ctx, &Request{Method: "GET", Path: path, Query: queryMap, Headers: headers})
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap, Headers: headers})
 }
 
 // GetAuthToken returns the current auth token.
