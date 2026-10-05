@@ -472,6 +472,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `DeleteAll(ctx, deployment string) (*Task, error)` |
 | | | `Delete(ctx, deployment, snapshotCID string) (*Task, error)` |
 | `SSHClient()` | `SSHClient` | `Setup(ctx, deployment string, *SSHRequest) (*Task, error)` |
+| | | `Cleanup(ctx, deployment string, *SSHRequest) (*Task, error)` |
 
 ### Releases and Stemcells
 

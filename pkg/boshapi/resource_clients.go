@@ -212,6 +212,7 @@ type CleanupClient interface {
 // SSHClient provides access to SSH operations.
 type SSHClient interface {
 	Setup(ctx context.Context, deployment string, req *SSHRequest) (*Task, error)
+	Cleanup(ctx context.Context, deployment string, req *SSHRequest) (*Task, error)
 }
 
 // PackagesClient provides access to package matching operations.

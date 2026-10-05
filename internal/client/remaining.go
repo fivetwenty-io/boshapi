@@ -222,6 +222,7 @@ func (c *packagesClient) MatchCompiledPackages(ctx context.Context, yaml string)
 	return matches, nil
 }
 
+// Variables client.
 type variablesClient struct {
 	httpClient *http.Client
 }
