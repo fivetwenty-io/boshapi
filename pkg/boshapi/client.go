@@ -13,21 +13,49 @@ type Logger interface {
 	Error(msg string, fields map[string]interface{})
 }
 
+// AuthMode chooses how a client authenticates its requests to the director.
+type AuthMode int
+
+const (
+	// AuthFromConfig, the zero value, uses the first credentials set in
+	// Config, in this order: AccessToken, then ClientID and ClientSecret,
+	// then Username and Password.
+	AuthFromConfig AuthMode = iota
+	// AuthDiscover asks the director how it authenticates. It requires
+	// ClientID and ClientSecret, and it refuses AccessToken, TokenURL,
+	// Username, and Password, which it would not use. The first
+	// authenticated request reads GET /info. A director whose
+	// user_authentication type is "uaa" gets a UAA client_credentials token
+	// from user_authentication.options.url + "/oauth/token", and one whose
+	// type is "basic" gets HTTP Basic with the same ID and secret.
+	AuthDiscover
+)
+
 // Config represents client configuration for building a boshapi.Client.
 //
-// # Authentication precedence
+// # Authentication
 //
-// The following precedence is applied by the concrete client implementation:
-//  1. AccessToken: if set, it is used directly as a static Bearer token.
-//  2. ClientID/ClientSecret: uses the OAuth2 client_credentials grant via UAA.
-//  3. Username/Password: uses HTTP Basic Authentication.
-//  4. No credentials: requests are sent without authentication.
+// Auth chooses how the client authenticates. With AuthFromConfig, the zero
+// value, the client uses the first of these that is set:
+//  1. AccessToken: a static Bearer token, which is never refreshed.
+//  2. ClientID and ClientSecret: a token from the UAA client_credentials
+//     grant. With TokenURL set, the token comes from there. Without it, the
+//     first authenticated request reads GET /info and asks the UAA at
+//     user_authentication.options.url, and a director that does not use
+//     UAA is an error.
+//  3. Username and Password: HTTP Basic Authentication.
+//  4. Nothing: requests are sent without authentication.
 //
-// # Token URL discovery
+// AuthDiscover lets the director choose between UAA and HTTP Basic for the
+// same ID and secret; see AuthDiscover.
 //
-// If authentication via OAuth2 is required and TokenURL is not provided,
-// boshclient.New will discover the UAA endpoint from GET /info
-// (user_authentication.options.url) and construct TokenURL automatically.
+// Building a client sends no request. Discovery runs under the context of
+// the first authenticated request, and its result is kept for the life of
+// the client. A discovery that fails is not kept, so the next request tries
+// again. GetInfo sends no credentials, so it never triggers discovery. A
+// token request asks for no scope, so UAA grants the client's own
+// authorities. A token is replaced 30 seconds before it expires, and once
+// more after the director answers 401.
 type Config struct {
 	// Required: base URL for the BOSH Director (e.g., "https://bosh.example.com:25555").
 	DirectorURL string
@@ -44,8 +72,12 @@ type Config struct {
 	// CACert: PEM-encoded CA certificate or path to CA certificate file for TLS verification.
 	CACert string
 	// TokenURL: full OAuth2 token endpoint URL. If empty and OAuth2 auth is needed,
-	// the token URL is auto-discovered from the Director's /info endpoint.
+	// the token URL is discovered from the Director's /info endpoint on the
+	// first authenticated request.
 	TokenURL string
+	// Auth chooses how the client authenticates. The zero value,
+	// AuthFromConfig, uses the credentials set above.
+	Auth AuthMode
 
 	// Optional configurations
 	// HTTPTimeout: timeout for one HTTP request, and for the director to start
@@ -148,6 +180,9 @@ type ResourceClients interface {
 
 // InfoClient provides access to BOSH Director information endpoints.
 type InfoClient interface {
+	// GetInfo reads the director's GET /info. It sends no credentials, as
+	// the bosh CLI does, so it never triggers auth discovery, and the
+	// director leaves Info.User empty.
 	GetInfo(ctx context.Context) (*Info, error)
 	GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/internal/client"
 	boshhttp "github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -299,13 +300,16 @@ type countingTokens struct {
 
 func (c *countingTokens) GetToken(context.Context) (string, error) { return "token", nil }
 
-func (c *countingTokens) RefreshToken(context.Context) error {
+func (c *countingTokens) RefreshToken(context.Context, string) (string, error) {
 	c.refreshes.Add(1)
 
-	return nil
+	return "token", nil
 }
 
-func (c *countingTokens) SetToken(string, time.Time) {}
+// resolver returns credentials that take their bearer tokens from c.
+func (c *countingTokens) resolver() auth.Resolver {
+	return auth.Fixed(auth.Credentials{Tokens: c})
+}
 
 func TestUnauthorizedRefreshesOnceForPost(t *testing.T) {
 	t.Parallel()
@@ -313,7 +317,7 @@ func TestUnauthorizedRefreshesOnceForPost(t *testing.T) {
 	server, hits := countingServer(t, answerWith(http.StatusUnauthorized))
 	tokens := &countingTokens{}
 
-	director := boshhttp.NewClient(server.URL, tokens,
+	director := boshhttp.NewClient(server.URL, tokens.resolver(),
 		boshhttp.WithRetryConfig(retriesForTests, time.Millisecond, time.Millisecond))
 
 	_, err := director.PostYAML(context.Background(), "/deployments", "name: cf", nil)

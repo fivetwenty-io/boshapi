@@ -364,12 +364,13 @@ var (
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
-	// ErrDirectorInfoRequest is returned when the Director's /info endpoint
-	// used for UAA discovery responds with a non-200 status.
-	ErrDirectorInfoRequest = errors.New("director info request failed")
 	// ErrInvalidCACert is returned when Config.CACert is neither PEM text
 	// holding at least one certificate nor the path of a readable PEM file.
 	ErrInvalidCACert = errors.New("invalid CACert")
+	// ErrInvalidAuthConfig is returned when building a client whose Config
+	// asks for an auth mode it cannot use, such as AuthDiscover without
+	// ClientID and ClientSecret.
+	ErrInvalidAuthConfig = errors.New("invalid auth configuration")
 )
 
 // ConfigNotFoundError reports that the director answered GET /configs with

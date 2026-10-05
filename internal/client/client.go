@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	nethttp "net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
@@ -17,9 +19,7 @@ import (
 // Client implements the boshapi.Client interface.
 // Static errors for err113 compliance.
 var (
-	ErrDirectorURLRequired      = errors.New("director URL is required")
-	ErrNoTokenManagerConfigured = errors.New("no token manager configured")
-	ErrStaticTokenCannotRefresh = errors.New("static token cannot be refreshed")
+	ErrDirectorURLRequired = errors.New("director URL is required")
 )
 
 // Compile-time interface compliance check.
@@ -27,10 +27,9 @@ var _ boshapi.Client = (*Client)(nil)
 
 // Client implements boshapi.Client by composing resource-specific sub-clients.
 type Client struct {
-	httpClient   *http.Client
-	tokenManager auth.TokenManager
-	baseURL      string
-	logger       boshapi.Logger
+	httpClient *http.Client
+	baseURL    string
+	logger     boshapi.Logger
 
 	// Resource clients
 	deployments       boshapi.DeploymentsClient
@@ -65,80 +64,117 @@ type Client struct {
 	deploymentConfigs boshapi.DeploymentConfigsClient
 }
 
-// createTokenManager creates the appropriate token manager based on config.
+// resolver returns the function that gives each request its credentials,
+// chosen from config.Auth. It sends no request.
 //
-// Precedence:
-//  1. AccessToken + ClientID/Secret -> fallback (static first, then OAuth2)
-//  2. AccessToken only -> static token
-//  3. ClientID/Secret -> OAuth2 client_credentials via UAA
-//  4. Username/Password -> nil (basic auth is handled by the HTTP client)
-//  5. No credentials -> nil (unauthenticated)
-func createTokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
-	if config.AccessToken != "" && config.ClientID != "" && config.ClientSecret != "" {
-		return createFallbackTokenManager(config, httpClient)
+// AuthFromConfig uses the first of these that config sets: AccessToken as a
+// token that is never refreshed; ClientID and ClientSecret as UAA client
+// credentials, at TokenURL when it is set and otherwise at the UAA that the
+// director's GET /info names; and Username and Password as HTTP Basic. With
+// none of them, requests carry no credentials.
+//
+// AuthDiscover sends ClientID and ClientSecret the way the director's
+// GET /info asks: as UAA client credentials when it names UAA, and as HTTP
+// Basic when it names basic.
+func (c *Client) resolver(config *boshapi.Config, tokenClient *nethttp.Client) (auth.Resolver, error) {
+	newTokens := func(tokenURL string) auth.TokenManager {
+		return auth.NewOAuth2TokenManager(auth.OAuth2Config{
+			Director:     config.DirectorURL,
+			TokenURL:     tokenURL,
+			ClientID:     config.ClientID,
+			ClientSecret: config.ClientSecret,
+			HTTPClient:   tokenClient,
+			Logger:       config.Logger,
+		})
 	}
 
-	if config.AccessToken != "" {
-		return &staticTokenManager{token: config.AccessToken}
+	discovery := func(allowBasic bool) auth.Resolver {
+		return newAuthDiscovery(discoveryConfig{
+			director:   config.DirectorURL,
+			clientID:   config.ClientID,
+			secret:     config.ClientSecret,
+			allowBasic: allowBasic,
+			readInfo:   c.readInfo,
+			newTokens:  newTokens,
+			logger:     config.Logger,
+		}).credentials
 	}
 
-	if config.ClientID != "" && config.ClientSecret != "" {
-		return createOAuth2TokenManager(config, httpClient)
-	}
+	switch config.Auth {
+	case boshapi.AuthFromConfig:
+		switch {
+		case config.AccessToken != "":
+			return auth.Fixed(auth.Credentials{Tokens: auth.StaticToken(config.AccessToken)}), nil
+		case config.ClientID != "" && config.ClientSecret != "" && config.TokenURL != "":
+			return auth.Fixed(auth.Credentials{Tokens: newTokens(config.TokenURL)}), nil
+		case config.ClientID != "" && config.ClientSecret != "":
+			return discovery(false), nil
+		case config.Username != "" && config.Password != "":
+			return auth.Fixed(auth.Credentials{Username: config.Username, Password: config.Password}), nil
+		default:
+			return auth.Fixed(auth.Credentials{}), nil
+		}
+	case boshapi.AuthDiscover:
+		err := checkDiscoverConfig(config)
+		if err != nil {
+			return nil, err
+		}
 
-	// Username/Password uses HTTP Basic Auth directly on the HTTP client,
-	// not an OAuth2 password grant. Return nil so the HTTP client falls
-	// through to its BasicAuth path.
-	return nil
+		return discovery(true), nil
+	default:
+		return nil, fmt.Errorf("%w for director %s: Config.Auth is %d, which is neither AuthFromConfig nor "+
+			"AuthDiscover. Leave it unset to use the credentials in the config", boshapi.ErrInvalidAuthConfig,
+			config.DirectorURL, config.Auth)
+	}
 }
 
-// createFallbackTokenManager creates a token manager that tries the static
-// access token first, then falls back to OAuth2 client_credentials.
-func createFallbackTokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
-	tokenURL := getTokenURL(config)
-
-	oauthConfig := &auth.OAuth2Config{
-		TokenURL:     tokenURL,
-		ClientID:     config.ClientID,
-		ClientSecret: config.ClientSecret,
-		Scopes:       []string{"bosh.admin"},
-		HTTPClient:   httpClient,
+// checkDiscoverConfig refuses an AuthDiscover config that lacks client
+// credentials or sets credentials that AuthDiscover would ignore.
+func checkDiscoverConfig(config *boshapi.Config) error {
+	if config.ClientID == "" || config.ClientSecret == "" {
+		return fmt.Errorf("%w for director %s: Config.Auth is AuthDiscover, which needs both ClientID and "+
+			"ClientSecret. Set both, or use AuthFromConfig for an access token or a username and password",
+			boshapi.ErrInvalidAuthConfig, config.DirectorURL)
 	}
 
-	oauthManager := auth.NewOAuth2TokenManager(oauthConfig)
+	var ignored []string
 
-	return &fallbackTokenManager{
-		staticToken:  config.AccessToken,
-		oauthManager: oauthManager,
+	for name, value := range map[string]string{
+		"AccessToken": config.AccessToken,
+		"TokenURL":    config.TokenURL,
+		"Username":    config.Username,
+		"Password":    config.Password,
+	} {
+		if value != "" {
+			ignored = append(ignored, name)
+		}
 	}
+
+	if len(ignored) == 0 {
+		return nil
+	}
+
+	slices.Sort(ignored)
+
+	return fmt.Errorf("%w for director %s: Config.Auth is AuthDiscover, which reads how the director "+
+		"authenticates and sends ClientID and ClientSecret, but the config also sets %s. Leave them empty, "+
+		"or use AuthFromConfig", boshapi.ErrInvalidAuthConfig, config.DirectorURL, strings.Join(ignored, " and "))
 }
 
-// createOAuth2TokenManager creates an OAuth2 client_credentials token manager for UAA.
-func createOAuth2TokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
-	tokenURL := getTokenURL(config)
+// retryWaits returns the backoff bounds from config, or the defaults.
+func retryWaits(config *boshapi.Config) (time.Duration, time.Duration) {
+	waitMin := constants.DefaultRetryWaitMin
+	waitMax := constants.ExtendedRetryWaitMax
 
-	oauthConfig := &auth.OAuth2Config{
-		TokenURL:     tokenURL,
-		ClientID:     config.ClientID,
-		ClientSecret: config.ClientSecret,
-		Scopes:       []string{"bosh.admin"},
-		HTTPClient:   httpClient,
+	if config.RetryWaitMin > 0 {
+		waitMin = config.RetryWaitMin
 	}
 
-	return auth.NewOAuth2TokenManager(oauthConfig)
-}
-
-// getTokenURL returns the token URL from config or constructs one from the
-// Director URL as a fallback. Ideally the caller discovers the UAA endpoint
-// from GET /info, but this provides a reasonable default.
-func getTokenURL(config *boshapi.Config) string {
-	if config.TokenURL != "" {
-		return config.TokenURL
+	if config.RetryWaitMax > 0 {
+		waitMax = config.RetryWaitMax
 	}
 
-	// Fallback: assume UAA is co-located. The real UAA URL should be
-	// discovered from /info.user_authentication.options.url in production.
-	return config.DirectorURL + "/oauth/token"
+	return waitMin, waitMax
 }
 
 // createHTTPClientOptions builds HTTP client options from config.
@@ -157,22 +193,8 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 		httpOpts = append(httpOpts, http.WithUserAgent(config.UserAgent))
 	}
 
-	// Username/Password uses HTTP Basic Auth on the transport layer.
-	if config.Username != "" && config.Password != "" {
-		httpOpts = append(httpOpts, http.WithBasicAuth(config.Username, config.Password))
-	}
-
 	// RetryMax 0 means a single attempt. There is no implicit retry count.
-	retryWaitMin := constants.DefaultRetryWaitMin
-	retryWaitMax := constants.ExtendedRetryWaitMax
-
-	if config.RetryWaitMin > 0 {
-		retryWaitMin = config.RetryWaitMin
-	}
-
-	if config.RetryWaitMax > 0 {
-		retryWaitMax = config.RetryWaitMax
-	}
+	retryWaitMin, retryWaitMax := retryWaits(config)
 
 	httpOpts = append(httpOpts, http.WithRetryConfig(config.RetryMax, retryWaitMin, retryWaitMax))
 
@@ -194,88 +216,44 @@ func New(ctx context.Context, config *boshapi.Config) (*Client, error) {
 }
 
 // NewWithClients creates a BOSH Director API client that sends every request,
-// including its token requests, through the given HTTP clients. Callers that
-// make requests before constructing the client, such as UAA discovery, pass
-// the same clients so that all requests share one transport.
+// including its discovery and token requests, through the given HTTP
+// clients, so they all share one transport. It sends no request: when the
+// config calls for discovery, the first request that needs credentials
+// runs it.
 func NewWithClients(config *boshapi.Config, clients *http.Clients) (*Client, error) {
 	if config.DirectorURL == "" {
 		return nil, ErrDirectorURLRequired
 	}
 
-	// Create token manager based on available credentials.
-	tokenManager := createTokenManager(config, clients.JSON)
-
-	// Create HTTP client options.
-	httpOpts := createHTTPClientOptions(config, clients)
-
-	// Create HTTP client.
-	httpClient := http.NewClient(config.DirectorURL, tokenManager, httpOpts...)
-
 	client := &Client{
-		httpClient:   httpClient,
-		tokenManager: tokenManager,
-		baseURL:      config.DirectorURL,
-		logger:       config.Logger,
+		baseURL: config.DirectorURL,
+		logger:  config.Logger,
 	}
 
-	// Initialize resource clients.
+	waitMin, waitMax := retryWaits(config)
+	tokenClient := http.NewTokenClient(clients, config.RetryMax, waitMin, waitMax)
+
+	resolve, err := client.resolver(config, tokenClient)
+	if err != nil {
+		return nil, err
+	}
+
+	client.httpClient = http.NewClient(config.DirectorURL, resolve, createHTTPClientOptions(config, clients)...)
 	client.initializeResourceClients()
 
 	return client, nil
 }
 
-// NewWithTokenManager creates a new BOSH Director API client with a custom token manager.
-func NewWithTokenManager(config *boshapi.Config, tokenManager auth.TokenManager) (*Client, error) {
-	if config.DirectorURL == "" {
-		return nil, ErrDirectorURLRequired
-	}
-
-	clients, err := http.NewClients(config)
-	if err != nil {
-		return nil, fmt.Errorf("building HTTP transport for director %s: %w", config.DirectorURL, err)
-	}
-
-	// Create HTTP client options.
-	httpOpts := createHTTPClientOptions(config, clients)
-
-	// Create HTTP client with the provided token manager.
-	httpClient := http.NewClient(config.DirectorURL, tokenManager, httpOpts...)
-
-	client := &Client{
-		httpClient:   httpClient,
-		tokenManager: tokenManager,
-		baseURL:      config.DirectorURL,
-		logger:       config.Logger,
-	}
-
-	// Initialize resource clients.
-	client.initializeResourceClients()
-
-	return client, nil
-}
-
-// GetTokenManager returns the token manager for this client.
-func (c *Client) GetTokenManager() auth.TokenManager {
-	return c.tokenManager
-}
-
-// GetToken returns the current access token from the token manager.
-func (c *Client) GetToken(ctx context.Context) (string, error) {
-	if c.tokenManager == nil {
-		return "", ErrNoTokenManagerConfigured
-	}
-
-	token, err := c.tokenManager.GetToken(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get token: %w", err)
-	}
-
-	return token, nil
-}
-
-// GetInfo implements boshapi.Client.GetInfo.
+// GetInfo implements boshapi.Client.GetInfo. It sends no credentials, as
+// bosh-cli does, so it never triggers discovery, and the director leaves
+// Info.User empty.
 func (c *Client) GetInfo(ctx context.Context) (*boshapi.Info, error) {
-	resp, err := c.httpClient.Get(ctx, "/info", nil)
+	return c.readInfo(ctx)
+}
+
+// readInfo reads the director's GET /info without credentials.
+func (c *Client) readInfo(ctx context.Context) (*boshapi.Info, error) {
+	resp, err := c.httpClient.Do(ctx, &http.Request{Method: nethttp.MethodGet, Path: "/info", NoAuth: true})
 	if err != nil {
 		return nil, fmt.Errorf("getting info: %w", err)
 	}
@@ -493,23 +471,6 @@ func (c *Client) initializeResourceClients() {
 	c.deploymentConfigs = NewDeploymentConfigsClient(c.httpClient)
 }
 
-// staticTokenManager provides a static token that cannot be refreshed.
-type staticTokenManager struct {
-	token string
-}
-
-func (m *staticTokenManager) GetToken(ctx context.Context) (string, error) {
-	return m.token, nil
-}
-
-func (m *staticTokenManager) RefreshToken(ctx context.Context) error {
-	return ErrStaticTokenCannotRefresh
-}
-
-func (m *staticTokenManager) SetToken(token string, expiresAt time.Time) {
-	m.token = token
-}
-
 // loggerAdapter adapts boshapi.Logger to http.Logger.
 type loggerAdapter struct {
 	logger boshapi.Logger
@@ -529,70 +490,4 @@ func (l *loggerAdapter) Warn(msg string, fields map[string]interface{}) {
 
 func (l *loggerAdapter) Error(msg string, fields map[string]interface{}) {
 	l.logger.Error(msg, fields)
-}
-
-// fallbackTokenManager tries a static token first, then falls back to OAuth2.
-type fallbackTokenManager struct {
-	staticToken      string
-	oauthManager     auth.TokenManager
-	usingOAuth       bool
-	staticTokenTried bool
-}
-
-func (m *fallbackTokenManager) GetToken(ctx context.Context) (string, error) {
-	// If we are already using OAuth (static token failed), continue with OAuth.
-	if m.usingOAuth {
-		token, err := m.oauthManager.GetToken(ctx)
-		if err != nil {
-			return "", fmt.Errorf("failed to get OAuth token: %w", err)
-		}
-
-		return token, nil
-	}
-
-	// Try static token first, but only if we have not tried it yet.
-	if m.staticToken != "" && !m.staticTokenTried {
-		m.staticTokenTried = true
-
-		return m.staticToken, nil
-	}
-
-	// Fall back to OAuth.
-	m.usingOAuth = true
-
-	token, err := m.oauthManager.GetToken(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get OAuth token: %w", err)
-	}
-
-	return token, nil
-}
-
-func (m *fallbackTokenManager) RefreshToken(ctx context.Context) error {
-	// If static token needs refresh, switch to OAuth and get a fresh token.
-	if !m.usingOAuth {
-		m.usingOAuth = true
-		// Get a fresh token instead of trying to refresh the static one.
-		_, err := m.oauthManager.GetToken(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to get OAuth token during refresh: %w", err)
-		}
-
-		return nil
-	}
-
-	err := m.oauthManager.RefreshToken(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to refresh OAuth token: %w", err)
-	}
-
-	return nil
-}
-
-func (m *fallbackTokenManager) SetToken(token string, expiresAt time.Time) {
-	if m.usingOAuth {
-		m.oauthManager.SetToken(token, expiresAt)
-	} else {
-		m.staticToken = token
-	}
 }

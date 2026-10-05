@@ -197,7 +197,7 @@ func TestContextIDHeaderSurvivesA401Resend(t *testing.T) {
 	})
 	defer server.Close()
 
-	director := boshhttp.NewClient(server.URL, &countingTokens{})
+	director := boshhttp.NewClient(server.URL, (&countingTokens{}).resolver())
 
 	_, err := director.Get(boshapi.WithContextID(context.Background(), "ctx-401"), "/deployments", nil)
 	require.Error(t, err)

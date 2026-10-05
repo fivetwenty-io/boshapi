@@ -3,8 +3,10 @@ package boshclient_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -14,21 +16,101 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNew_DirectorInfoRequestFails(t *testing.T) {
+// Client credentials the tests configure.
+const (
+	testClientID     = "client-id"
+	testClientSecret = "client-secret"
+)
+
+func TestNewMakesNoRequests(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
 		writer.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
 
-	_, err := boshclient.New(context.Background(), &boshapi.Config{
+	configs := map[string]*boshapi.Config{
+		"client credentials": {DirectorURL: server.URL, ClientID: testClientID, ClientSecret: testClientSecret},
+		"discover":           {DirectorURL: server.URL, ClientID: testClientID, ClientSecret: testClientSecret, Auth: boshapi.AuthDiscover},
+		"token URL":          {DirectorURL: server.URL, ClientID: testClientID, ClientSecret: testClientSecret, TokenURL: server.URL + "/oauth/token"},
+		"access token":       {DirectorURL: server.URL, AccessToken: "token"},
+		"basic":              {DirectorURL: server.URL, Username: "admin", Password: "password"},
+	}
+
+	for name, config := range configs {
+		_, err := boshclient.New(context.Background(), config)
+		require.NoError(t, err, name)
+	}
+
+	assert.Zero(t, hits.Load(), "New sends nothing to the director or UAA")
+}
+
+func TestNewNeverWritesToTheCallersConfig(t *testing.T) {
+	t.Parallel()
+
+	var info string
+
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/info":
+			writeString(t, writer, info)
+		case "/oauth/token":
+			writeString(t, writer, `{"access_token":"token","token_type":"bearer","expires_in":3600}`)
+		default:
+			writeString(t, writer, `[]`)
+		}
+	}))
+	// The handler reads info, so it is set before the server starts.
+	info = `{"user_authentication":{"type":"uaa","options":{"url":"http://` + server.Listener.Addr().String() + `"}}}`
+
+	server.Start()
+	defer server.Close()
+
+	hostOnly := strings.TrimPrefix(server.URL, "http://")
+	config := &boshapi.Config{DirectorURL: server.URL + "/", ClientID: testClientID, ClientSecret: testClientSecret}
+	want := *config
+
+	director, err := boshclient.New(context.Background(), config)
+	require.NoError(t, err)
+
+	_, err = director.Deployments().List(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, want, *config, "neither New nor discovery writes into the caller's Config")
+
+	schemeless := &boshapi.Config{DirectorURL: hostOnly, AccessToken: "token"}
+
+	_, err = boshclient.New(context.Background(), schemeless)
+	require.NoError(t, err)
+	assert.Equal(t, hostOnly, schemeless.DirectorURL, "the URL is normalized in a copy")
+}
+
+func TestFirstCallReportsAFailedDiscovery(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	director, err := boshclient.New(context.Background(), &boshapi.Config{
 		DirectorURL:  server.URL,
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
+		ClientID:     testClientID,
+		ClientSecret: testClientSecret,
 	})
+	require.NoError(t, err)
+
+	_, err = director.Deployments().List(context.Background(), nil)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, boshapi.ErrDirectorInfoRequest)
+
+	var authErr *boshapi.AuthError
+	require.ErrorAs(t, err, &authErr)
+	assert.Equal(t, boshapi.AuthStageDiscovery, authErr.Stage)
+	assert.Equal(t, server.URL, authErr.Director)
+	assert.NotContains(t, err.Error(), "client-secret")
 }
 
 // restartingDirector answers GET /info with a UAA URL that points back at
@@ -101,4 +183,12 @@ func TestConvenienceConstructorsRetryThreeTimes(t *testing.T) {
 			assert.EqualValues(t, 4, hits.Load(), "one attempt and three retries")
 		})
 	}
+}
+
+// writeString writes value to writer, failing the test on error.
+func writeString(tb testing.TB, writer http.ResponseWriter, value string) {
+	tb.Helper()
+
+	_, err := fmt.Fprint(writer, value)
+	assert.NoError(tb, err)
 }

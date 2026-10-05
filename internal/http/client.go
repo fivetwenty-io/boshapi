@@ -28,11 +28,6 @@ type Logger interface {
 	Error(msg string, fields map[string]interface{})
 }
 
-// Static errors.
-var (
-	ErrNoTokenManagerAvailable = errors.New("no token manager available")
-)
-
 // contextIDHeader carries the BOSH context ID that ties a request to the
 // director task it starts.
 const contextIDHeader = "X-Bosh-Context-Id"
@@ -50,12 +45,12 @@ type Client struct {
 	// second task. It never replays a request on a fresh connection.
 	taskClient   *retryablehttp.Client
 	streamClient *http.Client
-	tokenManager auth.TokenManager
-	logger       Logger
-	debug        bool
-	userAgent    string
-	username     string
-	password     string
+	// resolve returns the credentials a request carries. It is nil when
+	// the director takes no authentication.
+	resolve   auth.Resolver
+	logger    Logger
+	debug     bool
+	userAgent string
 }
 
 // Option configures the HTTP client.
@@ -74,14 +69,6 @@ func WithDebug(debug bool) Option {
 // WithUserAgent sets the User-Agent header value.
 func WithUserAgent(userAgent string) Option {
 	return func(c *Client) { c.userAgent = userAgent }
-}
-
-// WithBasicAuth configures HTTP Basic Authentication credentials.
-func WithBasicAuth(username, password string) Option {
-	return func(c *Client) {
-		c.username = username
-		c.password = password
-	}
 }
 
 // WithClients makes the client send requests through the given HTTP clients,
@@ -120,15 +107,18 @@ func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Opt
 
 // NewClient creates a new HTTP client with retry logic, authentication, and
 // BOSH-specific response handling (task redirects, range requests, etc.).
-func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *Client {
+// Every request that is not marked NoAuth calls resolve for the credentials
+// it carries, so resolve may discover them on the first call. A nil resolve
+// sends every request without credentials.
+func NewClient(baseURL string, resolve auth.Resolver, opts ...Option) *Client {
 	jsonClient := withoutRedirects(retryablehttp.NewClient().HTTPClient)
 
 	client := &Client{
-		baseURL:      baseURL,
-		httpClient:   newRetryClient(jsonClient),
-		taskClient:   newRetryClient(withoutConnectionReuse(jsonClient)),
-		tokenManager: tokenManager,
-		userAgent:    "boshapi-client-go/1.0.0",
+		baseURL:    baseURL,
+		httpClient: newRetryClient(jsonClient),
+		taskClient: newRetryClient(withoutConnectionReuse(jsonClient)),
+		resolve:    resolve,
+		userAgent:  "boshapi-client-go/1.0.0",
 	}
 
 	for _, opt := range opts {
@@ -256,7 +246,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 
-	err = c.setupHeaders(ctx, httpReq, req)
+	sent, err := c.setupHeaders(ctx, httpReq, req)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +259,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	response.method, response.path, response.baseURL = req.Method, req.Path, c.baseURL
 	response.contextID = httpReq.Header.Get(contextIDHeader)
 
-	return c.handleResponse(ctx, response, req)
+	return c.handleResponse(ctx, response, req, sent)
 }
 
 // Get performs a GET request.
@@ -362,19 +352,6 @@ func (c *Client) GetWithRange(ctx context.Context, path string, query url.Values
 	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap, Headers: headers})
 }
 
-// GetAuthToken returns the current auth token.
-func (c *Client) GetAuthToken(ctx context.Context) (string, error) {
-	if c.tokenManager == nil {
-		return "", ErrNoTokenManagerAvailable
-	}
-	token, err := c.tokenManager.GetToken(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get token: %w", err)
-	}
-
-	return token, nil
-}
-
 // prepareBody marshals the request body.
 func (c *Client) prepareBody(req *Request) (io.Reader, error) {
 	if req.RawBody != nil {
@@ -391,17 +368,50 @@ func (c *Client) prepareBody(req *Request) (io.Reader, error) {
 	return bytes.NewReader(bodyBytes), nil
 }
 
-// setupHeaders configures authentication and standard headers.
-func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Request, req *Request) error {
-	// Add authentication.
-	if c.tokenManager != nil {
-		token, err := c.tokenManager.GetToken(ctx)
-		if err != nil {
-			return fmt.Errorf("getting auth token: %w", err)
+// sentAuth records the bearer token a request carried and the manager that
+// issued it, so a 401 can ask that manager to replace exactly that token.
+// It is empty for a request sent with HTTP Basic or without credentials.
+type sentAuth struct {
+	tokens auth.TokenManager
+	token  string
+}
+
+// authenticate sets the Authorization header that req carries and returns
+// what it sent. A failure means the request is never sent.
+func (c *Client) authenticate(ctx context.Context, httpReq *retryablehttp.Request, req *Request) (sentAuth, error) {
+	if req.NoAuth || c.resolve == nil {
+		return sentAuth{}, nil
+	}
+
+	creds, err := c.resolve(ctx)
+	if err != nil {
+		return sentAuth{}, fmt.Errorf("%s %s was not sent: %w", req.Method, req.Path, err)
+	}
+
+	if creds.Tokens == nil {
+		if creds.Username != "" {
+			httpReq.SetBasicAuth(creds.Username, creds.Password)
 		}
-		httpReq.Header.Set("Authorization", "Bearer "+token)
-	} else if c.username != "" {
-		httpReq.SetBasicAuth(c.username, c.password)
+
+		return sentAuth{}, nil
+	}
+
+	token, err := creds.Tokens.GetToken(ctx)
+	if err != nil {
+		return sentAuth{}, fmt.Errorf("%s %s was not sent: %w", req.Method, req.Path, err)
+	}
+
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+
+	return sentAuth{tokens: creds.Tokens, token: token}, nil
+}
+
+// setupHeaders configures authentication and standard headers, and returns
+// the credentials the request carries.
+func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Request, req *Request) (sentAuth, error) {
+	sent, err := c.authenticate(ctx, httpReq, req)
+	if err != nil {
+		return sentAuth{}, err
 	}
 
 	// Set standard headers.
@@ -425,7 +435,7 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 		httpReq.Header.Set(key, value)
 	}
 
-	return nil
+	return sent, nil
 }
 
 // executeRequest performs the actual HTTP request. A request that gets no
@@ -475,7 +485,8 @@ func (c *Client) executeRequest(httpReq *retryablehttp.Request, req *Request, st
 }
 
 // handleResponse processes the response, handling redirects and errors.
-func (c *Client) handleResponse(ctx context.Context, response *Response, req *Request) (*Response, error) {
+// sent is the token the request carried, which a 401 asks to replace.
+func (c *Client) handleResponse(ctx context.Context, response *Response, req *Request, sent sentAuth) (*Response, error) {
 	// Handle redirects. The client never follows one. The director's 302 to
 	// /tasks/<id> answers a request that starts a task. Any other redirect
 	// is an error.
@@ -488,18 +499,32 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		return response, nil
 	}
 
-	// Handle auth errors with retry.
-	if response.StatusCode == http.StatusUnauthorized && c.tokenManager != nil && !req.isRetry {
-		err := c.tokenManager.RefreshToken(ctx)
-		if err == nil {
-			retryReq := *req
-			retryReq.isRetry = true
-
-			return c.Do(ctx, &retryReq)
-		}
+	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry {
+		return c.resendWithNewToken(ctx, response, req, sent)
 	}
 
 	return response, c.parseError(response, req)
+}
+
+// resendWithNewToken answers a 401 to a request that carried a bearer token.
+// It asks the token manager to replace the token the director rejected, not
+// whatever token is cached now, and sends the request once more under the
+// same context, so the resend keeps its context ID and retry rules. A copy of
+// the request keeps CreatesTask. A director rejects a request before acting
+// on it, so the resend cannot repeat a change. When the refresh fails, the
+// error carries both the 401 and the reason the refresh failed.
+func (c *Client) resendWithNewToken(ctx context.Context, response *Response, req *Request, sent sentAuth) (*Response, error) {
+	apiErr := newAPIError(response.StatusCode, response.Body, req)
+
+	_, err := sent.tokens.RefreshToken(ctx, sent.token)
+	if err != nil {
+		return response, fmt.Errorf("%w; the request was not resent, because refreshing the token failed: %w", apiErr, err)
+	}
+
+	resend := *req
+	resend.isRetry = true
+
+	return c.Do(ctx, &resend)
 }
 
 // handleRedirect reads the task ID from the Location header of a 302 answer

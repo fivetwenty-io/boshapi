@@ -224,3 +224,43 @@ func urlErrorOp(method string) string {
 
 	return method[:1] + strings.ToLower(method[1:])
 }
+
+// NewTokenClient returns the HTTP client that asks UAA for tokens. It sends
+// through the JSON client in clients, so it trusts the same CA and has the
+// same timeout, and it never follows a redirect. A token grant has no side
+// effects, so a request is sent again, up to retryMax times, after a dial
+// error, a reset or closed connection, a timeout, or a 5xx answer, with a
+// backoff from waitMin to waitMax. A context from boshapi.WithoutRetries
+// gets one attempt. When the retries run out, the caller gets the last
+// answer or error.
+func NewTokenClient(clients *Clients, retryMax int, waitMin, waitMax time.Duration) *http.Client {
+	retryClient := retryablehttp.NewClient()
+	retryClient.HTTPClient = withoutRedirects(clients.JSON)
+	retryClient.Logger = nil
+	retryClient.RetryMax = retryMax
+	retryClient.RetryWaitMin = waitMin
+	retryClient.RetryWaitMax = waitMax
+	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
+	retryClient.CheckRetry = checkTokenRetry
+	retryClient.Backoff = cappedBackoff
+
+	return &http.Client{
+		Transport:     &retryablehttp.RoundTripper{Client: retryClient},
+		CheckRedirect: noRedirect,
+	}
+}
+
+// checkTokenRetry decides whether a token request is sent again, as
+// NewTokenClient describes. It never returns an error, so the caller always
+// gets the attempt's own error or answer.
+func checkTokenRetry(ctx context.Context, resp *http.Response, err error) (bool, error) {
+	if ctx.Err() != nil || boshapi.RetriesDisabled(ctx) {
+		return false, nil //nolint:nilerr // the caller gets the attempt's own error
+	}
+
+	if err != nil {
+		return isTransientTransportError(err), nil
+	}
+
+	return resp.StatusCode >= http.StatusInternalServerError, nil
+}

@@ -24,7 +24,10 @@ type Request struct {
 	// even a 302 to /tasks/<id>, because only a 2xx answer confirms that the
 	// director accepted it.
 	NoTaskRedirect bool
-	isRetry        bool
+	// NoAuth sends the request without credentials, such as the GET /info
+	// that reads how the director authenticates.
+	NoAuth  bool
+	isRetry bool
 }
 
 // Response represents an HTTP response.

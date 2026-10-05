@@ -13,27 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/auth"
 	boshhttp "github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-type staticToken struct {
-	token string
-}
-
-func (s *staticToken) GetToken(ctx context.Context) (string, error) {
-	return s.token, nil
-}
-
-func (s *staticToken) RefreshToken(ctx context.Context) error {
-	return nil
-}
-
-func (s *staticToken) SetToken(token string, expiresAt time.Time) {
-	s.token = token
-}
 
 func TestClient_Get_Success(t *testing.T) {
 	t.Parallel()
@@ -216,8 +201,7 @@ func TestClient_AuthHeader_Bearer(t *testing.T) {
 	}))
 	defer server.Close()
 
-	tm := &staticToken{token: "test-bearer-token"}
-	client := boshhttp.NewClient(server.URL, tm)
+	client := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: auth.StaticToken("test-bearer-token")}))
 	ctx := context.Background()
 
 	resp, err := client.Get(ctx, "/info", nil)
@@ -239,7 +223,7 @@ func TestClient_BasicAuth(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := boshhttp.NewClient(server.URL, nil, boshhttp.WithBasicAuth("user", "pass"))
+	client := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Username: "user", Password: "pass"}))
 	ctx := context.Background()
 
 	resp, err := client.Get(ctx, "/info", nil)

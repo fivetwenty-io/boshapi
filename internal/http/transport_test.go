@@ -153,22 +153,66 @@ func TestHTTPTimeoutDefaultsToSixtySeconds(t *testing.T) {
 	assert.Equal(t, 60*time.Second, clients.JSON.Timeout)
 }
 
+// directorWithUAA answers GET /info naming a UAA on the same server, a token
+// request with a token, and GET /deployments only when it carries that token.
+func directorWithUAA(t *testing.T) http.Handler {
+	t.Helper()
+
+	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+
+		switch req.URL.Path {
+		case "/oauth/token":
+			writeString(t, writer, `{"access_token":"tok","token_type":"bearer","expires_in":3600}`)
+		case "/info":
+			writeString(t, writer, `{"name":"shared","user_authentication":{"type":"uaa","options":{"url":"`+
+				"https://"+req.Host+`"}}}`)
+		default:
+			if req.Header.Get("Authorization") != "Bearer tok" {
+				writer.WriteHeader(http.StatusUnauthorized)
+
+				return
+			}
+
+			writeString(t, writer, `[]`)
+		}
+	})
+}
+
 func TestDiscoveryTrustsThePrivateCA(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewTLSServer(infoHandler(t))
+	server := httptest.NewTLSServer(directorWithUAA(t))
 	defer server.Close()
 
-	config := &boshapi.Config{
+	trusted, err := boshclient.New(context.Background(), &boshapi.Config{
 		DirectorURL:  server.URL,
 		ClientID:     "client-id",
 		ClientSecret: "client-secret",
 		CACert:       serverCAPEM(t, server),
-	}
-
-	_, err := boshclient.New(context.Background(), config)
+	})
 	require.NoError(t, err)
-	assert.Equal(t, "https://uaa.example.com:8443/oauth/token", config.TokenURL)
+
+	_, err = trusted.Deployments().List(context.Background(), nil)
+	require.NoError(t, err)
+
+	untrusted, err := boshclient.New(context.Background(), &boshapi.Config{
+		DirectorURL:  server.URL,
+		ClientID:     "client-id",
+		ClientSecret: "client-secret",
+	})
+	require.NoError(t, err)
+
+	_, err = untrusted.Deployments().List(context.Background(), nil)
+
+	var authErr *boshapi.AuthError
+
+	require.ErrorAs(t, err, &authErr)
+	assert.Equal(t, boshapi.AuthStageDiscovery, authErr.Stage)
+
+	var unknownAuthority x509.UnknownAuthorityError
+
+	assert.ErrorAs(t, err, &unknownAuthority)
 }
 
 func TestInvalidCACertFailsConstruction(t *testing.T) {
@@ -211,17 +255,7 @@ func TestDiscoveryAndDirectorShareOneTransport(t *testing.T) {
 			connections.Add(1)
 		}
 	}
-	server.Config.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-
-		switch req.URL.Path {
-		case "/oauth/token":
-			writeString(t, writer, `{"access_token":"tok","token_type":"bearer","expires_in":3600}`)
-		default:
-			writeString(t, writer, `{"name":"shared","user_authentication":{"type":"uaa","options":{"url":"`+
-				"https://"+req.Host+`"}}}`)
-		}
-	})
+	server.Config.Handler = directorWithUAA(t)
 	server.StartTLS()
 
 	defer server.Close()
@@ -238,7 +272,10 @@ func TestDiscoveryAndDirectorShareOneTransport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "shared", info.Name)
 
-	// Discovery, the token request, and the director request reuse one
+	_, err = director.Deployments().List(context.Background(), nil)
+	require.NoError(t, err)
+
+	// GetInfo, discovery, the token request, and the director request reuse one
 	// connection only when they go through the same transport.
 	assert.EqualValues(t, 1, connections.Load())
 }

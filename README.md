@@ -197,7 +197,8 @@ at all.
 
 ## Authentication
 
-The client supports four authentication methods, evaluated in this order:
+With `Config.Auth` left at its zero value, `boshapi.AuthFromConfig`, the client
+uses the first of these that the config sets:
 
 | Priority | Method | Config Fields |
 |----------|--------|---------------|
@@ -206,8 +207,10 @@ The client supports four authentication methods, evaluated in this order:
 | 3 | HTTP Basic Authentication | `Username`, `Password` |
 | 4 | No credentials | _(none)_ |
 
-When using OAuth2, the UAA token endpoint is automatically discovered from the
-Director's `/info` endpoint unless you set `TokenURL` explicitly.
+When the config holds client credentials and no `TokenURL`, the client reads
+the UAA URL from the director's `/info` on the first request that needs a
+token. Building a client never sends a request, and `New` works on a copy of
+the config, so it never writes into the caller's struct.
 
 ### Convenience Constructors
 
@@ -259,11 +262,39 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### UAA Endpoint Discovery
 
-When using OAuth2 client credentials and `TokenURL` is not set, the client
-automatically calls `GET /info` on the BOSH Director and reads the UAA URL from
-`user_authentication.options.url`. It then appends `/oauth/token` to construct
-the full token endpoint. This means you only need the Director URL and client
-credentials -- no UAA configuration is required.
+When the config holds client credentials and no `TokenURL`, the first request
+that needs credentials sends `GET /info` to the director without credentials,
+under that request's context and through the client's own transport, so a
+private `CACert` is trusted. The client reads the UAA URL from
+`user_authentication.options.url` and appends `/oauth/token`. You only need
+the director URL and client credentials.
+
+A discovery that succeeds is kept for the life of the client. One that fails,
+including one whose context ended, is not kept, so the next request tries
+again, and the client never falls back to other credentials. When many
+requests start together, one of them discovers and the others wait for it,
+each only as long as its own context lasts. A failed discovery returns a
+`*boshapi.AuthError` with `Stage` set to `discovery`, and the request is never
+sent. `GetInfo` also sends no credentials, so it never triggers discovery, and
+the director leaves `Info.User` empty.
+
+A director whose `/info` names HTTP Basic instead of UAA fails discovery with
+an error that points at `AuthDiscover`. Set `Auth` to `boshapi.AuthDiscover` to
+send `ClientID` and `ClientSecret` the way the director asks, as UAA client
+credentials or as HTTP Basic:
+
+```go
+cli, err := boshclient.New(ctx, &boshapi.Config{
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
+	ClientSecret: "admin-secret",
+	Auth:         boshapi.AuthDiscover,
+})
+```
+
+`AuthDiscover` needs `ClientID` and `ClientSecret`, and it refuses a config
+that also sets `AccessToken`, `TokenURL`, `Username`, or `Password`, with an
+error that wraps `boshapi.ErrInvalidAuthConfig`.
 
 To skip discovery (e.g., when the Director is behind a proxy that requires auth
 for `/info`), set `TokenURL` explicitly:
@@ -279,10 +310,28 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### Token Refresh
 
-OAuth2 tokens obtained via client credentials are managed automatically. The
-client handles token acquisition on the first request and refreshes expired
-tokens transparently. Static bearer tokens (`AccessToken`) cannot be refreshed --
-if a static token expires, requests will fail with `ErrStaticTokenCannotRefresh`.
+The client gets a UAA token on the first request that needs one and replaces
+it 30 seconds before it expires. The client-credentials grant sends no
+`scope`, so UAA grants the client's own authorities, as the bosh CLI does. A
+client that holds a director-specific scope rather than `bosh.admin` works.
+
+Only one token request runs at a time. When a token is about to expire, or
+when the director answers 401 to many requests that carried the same token,
+one request asks UAA for a new token and the others use it. After a 401, the
+client replaces the token that the rejected request carried and sends that
+request once more. A token request is retried up to `RetryMax` times on dial
+errors, timeouts, and 5xx answers, because a token grant has no side effects.
+
+When UAA refuses or cannot be reached, the request is never sent and the
+error is a `*boshapi.AuthError` with `Stage` set to `token`. Its text names the
+director, the token URL, UAA's status, error code, and description, and the
+likely cause, such as a wrong client secret (`invalid_client`), a UAA
+certificate that `CACert` does not trust, or an unreachable UAA. It never holds
+the client secret or a token.
+
+Static bearer tokens (`AccessToken`) cannot be refreshed. When the director
+answers 401 to one, the error is the 401 `*APIError` and also matches
+`ErrStaticTokenCannotRefresh` with `errors.Is`.
 
 ## Configuration
 
@@ -296,7 +345,8 @@ The `boshapi.Config` struct accepts the following fields:
 | `Username` | `string` | Username for HTTP Basic Authentication |
 | `Password` | `string` | Password for HTTP Basic Authentication |
 | `AccessToken` | `string` | Static Bearer token |
-| `TokenURL` | `string` | UAA token endpoint (auto-discovered if not set) |
+| `TokenURL` | `string` | UAA token endpoint (read from the director's `/info` on first use if not set) |
+| `Auth` | `boshapi.AuthMode` | `AuthFromConfig` (default) uses the credentials in the config; `AuthDiscover` sends `ClientID` and `ClientSecret` the way the director's `/info` asks |
 | `CACert` | `string` | PEM-encoded CA certificate or path to CA certificate file |
 | `SkipTLSVerify` | `bool` | Skip TLS certificate verification |
 | `HTTPTimeout` | `time.Duration` | HTTP request timeout (default: 30s) |
@@ -1016,6 +1066,22 @@ if err != nil {
 }
 ```
 
+### AuthError
+
+A request that could not be authenticated is never sent, and its error is a
+`*boshapi.AuthError`. `Stage` says whether reading the director's `/info`
+(`discovery`) or asking UAA for a token (`token`) failed. The error names the
+director and the token URL, carries UAA's status, error code, and description
+when UAA answered, and unwraps to the cause, such as a `*TransportError` or an
+`x509.UnknownAuthorityError`:
+
+```go
+var authErr *boshapi.AuthError
+if errors.As(err, &authErr) {
+	fmt.Printf("authentication failed at %s: %v\n", authErr.Stage, authErr)
+}
+```
+
 ### TaskError Extraction
 
 When a task ends in `error`, `cancelled`, or `timeout`, `PollUntilComplete`
@@ -1092,7 +1158,8 @@ if err != nil {
 | `ErrConfigRequired` | Config struct was nil |
 | `ErrDirectorURLRequired` | DirectorURL field was empty |
 | `ErrTaskFailed` | Task completed with error state |
-| `ErrNoUAAEndpoint` | UAA endpoint not found in Director info |
+| `ErrNoUAAEndpoint` | The director's `/info` names UAA but gives no URL for it |
+| `ErrInvalidAuthConfig` | `Config.Auth` is unknown, or `AuthDiscover` lacks client credentials or has other credentials set |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |
 | `ErrSkipTLSOnlyInDev` | SkipTLSVerify is only allowed in development environments |
 | `ErrNotImplemented` | Feature not yet implemented |
@@ -1116,9 +1183,14 @@ could leave a duplicate task. They are `VMs().ListDetailed`,
 on a connection of its own, because Go's HTTP client would otherwise resend a
 GET that failed on a reused connection.
 
-**Every method** is sent once more after a 401, once the token is refreshed.
-The director rejects an unauthenticated request before it creates a task, so
-that resend is safe.
+**Every method** that carried a UAA token is sent once more after a 401, once
+the token it carried is replaced. The director rejects an unauthenticated
+request before it creates a task, so that resend is safe. The resend keeps the
+request's context ID and retry rules. A request sent with HTTP Basic or a
+static `AccessToken` is not resent.
+
+**Token requests** to UAA are retried up to `RetryMax` times on dial errors,
+timeouts, and 5xx answers, because a token grant has no side effects.
 
 **Never retried** are other 4xx answers, HTTP 500, certificate verification
 failures, and requests whose context has ended.
