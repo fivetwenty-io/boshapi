@@ -69,6 +69,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - When the director answers 401 to the single resend that follows a token refresh, the error now says that a freshly issued token was also rejected. It names the likely causes, which are that the UAA client lacks the authority the director requires, which is likelier now that the token request sends no scope, or that the director trusts a different UAA. The `*APIError` is still in the chain, so `errors.As` and `IsUnauthorized` work as before.
 
+- `Resources().Download` refuses the blobstore IDs `.` and `..`, with an error that names the ID, before it sends anything. A path of dots is read as the current or the parent path, so the request would have reached `/` instead of a resource.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

@@ -390,6 +390,41 @@ func TestDownloadRequiresABlobstoreID(t *testing.T) {
 	assert.Zero(t, hits.Load(), "nothing is sent without an ID")
 }
 
+func TestDownloadRejectsDotIDsBeforeSending(t *testing.T) {
+	t.Parallel()
+
+	server, hits := serve(t, func(http.ResponseWriter, *http.Request) {})
+	client := downloadClient(t, server, boshapi.Config{})
+
+	for _, id := range []string{".", ".."} {
+		body, err := client.Resources().Download(context.Background(), id)
+		require.Error(t, err, "id %q", id)
+		assert.Nil(t, body)
+		assert.Contains(t, err.Error(), fmt.Sprintf("%q", id), "the error names the ID")
+		assert.Contains(t, err.Error(), "nothing was sent")
+	}
+
+	assert.Zero(t, hits.Load(), "a dot ID would reach another path, so nothing is sent")
+}
+
+func TestDownloadSendsAnIDThatOnlyStartsWithDots(t *testing.T) {
+	t.Parallel()
+
+	var path atomic.Value
+
+	server, _ := serve(t, func(writer http.ResponseWriter, req *http.Request) {
+		path.Store(req.URL.EscapedPath())
+		_, err := writer.Write([]byte("ok"))
+		assert.NoError(t, err)
+	})
+	client := downloadClient(t, server, boshapi.Config{})
+
+	body, err := client.Resources().Download(context.Background(), "..a")
+	require.NoError(t, err)
+	require.NoError(t, body.Close())
+	assert.Equal(t, "/resources/..a", path.Load())
+}
+
 func TestDownloadReportsAnUnreachableDirector(t *testing.T) {
 	t.Parallel()
 

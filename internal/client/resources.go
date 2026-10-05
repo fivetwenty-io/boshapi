@@ -30,6 +30,12 @@ func (c *resourcesClient) Download(ctx context.Context, blobstoreID string) (io.
 			"that the director returned, such as the one in the result of a log-fetch task", boshapi.ErrBlobstoreIDRequired)
 	}
 
+	if blobstoreID == "." || blobstoreID == ".." {
+		return nil, fmt.Errorf("downloading blobstore resource %q: a path segment of dots is read as the current "+
+			"or the parent path, so GET /resources/%s would not reach a resource, and nothing was sent. "+
+			"Pass the blobstore ID that the director returned, which is never %q", blobstoreID, blobstoreID, blobstoreID)
+	}
+
 	body, err := c.httpClient.GetStream(ctx, "/resources/"+url.PathEscape(blobstoreID), nil)
 	if err != nil {
 		return nil, fmt.Errorf("downloading blobstore resource %s: %w", blobstoreID, err)
