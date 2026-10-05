@@ -14,7 +14,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 - Async task handling with `PollUntilComplete`
 
-- Retry with exponential backoff for transient failures
+- Retries with exponential backoff that resend only what is safe to resend
 
 - Context support for cancellation and deadlines
 
@@ -26,7 +26,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Overview
 
-boshapi provides a complete, type-safe Go client for all BOSH Director REST API endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client interfaces spanning deployments, releases, stemcells, configs, tasks, events, dynamic disks, and more. The library handles OAuth2 and Basic authentication, automatic UAA endpoint discovery, async task polling, retry with backoff, and TLS configuration -- with only two direct dependencies (`go-retryablehttp` and `testify`).
+boshapi provides a complete, type-safe Go client for all BOSH Director REST API endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client interfaces spanning deployments, releases, stemcells, configs, tasks, events, dynamic disks, and more. The library handles OAuth2 and Basic authentication, automatic UAA endpoint discovery, async task polling, retry with backoff, and TLS configuration, with only two direct dependencies (`go-retryablehttp` and `testify`). The module's minor version tracks the director's API version, so v0.283.x follows director v283, and the patch version is boshapi's own. While the module is below 1.0, a patch release can change the API, so read the [CHANGELOG](CHANGELOG.md) before you upgrade.
 
 The library uses a two-package design. The `boshapi` package (`pkg/boshapi`) defines all public types, interfaces, error helpers, and option structs. The `boshclient` package (`pkg/boshclient`) provides constructor functions that wire configuration, transport, authentication, and API endpoint discovery into a concrete `boshapi.Client`. Consumers import both packages: `boshapi` for types and `boshclient` for construction.
 
@@ -62,6 +62,7 @@ func main() {
 		DirectorURL:  os.Getenv("BOSH_DIRECTOR_URL"),
 		ClientID:     os.Getenv("BOSH_CLIENT"),
 		ClientSecret: os.Getenv("BOSH_CLIENT_SECRET"),
+		RetryMax:     3,
 	})
 	if err != nil {
 		log.Fatalf("Failed to create client: %v", err)
@@ -84,6 +85,8 @@ func main() {
 	}
 }
 ```
+
+The quick start sets `RetryMax` to 3 because the client never retries a request when `RetryMax` is 0. [Retries and Idempotency](#retries-and-idempotency) says what the client resends and what it leaves to you.
 
 ## Architecture
 
@@ -245,6 +248,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	DirectorURL:  "https://bosh.example.com:25555",
 	ClientID:     "admin",
 	ClientSecret: "admin-secret",
+	RetryMax:     3,
 	Auth:         boshapi.AuthDiscover,
 })
 ```
@@ -258,6 +262,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	DirectorURL:  "https://bosh.example.com:25555",
 	ClientID:     "admin",
 	ClientSecret: "admin-secret",
+	RetryMax:     3,
 	TokenURL:     "https://uaa.example.com:8443/oauth/token",
 })
 ```
@@ -266,7 +271,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 The client gets a UAA token on the first request that needs one and replaces it 30 seconds before it expires. The client-credentials grant sends no `scope`, so UAA grants the client's own authorities, as the bosh CLI does. A client that holds a director-specific scope rather than `bosh.admin` works.
 
-Only one token request runs at a time. When a token is about to expire, or when the director answers 401 to many requests that carried the same token, one request asks UAA for a new token and the others use it. After a 401, the client replaces the token that the rejected request carried and sends that request once more. A token request is retried up to `RetryMax` times on dial errors, timeouts, and 5xx answers, because a token grant has no side effects.
+Only one token request runs at a time. When a token is about to expire, or when the director answers 401 to many requests that carried the same token, one request asks UAA for a new token and the others use it. After a 401, the client replaces the token that the rejected request carried and sends that request once more. A token request is retried up to `RetryMax` times on dial errors, timeouts, connection resets, EOF, and 5xx answers, because a token grant has no side effects.
 
 When UAA refuses or cannot be reached, the request is never sent and the error is a `*boshapi.AuthError` with `Stage` set to `token`. Its text names the director, the token URL, UAA's status, error code, and description, and the likely cause, such as a wrong client secret (`invalid_client`), a UAA certificate that `CACert` does not trust, or an unreachable UAA. It never holds the client secret or a token.
 
@@ -286,10 +291,10 @@ The `boshapi.Config` struct accepts the following fields:
 | `AccessToken` | `string` | Static Bearer token |
 | `TokenURL` | `string` | UAA token endpoint (read from the director's `/info` on first use if not set) |
 | `Auth` | `boshapi.AuthMode` | `AuthFromConfig` (default) uses the credentials in the config; `AuthDiscover` sends `ClientID` and `ClientSecret` the way the director's `/info` asks |
-| `CACert` | `string` | PEM-encoded CA certificate or path to CA certificate file |
-| `SkipTLSVerify` | `bool` | Skip TLS certificate verification |
-| `HTTPTimeout` | `time.Duration` | HTTP request timeout (default: 30s) |
-| `RetryMax` | `int` | Maximum number of retries for failed requests (0 means one attempt and no retry) |
+| `CACert` | `string` | A private CA, as PEM text or as the path to a PEM file, trusted in addition to the system roots |
+| `SkipTLSVerify` | `bool` | Skip TLS certificate verification for the director and for UAA (development only) |
+| `HTTPTimeout` | `time.Duration` | How long one request attempt may take, and how long the director may take to start answering it (default: 60s) |
+| `RetryMax` | `int` | Maximum number of retries for a request that is safe to resend. 0, the zero value, means one attempt and no retry, so set it explicitly. A value of 3 suits most directors |
 | `RetryWaitMin` | `time.Duration` | Minimum wait time between retries |
 | `RetryWaitMax` | `time.Duration` | Maximum wait time between retries |
 | `UserAgent` | `string` | Custom User-Agent header |
@@ -298,16 +303,19 @@ The `boshapi.Config` struct accepts the following fields:
 
 ### TLS Configuration
 
-The `CACert` field accepts either a file path or a PEM-encoded certificate string directly. The client auto-detects the format.
+The client builds one transport and uses it for director requests, UAA token requests, and the `GET /info` request that discovers UAA. A private CA or a skip-verify setting therefore applies to all three. The transport trusts the system root certificates plus the certificates in `CACert`, and it requires TLS 1.2 or later.
+
+`CACert` takes either PEM text or the path to a PEM file. A value that starts with `-----BEGIN` is read as PEM, and any other value is read as a file path. A value that cannot be used makes construction fail with an error that wraps `boshapi.ErrInvalidCACert`. The error says whether the path could not be read or the PEM held no certificate, and what to check.
 
 **File path:**
 
 ```go
 cli, err := boshclient.New(ctx, &boshapi.Config{
-	DirectorURL: "https://bosh.example.com:25555",
-	ClientID:    "admin",
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
 	ClientSecret: "admin-secret",
-	CACert:      "/var/vcap/jobs/director/config/ca.pem",
+	RetryMax:     3,
+	CACert:       "/var/vcap/jobs/director/config/ca.pem",
 })
 ```
 
@@ -315,10 +323,11 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ```go
 cli, err := boshclient.New(ctx, &boshapi.Config{
-	DirectorURL: "https://bosh.example.com:25555",
-	ClientID:    "admin",
+	DirectorURL:  "https://bosh.example.com:25555",
+	ClientID:     "admin",
 	ClientSecret: "admin-secret",
-	CACert:      "-----BEGIN CERTIFICATE-----\nMIID...\n-----END CERTIFICATE-----",
+	RetryMax:     3,
+	CACert:       "-----BEGIN CERTIFICATE-----\nMIID...\n-----END CERTIFICATE-----",
 })
 ```
 
@@ -329,9 +338,18 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	DirectorURL:   "https://192.168.50.6:25555",
 	ClientID:      "admin",
 	ClientSecret:  "admin-secret",
+	RetryMax:      3,
 	SkipTLSVerify: true,
 })
 ```
+
+`SkipTLSVerify` turns off certificate verification for the director and for UAA, so use it only against a director you can trust by other means. A certificate verification failure is never retried, because a resend cannot fix it.
+
+#### Request timeout
+
+`HTTPTimeout` limits one attempt of one request, and it limits how long the director may take to start answering. It is 60 seconds when it is zero. Dialing is limited to 30 seconds and the TLS handshake to 10 seconds, whatever `HTTPTimeout` says. A request that is retried gets a fresh `HTTPTimeout` for each attempt.
+
+A download from `Resources().Download` is the exception. `HTTPTimeout` bounds only the wait for the response headers, and the context you pass bounds the body, so a large resource is not cut off after 60 seconds.
 
 ### Operation Tracking
 
@@ -438,6 +456,8 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `CPIConfigs()` | `CPIConfigsClient` | `Get(ctx, *CPIConfigListOptions) ([]ConfigVersion, error)` |
 | | | `Update(ctx, yaml string) error` |
 | | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
+
+`Configs().List` always sends the `latest` query parameter, true or false, and it sends `limit` when `ConfigListOptions.Limit` is positive. A nil options value, or one with `Latest` false, lists every version of every config, so set `Latest: true` to get only the current ones.
 
 ### Service Discovery
 
@@ -837,6 +857,42 @@ if err != nil {
 fmt.Println(output)
 ```
 
+### Read VM, Errand, and SSH Output
+
+Three task outputs are JSON in the director's own shape, and `ParseVMDetails`, `ParseErrandResults`, and `ParseSSHResults` decode them into typed values. Fetch the output with `Tasks().GetOutput` and the `result` type once the task is done:
+
+```go
+// Detailed VMs: the task output has one JSON object per line.
+task, err := cli.VMs().ListDetailed(ctx, "cf")
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+if err != nil {
+	log.Fatal(err)
+}
+
+output, err := cli.Tasks().GetOutput(ctx, task.ID, &boshapi.TaskOutputOptions{Type: "result"})
+if err != nil {
+	log.Fatal(err)
+}
+
+vms, err := boshapi.ParseVMDetails(output)
+if err != nil {
+	log.Fatal(err)
+}
+
+for _, vm := range vms {
+	// Index, Active, and Vitals are nil when the director writes null.
+	if vm.Index != nil {
+		fmt.Printf("%s/%d (%s)\n", vm.JobName, *vm.Index, vm.ID)
+	}
+}
+```
+
+The director does not write `deployment_name` on every line, so set it from your own request when you need it. `ParseErrandResults` reads the output of an errand run in the same way, and it returns one `ErrandResult` per instance with the exit code, standard output, and standard error. `ParseSSHResults` reads the output of a finished `SSHClient().Setup` task and returns one `SSHResult` per instance, with the gateway user and host when the director names them. A decode error names the line, or the value and its byte offset, and says what to check.
+
 ### Cleanup Resources
 
 ```go
@@ -1070,21 +1126,26 @@ if err != nil {
 | `ErrSkipTLSOnlyInDev` | SkipTLSVerify is only allowed in development environments |
 | `ErrNotImplemented` | Feature not yet implemented |
 
-## Retry Behavior
+## Retries and Idempotency
 
-The client retries a failed request only when sending it again cannot repeat a side effect on the director. Backoff is exponential, and it stops as soon as the request's context ends. A `Retry-After` header on a 429 or 503 is honoured up to `RetryWaitMax`.
+The client resends a request only when sending it again cannot repeat a side effect on the director. Each call falls into one of four classes, and each class has its own rule. Backoff is exponential, it stops as soon as the request's context ends, and a `Retry-After` header on a 429 or 503 is honoured up to `RetryWaitMax`.
 
-**Reads** (`GET` and `HEAD`) are retried up to `RetryMax` times on dial and DNS errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504.
+`RetryMax` is the number of retries after the first attempt. It is 0 unless you set it, and 0 means that each request is sent once and never retried. A value of 3 suits most directors, and the convenience constructors use it.
 
-**Mutations** (`POST`, `PUT`, `PATCH`, and `DELETE`) are retried only when the request never left the client, which means its headers were never written and the failure was a dial, DNS, or TLS handshake failure. Three GETs make the director start a task, and they follow the same rule, because resending one could leave a duplicate task. They are `VMs().ListDetailed`, `Instances().ListDetailed`, and `Instances().FetchLogs`. Each of them goes out on a connection of its own, because Go's HTTP client would otherwise resend a GET that failed on a reused connection.
+| Class | Calls | Automatic retry | What the caller does |
+|-------|-------|-----------------|----------------------|
+| Reads | `GET` and `HEAD`, including `GetInfo`, lists, task polls, task output, and resource downloads | Up to `RetryMax` times on dial errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504, with backoff that ends when the context ends | Nothing |
+| Task-creating reads | The three GETs that create a director task, which are `VMs().ListDetailed`, `Instances().ListDetailed`, and `Instances().FetchLogs` | The mutation rule, because a resend can leave a duplicate task on the director's workers | A lost answer is an unknown outcome. The read is safe to ask again, though the first request may have left a task running |
+| Mutations | Deploy, delete deployment, job-state changes, uploads, errand runs, SSH setup and cleanup, orphan cleanup, config create and delete, and task cancel | Only when the request provably never left the client, which means a dial failure, a DNS failure, or a TLS handshake failure before any header was written. A 401 also gets one resend after the token is refreshed | Never resend blindly. When the outcome is unknown, look for the result first, as the next section describes |
+| Token requests to UAA | `POST /oauth/token` with client credentials | Up to `RetryMax` times on dial errors, timeouts, connection resets, EOF, and 5xx answers, because a token grant has no side effects, so a resend after UAA already read the request only mints a second token | Nothing |
 
-**Every method** that carried a UAA token is sent once more after a 401, once the token it carried is replaced. The director rejects an unauthenticated request before it creates a task, so that resend is safe. The resend keeps the request's context ID and retry rules. A request sent with HTTP Basic or a static `AccessToken` is not resent.
+Each of the three task-creating reads goes out on a connection of its own, because Go's HTTP client would otherwise resend a GET that failed on a reused connection.
 
-**Downloads** (`Resources().Download`) are plain reads, so an answer that arrives before the body, such as a 503, is retried like any other read. `HTTPTimeout` bounds the wait for the director's answer but not the transfer, so the context you pass bounds the body read, and when it ends the next `Read` fails. Once `Download` has returned, you hold the body and nothing is retried. A `Read` that fails midway returns the error with the number of bytes received, and you start the download again from the beginning. Close the body when you are done.
+Every method that carried a UAA token is sent once more after a 401, once the token it carried is replaced. The director rejects an unauthenticated request before it creates a task, so that resend is safe. The resend keeps the request's context ID and retry rules. A request sent with HTTP Basic or a static `AccessToken` is not resent.
 
-**Token requests** to UAA are retried up to `RetryMax` times on dial errors, timeouts, and 5xx answers, because a token grant has no side effects.
+Downloads (`Resources().Download`) are plain reads, so an answer that arrives before the body, such as a 503, is retried like any other read. `HTTPTimeout` bounds the wait for the director's answer but not the transfer, so the context you pass bounds the body read, and when it ends the next `Read` fails. Once `Download` has returned, you hold the body and nothing is retried. A `Read` that fails midway returns the error with the number of bytes received, and you start the download again from the beginning. Close the body when you are done.
 
-**Never retried** are other 4xx answers, HTTP 500, certificate verification failures, and requests whose context has ended.
+Other 4xx answers, HTTP 500, certificate verification failures, and requests whose context has ended are never retried.
 
 To send one request exactly once whatever its method, mark its context:
 
@@ -1092,7 +1153,41 @@ To send one request exactly once whatever its method, mark its context:
 ctx = boshapi.WithoutRetries(ctx)
 ```
 
-A request that gets no answer returns a `*boshapi.TransportError`. It carries the method, the path, the context ID, whether the request was sent, whether the HTTP client's own timeout fired, and how many attempts were made. When the caller's context ended first, it carries that context error, and when a retry was cut short, it carries the director's last answer. It unwraps to the underlying error, which names the director URL. `boshapi.IsOutcomeUnknown(err)` is true when a mutation may have reached the director without a usable answer: either the request was sent and the connection then failed, or a gateway answered 502 or 504. The client never resends such a request, so the caller should look for the director task by its context ID before trying again.
+### Lost Answers
+
+A request that gets no answer returns a `*boshapi.TransportError`. It carries the method, the path, the context ID, whether the request was sent, whether the HTTP client's own timeout fired, and how many attempts were made. When the caller's context ended first, it carries that context error, and when a retry was cut short, it carries the director's last answer. It unwraps to the underlying error, which names the director URL.
+
+`boshapi.IsOutcomeUnknown(err)` is true when a mutation may have reached the director without a usable answer. The client counts the three task-creating reads as mutations, because each one starts a task. The function is true in four cases.
+
+- A `*TransportError` on a mutation whose request was sent, because the connection failed or timed out before an answer came.
+
+- An `*APIError` with status 502 or 504 on a mutation, because a gateway answered and the director may already have accepted the request.
+
+- A `*RedirectError` on a mutation, because the director redirected a task-creating request to a location that holds no task ID.
+
+- A `*TaskAnswerError`, because the director answered a task-creating request with something other than its redirect to a task.
+
+The client never resends such a request. Give each request that starts a task its own context ID, and when the outcome is unknown, list the tasks that carry the ID before you try again:
+
+```go
+id := "deploy-cf-20261005"
+
+task, err := cli.Deployments().Deploy(boshapi.WithContextID(ctx, id), manifest, nil)
+if boshapi.IsOutcomeUnknown(err) {
+	// The director may have started a task. Look for it before deploying again.
+	tasks, listErr := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
+		ContextID: id,
+		Verbose:   2,
+	})
+	if listErr != nil {
+		log.Fatalf("Deploy outcome unknown, and the lookup failed: %v", listErr)
+	}
+
+	fmt.Printf("Tasks that carry %s: %d\n", id, len(tasks))
+}
+```
+
+A call that creates no task, such as a config create or a task cancel, leaves nothing to look up by context ID. After a lost answer, read the config or the task to learn what happened. [Operation Tracking](#operation-tracking) describes context IDs in more detail.
 
 **Configuration:**
 
@@ -1106,8 +1201,6 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	RetryWaitMax: 30 * time.Second,     // max backoff
 })
 ```
-
-`RetryMax` is the number of retries after the first attempt. When it is 0, the zero value, the client sends each request once and never retries it, so set it explicitly. A value of 3 suits most directors.
 
 ## Logging and Debugging
 
@@ -1144,6 +1237,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	DirectorURL:  "https://bosh.example.com:25555",
 	ClientID:     "admin",
 	ClientSecret: "admin-secret",
+	RetryMax:     3,
 	Logger:       &myLogger{},
 	Debug:        true, // enables verbose HTTP request/response logging
 })

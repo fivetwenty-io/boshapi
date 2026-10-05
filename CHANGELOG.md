@@ -9,6 +9,120 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Behaviour changes
+
+These changes compile without edits, but the code now behaves differently, so read them before you upgrade.
+
+- Every mutation that starts a task now makes exactly one request. The client reads the task ID from the `Location` header of the director's 302 and returns a queued `Task` that holds the ID, so call `Tasks().Get` when you need the description.
+
+- A request that starts a task and gets any answer other than that redirect now returns an error. A 200 with some other body returns a `*TaskAnswerError`, and any other 3xx returns a `*RedirectError`, because the client never follows a redirect.
+
+- `POST`, `PUT`, `PATCH`, and `DELETE` requests are no longer resent after a failure. The client retries one only when it provably never left the machine, which means a dial failure, a DNS failure, or a TLS handshake failure before any header was written.
+
+- The three GETs that start a director task follow the same rule as mutations. They are `VMs().ListDetailed`, `Instances().ListDetailed`, and `Instances().FetchLogs`, and each goes out on its own connection so that Go's HTTP client cannot replay it.
+
+- A request that gets no answer now returns a `*TransportError`, and `IsOutcomeUnknown` reports when a mutation may have reached the director. The client never resends such a request, so look the task up by its context ID before you try again.
+
+- `Config.RetryMax` of 0 now means one attempt and no retry, where it used to mean 3 retries without saying so. There is no implicit default any more, so set it explicitly, as the convenience constructors and the examples do with 3.
+
+- A GET is no longer retried after an HTTP 500, and a certificate verification failure is never retried. Reads still retry on dial errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504, and a `Retry-After` header is honoured up to `RetryWaitMax`.
+
+- A director error answer is now an `*APIError` that carries `StatusCode`, `Method`, and `Path`, and its message names the request, the status, the director's code, and its description. A body that is not the director's JSON error shape becomes the description, trimmed and cut to 1 KiB.
+
+- `IsNotFound` no longer matches a plain 404. It is true only for a director JSON error with code 20000, 60000, or 70000, and for a `*ConfigNotFoundError`, while `IsRouteNotFound` reports the plain 404 that the director sends for a route it does not serve.
+
+- `IsUnauthorized` and `IsForbidden` now also match a bare 401 or 403 that has no JSON code.
+
+- `Tasks().Cancel` now reaches the director by sending `DELETE /task/{id}`, where it used to send `DELETE /tasks/{id}`. The director answers that route with a 404, so no earlier cancel cancelled anything. A task that is no longer queued or processing returns a `*TaskStateError` that names its state.
+
+- `PollUntilComplete` has no hidden 30-minute deadline. A zero `PollOptions.Timeout` now leaves the context as the only bound, and a positive value still ends the wait after that long with a `*TaskWaitError`.
+
+- `PollUntilComplete` checks the task right away instead of after the first interval, and it treats the `timeout` state as terminal. A task that ends in `error`, `cancelled`, or `timeout` comes back together with a `*TaskError` that holds the final task.
+
+- The UAA token request sends no `scope`. UAA grants the client's own authorities, as the bosh CLI does, so a client that holds a director-specific scope rather than `bosh.admin` now works.
+
+- Building a client sends no request, and `boshclient.New` works on a copy of the config. The first request that needs credentials reads the UAA URL from `/info`, so an unreachable director or a director with no UAA now fails that request with an `*AuthError` instead of failing construction.
+
+- `AuthFromConfig` picks one credential source when the client is built, so an `AccessToken` that the director rejects is no longer replaced by client credentials. The 401 error now says to supply a fresh `AccessToken` or to drop it.
+
+- When the config uses client credentials with `AuthFromConfig` and the director's `/info` names HTTP Basic, the first request now fails with an `*AuthError` that points at `AuthDiscover`. It used to fail construction with `ErrNoUAAEndpoint`. Set `Config.Auth` to `AuthDiscover` to let the director choose.
+
+- `GetInfo` sends no credentials, as the bosh CLI does, so `Info.User` is always empty.
+
+- When the director answers 401, the client replaces the token that the rejected request carried and sends the request once more, and many 401s for one token cause one token request. A request sent with HTTP Basic or a static `AccessToken` is not resent.
+
+- Token requests to UAA now retry up to `RetryMax` times on dial errors, timeouts, connection resets, EOF, and 5xx answers. A token grant has no side effects, so a resend only mints a second token.
+
+- `CACert` and `SkipTLSVerify` now apply to every request. Before, `CACert` was never read and `SkipTLSVerify` reached only the `/info` discovery request, so the 0.283.1 entry about TLS configuration with an optional CA certificate was not true of director requests.
+
+- All requests share one transport that trusts the system roots plus `CACert` and requires TLS 1.2 or later. Dialing is limited to 30 seconds, the TLS handshake to 10 seconds, and the wait for response headers to `HTTPTimeout`, which is 60 seconds when it is zero.
+
+- Job-state and log requests now send a path segment that is exactly `*` unescaped, as the bosh CLI does, where they used to send `%2A`. This corrects the 0.283.4 entry below, which says that the director decodes `%2A` back to `*`, and that entry stays as released.
+
+- The client sends `X-Bosh-Context-Id` only when the request's context holds an ID, and it refuses an ID that is longer than 64 characters or holds a byte outside printable ASCII. The 0.283.1 entry about `X-Bosh-Context-Id` support described the client-wide `Config.ContextID`, which is gone.
+
+- `Configs().List` now sends `latest=true` or `latest=false` on every call, and a nil options value sends `latest=false`, which lists every version of every config. Set `ConfigListOptions.Latest` to get only the current configs.
+
+### Breaking
+
+These changes fail to compile, or they change a type, so each one names its replacement.
+
+- `Config.ContextID`, `DeployOptions.ContextID`, and `DeleteDeploymentOptions.ContextID` are removed. Put an ID on the request's context with `boshapi.WithContextID(ctx, id)`, and the client sends it in `X-Bosh-Context-Id`.
+
+- `TaskListOptions.Type` is removed, because the director's task list has no type filter. Filter the tasks that come back instead.
+
+- `ErrTaskTimeout`, `ErrTaskCancelled`, and `ErrTaskFailed` are removed. Use `errors.As` with a `*TaskError` and read `Task.State`, or with a `*TaskWaitError` when the wait stopped before the task did.
+
+- The sentinel `*APIError` values `ErrNotAuthenticated`, `ErrNotAuthorized`, `ErrDirectorNotFound`, `ErrBadRequest`, `ErrServerError`, `ErrTaskNotFound`, `ErrDeploymentNotFound`, `ErrConfigTypeRequired`, and `ErrConfigNameRequired` are removed, because `errors.Is` could never match them against a freshly built error. Use `IsNotFound`, `IsUnauthorized`, and `IsForbidden`, or use `errors.As` with an `*APIError` and compare its `Code` with the `ErrorCode` constants.
+
+- `ErrDirectorInfoRequest` is removed. A failed discovery is now an `*AuthError` with `Stage` set to `discovery`, and it unwraps to the `*APIError` or `*TransportError` behind it.
+
+- `DefaultHTTPTimeout` is removed. `Config.HTTPTimeout` is 60 seconds when it is zero, so set the field for any other value.
+
+- `SSHResult.Index` is now an `*int`, because the director can report a null index. Check it for nil before you read it.
+
+- `DeploymentOperationsClient` gains `Resources()`, and `SSHClient` gains `Cleanup`. A mock or wrapper that implements either interface needs the new methods.
+
+- The `internal` token-manager API is removed, which means `NewWithTokenManager`, `GetToken`, `GetTokenManager`, and `http.WithBasicAuth`. Nothing outside the module could import them, so only code inside the module is affected.
+
+Two dormant applications that import boshapi through local `replace` directives already fail to build. They will need these replacements if they are revived.
+
+### Added
+
+- `AuthMode` with the values `AuthFromConfig` and `AuthDiscover`, the `Config.Auth` field that selects one, and `ErrInvalidAuthConfig` for a config that does not fit its mode. `AuthDiscover` sends `ClientID` and `ClientSecret` as UAA client credentials or as HTTP Basic, whichever `/info` asks for.
+
+- `AuthError`, returned for a request that could not be authenticated, with the `AuthStageDiscovery` and `AuthStageToken` stages. It names the director, the token URL, and UAA's status, error code, and description, and it never holds the client secret or a token.
+
+- `ErrInvalidCACert`, which a failed construction wraps when `Config.CACert` is neither PEM text nor a readable PEM file with at least one certificate.
+
+- `TransportError`, `RedirectError`, and `TaskAnswerError`, which say what the client sent, what came back, and what to check, together with `IsOutcomeUnknown` to tell a mutation that may have reached the director from one that did not.
+
+- `WithoutRetries` to send one request exactly once whatever its method, and `RetriesDisabled` to read the marker.
+
+- `WithContextID` and `ContextIDFrom` for the per-request context ID. `WithContextID` panics on an empty ID, because an empty ID would silently turn off the correlation.
+
+- `IsRouteNotFound`, `ConfigNotFoundError`, and `ErrNotFound`, so that a missing route, a missing resource, and a config that is absent from a list can be told apart.
+
+- `TaskError`, `TaskWaitError`, and `TaskStateError`, which carry the final task, the last state read before a wait stopped, and the state of a task that could not be cancelled.
+
+- `Resources().Download`, with the `ResourcesClient` interface and `ErrBlobstoreIDRequired`, which streams `GET /resources/{id}` so that a large resource is never held in memory. `HTTPTimeout` bounds only the wait for headers, and the request's context bounds the body.
+
+- `ConfigListOptions.Limit`, sent as `limit` when it is positive.
+
+- `SSHClient.Cleanup`, `SSHParams.UserRegex`, the `GatewayUser` and `GatewayHost` fields on `SSHResult`, and `ParseSSHResults` for the output of a setup task.
+
+- `ParseVMDetails` with `VMDetails`, `VMStemcell`, and `VMVitals` for the output of a `format=full` listing, and `ParseErrandResults` with `ErrandResult` and `ErrandLogs` for the output of an errand run. `CPUInfo` also gains `Sys`, `User`, and `Wait`.
+
+- README sections on TLS, the request timeout, and authentication modes, plus a "Retries and Idempotency" section on how the client treats reads, task-creating reads, mutations, and token requests.
+
+### Fixed
+
+- `RunErrandOptions` now marshals `keep-alive`, `when-changed`, and `instances`, the keys the director reads. Before, the first two went out with underscores and were ignored, and `Run` now always sends all three keys, because a null body or a missing `instances` key makes the director answer 500 with an empty body.
+
+- `SSHTarget` now sends `ids` as an empty array when there are none, and it leaves out an empty `job`, which the director would read as a filter that matches no instance group.
+
+- The README said that `HTTPTimeout` defaults to 30 seconds. The default is 60 seconds, and the README now says so.
+
 ## [0.283.4] - 2026-09-03
 
 ### Added
