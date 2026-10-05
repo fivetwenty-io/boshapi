@@ -1,8 +1,6 @@
 # boshapi
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/fivetwenty-io/boshapi.svg)](https://pkg.go.dev/github.com/fivetwenty-io/boshapi)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/fivetwenty-io/boshapi)](go.mod)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Go Reference](https://pkg.go.dev/badge/github.com/fivetwenty-io/boshapi.svg)](https://pkg.go.dev/github.com/fivetwenty-io/boshapi) [![Go Version](https://img.shields.io/github/go-mod/go-version/fivetwenty-io/boshapi)](go.mod) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-v1/).
 
@@ -28,29 +26,11 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Overview
 
-boshapi provides a complete, type-safe Go client for all BOSH Director REST API
-endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client
-interfaces spanning deployments, releases, stemcells, configs, tasks, events,
-dynamic disks, and more. The library handles OAuth2 and Basic
-authentication, automatic UAA endpoint discovery, async task polling, retry with
-backoff, and TLS configuration -- with only two direct dependencies
-(`go-retryablehttp` and `testify`).
+boshapi provides a complete, type-safe Go client for all BOSH Director REST API endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client interfaces spanning deployments, releases, stemcells, configs, tasks, events, dynamic disks, and more. The library handles OAuth2 and Basic authentication, automatic UAA endpoint discovery, async task polling, retry with backoff, and TLS configuration -- with only two direct dependencies (`go-retryablehttp` and `testify`).
 
-The library uses a two-package design. The `boshapi` package (`pkg/boshapi`)
-defines all public types, interfaces, error helpers, and option structs. The
-`boshclient` package (`pkg/boshclient`) provides constructor functions that wire
-configuration, transport, authentication, and API endpoint discovery into a
-concrete `boshapi.Client`. Consumers import both packages: `boshapi` for types
-and `boshclient` for construction.
+The library uses a two-package design. The `boshapi` package (`pkg/boshapi`) defines all public types, interfaces, error helpers, and option structs. The `boshclient` package (`pkg/boshclient`) provides constructor functions that wire configuration, transport, authentication, and API endpoint discovery into a concrete `boshapi.Client`. Consumers import both packages: `boshapi` for types and `boshclient` for construction.
 
-The `Client` interface follows a composite hierarchy. At the top level, `Client`
-embeds `DirectorClient` (for `/info` and certificate expiry) and
-`ResourceClients`. `ResourceClients` composes seven domain-group interfaces, each
-grouping related resource clients. For example, `DeploymentOperationsClient`
-groups `DeploymentsClient`, `InstancesClient`, `VMsClient`, `ResourcesClient`,
-`ErrandsClient`, `CloudCheckClient`, `SnapshotsClient`, and `SSHClient`. This structure lets you
-accept exactly the interface surface you need in function signatures, improving
-testability and reducing mock boilerplate.
+The `Client` interface follows a composite hierarchy. At the top level, `Client` embeds `DirectorClient` (for `/info` and certificate expiry) and `ResourceClients`. `ResourceClients` composes seven domain-group interfaces, each grouping related resource clients. For example, `DeploymentOperationsClient` groups `DeploymentsClient`, `InstancesClient`, `VMsClient`, `ResourcesClient`, `ErrandsClient`, `CloudCheckClient`, `SnapshotsClient`, and `SSHClient`. This structure lets you accept exactly the interface surface you need in function signatures, improving testability and reducing mock boilerplate.
 
 ## Installation
 
@@ -107,8 +87,7 @@ func main() {
 
 ## Architecture
 
-The interface hierarchy follows a composite pattern, allowing consumers to accept
-narrow interfaces for testability.
+The interface hierarchy follows a composite pattern, allowing consumers to accept narrow interfaces for testability.
 
 ```mermaid
 graph TD
@@ -191,15 +170,11 @@ import (
 )
 ```
 
-The separation exists so that consumers can depend on the `boshapi` package for
-types and interfaces without pulling in any implementation details. Test code can
-mock any resource client interface from `boshapi` without importing `boshclient`
-at all.
+The separation exists so that consumers can depend on the `boshapi` package for types and interfaces without pulling in any implementation details. Test code can mock any resource client interface from `boshapi` without importing `boshclient` at all.
 
 ## Authentication
 
-With `Config.Auth` left at its zero value, `boshapi.AuthFromConfig`, the client
-uses the first of these that the config sets:
+With `Config.Auth` left at its zero value, `boshapi.AuthFromConfig`, the client uses the first of these that the config sets:
 
 | Priority | Method | Config Fields |
 |----------|--------|---------------|
@@ -208,15 +183,11 @@ uses the first of these that the config sets:
 | 3 | HTTP Basic Authentication | `Username`, `Password` |
 | 4 | No credentials | _(none)_ |
 
-When the config holds client credentials and no `TokenURL`, the client reads
-the UAA URL from the director's `/info` on the first request that needs a
-token. Building a client never sends a request, and `New` works on a copy of
-the config, so it never writes into the caller's struct.
+When the config holds client credentials and no `TokenURL`, the client reads the UAA URL from the director's `/info` on the first request that needs a token. Building a client never sends a request, and `New` works on a copy of the config, so it never writes into the caller's struct.
 
 ### Convenience Constructors
 
-Each convenience constructor sets `RetryMax` to 3. To choose another value,
-build a `Config` and call `boshclient.New`.
+Each convenience constructor sets `RetryMax` to 3. To choose another value, build a `Config` and call `boshclient.New`.
 
 **OAuth2 client credentials** (recommended for automation):
 
@@ -263,26 +234,11 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### UAA Endpoint Discovery
 
-When the config holds client credentials and no `TokenURL`, the first request
-that needs credentials sends `GET /info` to the director without credentials,
-under that request's context and through the client's own transport, so a
-private `CACert` is trusted. The client reads the UAA URL from
-`user_authentication.options.url` and appends `/oauth/token`. You only need
-the director URL and client credentials.
+When the config holds client credentials and no `TokenURL`, the first request that needs credentials sends `GET /info` to the director without credentials, under that request's context and through the client's own transport, so a private `CACert` is trusted. The client reads the UAA URL from `user_authentication.options.url` and appends `/oauth/token`. You only need the director URL and client credentials.
 
-A discovery that succeeds is kept for the life of the client. One that fails,
-including one whose context ended, is not kept, so the next request tries
-again, and the client never falls back to other credentials. When many
-requests start together, one of them discovers and the others wait for it,
-each only as long as its own context lasts. A failed discovery returns a
-`*boshapi.AuthError` with `Stage` set to `discovery`, and the request is never
-sent. `GetInfo` also sends no credentials, so it never triggers discovery, and
-the director leaves `Info.User` empty.
+A discovery that succeeds is kept for the life of the client. One that fails, including one whose context ended, is not kept, so the next request tries again, and the client never falls back to other credentials. When many requests start together, one of them discovers and the others wait for it, each only as long as its own context lasts. A failed discovery returns a `*boshapi.AuthError` with `Stage` set to `discovery`, and the request is never sent. `GetInfo` also sends no credentials, so it never triggers discovery, and the director leaves `Info.User` empty.
 
-A director whose `/info` names HTTP Basic instead of UAA fails discovery with
-an error that points at `AuthDiscover`. Set `Auth` to `boshapi.AuthDiscover` to
-send `ClientID` and `ClientSecret` the way the director asks, as UAA client
-credentials or as HTTP Basic:
+A director whose `/info` names HTTP Basic instead of UAA fails discovery with an error that points at `AuthDiscover`. Set `Auth` to `boshapi.AuthDiscover` to send `ClientID` and `ClientSecret` the way the director asks, as UAA client credentials or as HTTP Basic:
 
 ```go
 cli, err := boshclient.New(ctx, &boshapi.Config{
@@ -293,12 +249,9 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 })
 ```
 
-`AuthDiscover` needs `ClientID` and `ClientSecret`, and it refuses a config
-that also sets `AccessToken`, `TokenURL`, `Username`, or `Password`, with an
-error that wraps `boshapi.ErrInvalidAuthConfig`.
+`AuthDiscover` needs `ClientID` and `ClientSecret`, and it refuses a config that also sets `AccessToken`, `TokenURL`, `Username`, or `Password`, with an error that wraps `boshapi.ErrInvalidAuthConfig`.
 
-To skip discovery (e.g., when the Director is behind a proxy that requires auth
-for `/info`), set `TokenURL` explicitly:
+To skip discovery (e.g., when the Director is behind a proxy that requires auth for `/info`), set `TokenURL` explicitly:
 
 ```go
 cli, err := boshclient.New(ctx, &boshapi.Config{
@@ -311,28 +264,13 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### Token Refresh
 
-The client gets a UAA token on the first request that needs one and replaces
-it 30 seconds before it expires. The client-credentials grant sends no
-`scope`, so UAA grants the client's own authorities, as the bosh CLI does. A
-client that holds a director-specific scope rather than `bosh.admin` works.
+The client gets a UAA token on the first request that needs one and replaces it 30 seconds before it expires. The client-credentials grant sends no `scope`, so UAA grants the client's own authorities, as the bosh CLI does. A client that holds a director-specific scope rather than `bosh.admin` works.
 
-Only one token request runs at a time. When a token is about to expire, or
-when the director answers 401 to many requests that carried the same token,
-one request asks UAA for a new token and the others use it. After a 401, the
-client replaces the token that the rejected request carried and sends that
-request once more. A token request is retried up to `RetryMax` times on dial
-errors, timeouts, and 5xx answers, because a token grant has no side effects.
+Only one token request runs at a time. When a token is about to expire, or when the director answers 401 to many requests that carried the same token, one request asks UAA for a new token and the others use it. After a 401, the client replaces the token that the rejected request carried and sends that request once more. A token request is retried up to `RetryMax` times on dial errors, timeouts, and 5xx answers, because a token grant has no side effects.
 
-When UAA refuses or cannot be reached, the request is never sent and the
-error is a `*boshapi.AuthError` with `Stage` set to `token`. Its text names the
-director, the token URL, UAA's status, error code, and description, and the
-likely cause, such as a wrong client secret (`invalid_client`), a UAA
-certificate that `CACert` does not trust, or an unreachable UAA. It never holds
-the client secret or a token.
+When UAA refuses or cannot be reached, the request is never sent and the error is a `*boshapi.AuthError` with `Stage` set to `token`. Its text names the director, the token URL, UAA's status, error code, and description, and the likely cause, such as a wrong client secret (`invalid_client`), a UAA certificate that `CACert` does not trust, or an unreachable UAA. It never holds the client secret or a token.
 
-Static bearer tokens (`AccessToken`) cannot be refreshed. When the director
-answers 401 to one, the error is the 401 `*APIError` and also matches
-`ErrStaticTokenCannotRefresh` with `errors.Is`.
+Static bearer tokens (`AccessToken`) cannot be refreshed. When the director answers 401 to one, the error is the 401 `*APIError` and also matches `ErrStaticTokenCannotRefresh` with `errors.Is`.
 
 ## Configuration
 
@@ -360,8 +298,7 @@ The `boshapi.Config` struct accepts the following fields:
 
 ### TLS Configuration
 
-The `CACert` field accepts either a file path or a PEM-encoded certificate
-string directly. The client auto-detects the format.
+The `CACert` field accepts either a file path or a PEM-encoded certificate string directly. The client auto-detects the format.
 
 **File path:**
 
@@ -398,14 +335,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### Operation Tracking
 
-Put a context ID in the request's `context.Context` with
-`boshapi.WithContextID`, and the client sends it in the `X-Bosh-Context-Id`
-header of every request made with that context. The BOSH Director records the
-value on tasks it creates, so you can find a task whose answer you lost. The
-director accepts at most 64 characters, and the client refuses to send a longer
-ID. `WithContextID` panics on an empty ID. When a request fails, the
-`TransportError`, `RedirectError`, and `TaskAnswerError` it returns carry the
-ID in their `ContextID` field and name it in their message.
+Put a context ID in the request's `context.Context` with `boshapi.WithContextID`, and the client sends it in the `X-Bosh-Context-Id` header of every request made with that context. The BOSH Director records the value on tasks it creates, so you can find a task whose answer you lost. The director accepts at most 64 characters, and the client refuses to send a longer ID. `WithContextID` panics on an empty ID. When a request fails, the `TransportError`, `RedirectError`, and `TaskAnswerError` it returns carry the ID in their `ContextID` field and name it in their message.
 
 ```go
 ctx = boshapi.WithContextID(ctx, "pipeline-deploy-cf-20260219")
@@ -422,10 +352,7 @@ tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
 
 ## API Reference
 
-All resource clients are accessed through the root `boshapi.Client` interface.
-Methods that return `*Task` are asynchronous -- poll the task to completion with
-`Tasks().PollUntilComplete()`. Methods that return only `error` are synchronous
-void operations. Methods that return a typed value are synchronous reads.
+All resource clients are accessed through the root `boshapi.Client` interface. Methods that return `*Task` are asynchronous -- poll the task to completion with `Tasks().PollUntilComplete()`. Methods that return only `error` are synchronous void operations. Methods that return a typed value are synchronous reads.
 
 ### Director Info
 
@@ -703,8 +630,7 @@ if err != nil {
 }
 ```
 
-The per-instance action routes act on exactly one instance and accept the
-director's action-specific options:
+The per-instance action routes act on exactly one instance and accept the director's action-specific options:
 
 ```go
 // Stop one instance via the actions API (hard stop deletes the VM,
@@ -951,8 +877,7 @@ if err != nil {
 
 ## Async Operations
 
-Most mutating BOSH operations (deploy, delete, errand runs, etc.) are
-asynchronous. These methods return a `*Task` that you can poll to completion.
+Most mutating BOSH operations (deploy, delete, errand runs, etc.) are asynchronous. These methods return a `*Task` that you can poll to completion.
 
 ```go
 // Start a deployment
@@ -975,18 +900,13 @@ if err != nil {
 fmt.Printf("Task #%d finished: %s\n", completed.ID, completed.State)
 ```
 
-`PollUntilComplete` checks the task right away and then once per interval. A
-`done` task comes back with a nil error. A task that ends in `error`,
-`cancelled`, or `timeout` comes back together with a `*TaskError` that holds
-it. Polling never cancels the director task.
+`PollUntilComplete` checks the task right away and then once per interval. A `done` task comes back with a nil error. A task that ends in `error`, `cancelled`, or `timeout` comes back together with a `*TaskError` that holds it. Polling never cancels the director task.
 
 `PollOptions` fields:
 
-- `Interval` -- how often to check task status after the first check; zero
-  means 2 seconds
+- `Interval` -- how often to check task status after the first check; zero means 2 seconds
 
-- `Timeout` -- how long to wait before returning a `*TaskWaitError` that wraps
-  `context.DeadlineExceeded`; zero means only the context bounds the wait
+- `Timeout` -- how long to wait before returning a `*TaskWaitError` that wraps `context.DeadlineExceeded`; zero means only the context bounds the wait
 
 ### Context-Based Cancellation
 
@@ -1042,16 +962,11 @@ fmt.Printf("Task #%d is %s\n", current.ID, current.State)
 | `cancelled` | Task was cancelled |
 | `timeout` | The director timed the task out |
 
-`done`, `error`, `cancelled`, and `timeout` are terminal. `PollUntilComplete`
-keeps polling on every other state, including one the client does not know.
+`done`, `error`, `cancelled`, and `timeout` are terminal. `PollUntilComplete` keeps polling on every other state, including one the client does not know.
 
 ## Error Handling
 
-API errors from the BOSH Director are returned as `*boshapi.APIError` values
-with the HTTP status, the request method and path, and the director's numeric
-code and description. `IsNotFound` is true only when the director's JSON error
-body carries a not-found code; `IsRouteNotFound` reports the plain 404 the
-director sends for a route it does not serve:
+API errors from the BOSH Director are returned as `*boshapi.APIError` values with the HTTP status, the request method and path, and the director's numeric code and description. `IsNotFound` is true only when the director's JSON error body carries a not-found code; `IsRouteNotFound` reports the plain 404 the director sends for a route it does not serve:
 
 ```go
 deployments, err := cli.Deployments().List(ctx, nil)
@@ -1071,12 +986,7 @@ if err != nil {
 
 ### AuthError
 
-A request that could not be authenticated is never sent, and its error is a
-`*boshapi.AuthError`. `Stage` says whether reading the director's `/info`
-(`discovery`) or asking UAA for a token (`token`) failed. The error names the
-director and the token URL, carries UAA's status, error code, and description
-when UAA answered, and unwraps to the cause, such as a `*TransportError` or an
-`x509.UnknownAuthorityError`:
+A request that could not be authenticated is never sent, and its error is a `*boshapi.AuthError`. `Stage` says whether reading the director's `/info` (`discovery`) or asking UAA for a token (`token`) failed. The error names the director and the token URL, carries UAA's status, error code, and description when UAA answered, and unwraps to the cause, such as a `*TransportError` or an `x509.UnknownAuthorityError`:
 
 ```go
 var authErr *boshapi.AuthError
@@ -1087,9 +997,7 @@ if errors.As(err, &authErr) {
 
 ### TaskError Extraction
 
-When a task ends in `error`, `cancelled`, or `timeout`, `PollUntilComplete`
-returns the final task together with a `*TaskError` that holds it, so you can
-inspect the task details:
+When a task ends in `error`, `cancelled`, or `timeout`, `PollUntilComplete` returns the final task together with a `*TaskError` that holds it, so you can inspect the task details:
 
 ```go
 completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
@@ -1109,11 +1017,7 @@ if err != nil {
 
 ### TaskWaitError Extraction
 
-When the context ends, the poll `Timeout` passes, or a check of the task fails,
-`PollUntilComplete` returns a `*TaskWaitError` with the task ID and the last
-state it read. It unwraps to the cause, so `errors.Is(err,
-context.DeadlineExceeded)` and `errors.As` to a `*TransportError` or
-`*APIError` work. The task was not cancelled and may still be running:
+When the context ends, the poll `Timeout` passes, or a check of the task fails, `PollUntilComplete` returns a `*TaskWaitError` with the task ID and the last state it read. It unwraps to the cause, so `errors.Is(err, context.DeadlineExceeded)` and `errors.As` to a `*TransportError` or `*APIError` work. The task was not cancelled and may still be running:
 
 ```go
 _, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
@@ -1168,36 +1072,19 @@ if err != nil {
 
 ## Retry Behavior
 
-The client retries a failed request only when sending it again cannot repeat
-a side effect on the director. Backoff is exponential, and it stops as soon as
-the request's context ends. A `Retry-After` header on a 429 or 503 is honoured
-up to `RetryWaitMax`.
+The client retries a failed request only when sending it again cannot repeat a side effect on the director. Backoff is exponential, and it stops as soon as the request's context ends. A `Retry-After` header on a 429 or 503 is honoured up to `RetryWaitMax`.
 
-**Reads** (`GET` and `HEAD`) are retried up to `RetryMax` times on dial and DNS
-errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504.
+**Reads** (`GET` and `HEAD`) are retried up to `RetryMax` times on dial and DNS errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504.
 
-**Mutations** (`POST`, `PUT`, `PATCH`, and `DELETE`) are retried only when the
-request never left the client, which means its headers were never written and
-the failure was a dial, DNS, or TLS handshake failure. Three GETs make the
-director start a task, and they follow the same rule, because resending one
-could leave a duplicate task. They are `VMs().ListDetailed`,
-`Instances().ListDetailed`, and `Instances().FetchLogs`. Each of them goes out
-on a connection of its own, because Go's HTTP client would otherwise resend a
-GET that failed on a reused connection.
+**Mutations** (`POST`, `PUT`, `PATCH`, and `DELETE`) are retried only when the request never left the client, which means its headers were never written and the failure was a dial, DNS, or TLS handshake failure. Three GETs make the director start a task, and they follow the same rule, because resending one could leave a duplicate task. They are `VMs().ListDetailed`, `Instances().ListDetailed`, and `Instances().FetchLogs`. Each of them goes out on a connection of its own, because Go's HTTP client would otherwise resend a GET that failed on a reused connection.
 
-**Every method** that carried a UAA token is sent once more after a 401, once
-the token it carried is replaced. The director rejects an unauthenticated
-request before it creates a task, so that resend is safe. The resend keeps the
-request's context ID and retry rules. A request sent with HTTP Basic or a
-static `AccessToken` is not resent.
+**Every method** that carried a UAA token is sent once more after a 401, once the token it carried is replaced. The director rejects an unauthenticated request before it creates a task, so that resend is safe. The resend keeps the request's context ID and retry rules. A request sent with HTTP Basic or a static `AccessToken` is not resent.
 
 **Downloads** (`Resources().Download`) are plain reads, so an answer that arrives before the body, such as a 503, is retried like any other read. `HTTPTimeout` bounds the wait for the director's answer but not the transfer, so the context you pass bounds the body read, and when it ends the next `Read` fails. Once `Download` has returned, you hold the body and nothing is retried. A `Read` that fails midway returns the error with the number of bytes received, and you start the download again from the beginning. Close the body when you are done.
 
-**Token requests** to UAA are retried up to `RetryMax` times on dial errors,
-timeouts, and 5xx answers, because a token grant has no side effects.
+**Token requests** to UAA are retried up to `RetryMax` times on dial errors, timeouts, and 5xx answers, because a token grant has no side effects.
 
-**Never retried** are other 4xx answers, HTTP 500, certificate verification
-failures, and requests whose context has ended.
+**Never retried** are other 4xx answers, HTTP 500, certificate verification failures, and requests whose context has ended.
 
 To send one request exactly once whatever its method, mark its context:
 
@@ -1205,16 +1092,7 @@ To send one request exactly once whatever its method, mark its context:
 ctx = boshapi.WithoutRetries(ctx)
 ```
 
-A request that gets no answer returns a `*boshapi.TransportError`. It carries
-the method, the path, the context ID, whether the request was sent, whether
-the HTTP client's own timeout fired, and how many attempts were made. When the
-caller's context ended first, it carries that context error, and when a retry
-was cut short, it carries the director's last answer. It unwraps to the
-underlying error, which names the director URL. `boshapi.IsOutcomeUnknown(err)` is true when a
-mutation may have reached the director without a usable answer: either the
-request was sent and the connection then failed, or a gateway answered 502 or
-504. The client never resends such a request, so the caller should look for the
-director task by its context ID before trying again.
+A request that gets no answer returns a `*boshapi.TransportError`. It carries the method, the path, the context ID, whether the request was sent, whether the HTTP client's own timeout fired, and how many attempts were made. When the caller's context ended first, it carries that context error, and when a retry was cut short, it carries the director's last answer. It unwraps to the underlying error, which names the director URL. `boshapi.IsOutcomeUnknown(err)` is true when a mutation may have reached the director without a usable answer: either the request was sent and the connection then failed, or a gateway answered 502 or 504. The client never resends such a request, so the caller should look for the director task by its context ID before trying again.
 
 **Configuration:**
 
@@ -1229,9 +1107,7 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 })
 ```
 
-`RetryMax` is the number of retries after the first attempt. When it is 0,
-the zero value, the client sends each request once and never retries it, so
-set it explicitly. A value of 3 suits most directors.
+`RetryMax` is the number of retries after the first attempt. When it is 0, the zero value, the client sends each request once and never retries it, so set it explicitly. A value of 3 suits most directors.
 
 ## Logging and Debugging
 
@@ -1273,25 +1149,17 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 })
 ```
 
-When `Debug` is `true`, the client logs full HTTP request and response details
-including method, URL, status code, and timing. This is useful for diagnosing
-authentication issues, unexpected API responses, or network problems.
+When `Debug` is `true`, the client logs full HTTP request and response details including method, URL, status code, and timing. This is useful for diagnosing authentication issues, unexpected API responses, or network problems.
 
 ## Examples
 
 Three example programs are included in the `examples/` directory:
 
-- **[basic](examples/basic/main.go)** -- Connect to a BOSH Director, print
-  director info (name, version, UUID, CPI), and list all deployments with their
-  associated releases and stemcells.
+- **[basic](examples/basic/main.go)** -- Connect to a BOSH Director, print director info (name, version, UUID, CPI), and list all deployments with their associated releases and stemcells.
 
-- **[deployments](examples/deployments/main.go)** -- Inspect deployments in
-  detail: list all deployments, then for each one show the manifest, associated
-  releases, stemcells, and instance information.
+- **[deployments](examples/deployments/main.go)** -- Inspect deployments in detail: list all deployments, then for each one show the manifest, associated releases, stemcells, and instance information.
 
-- **[tasks](examples/tasks/main.go)** -- List recent tasks filtered by state,
-  retrieve task output in different formats (debug, event, result), and
-  demonstrate task status checking.
+- **[tasks](examples/tasks/main.go)** -- List recent tasks filtered by state, retrieve task output in different formats (debug, event, result), and demonstrate task status checking.
 
 Run an example with:
 
@@ -1299,8 +1167,7 @@ Run an example with:
 make run-example EXAMPLE=basic
 ```
 
-Set `BOSH_DIRECTOR_URL`, `BOSH_CLIENT`, and `BOSH_CLIENT_SECRET` environment
-variables before running.
+Set `BOSH_DIRECTOR_URL`, `BOSH_CLIENT`, and `BOSH_CLIENT_SECRET` environment variables before running.
 
 ## Development
 
@@ -1352,9 +1219,7 @@ boshapi/
 └── CHANGELOG.md
 ```
 
-The `internal/` directory contains the concrete implementations and is not
-importable by external consumers. All public API surface is in `pkg/boshapi`
-(types and interfaces) and `pkg/boshclient` (constructors).
+The `internal/` directory contains the concrete implementations and is not importable by external consumers. All public API surface is in `pkg/boshapi` (types and interfaces) and `pkg/boshclient` (constructors).
 
 ## License
 
