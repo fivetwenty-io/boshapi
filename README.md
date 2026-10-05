@@ -1058,24 +1058,46 @@ if err != nil {
 
 ## Retry Behavior
 
-The client automatically retries requests that fail with transient errors using
-exponential backoff.
+The client retries a failed request only when sending it again cannot repeat
+a side effect on the director. Backoff is exponential, and it stops as soon as
+the request's context ends. A `Retry-After` header on a 429 or 503 is honoured
+up to `RetryWaitMax`.
 
-**Retried conditions:**
+**Reads** (`GET` and `HEAD`) are retried up to `RetryMax` times on dial and DNS
+errors, connection resets, timeouts, and HTTP 429, 502, 503, and 504.
 
-- Connection errors (TCP reset, DNS failure, TLS handshake errors)
+**Mutations** (`POST`, `PUT`, `PATCH`, and `DELETE`) are retried only when the
+request never left the client, which means its headers were never written and
+the failure was a dial, DNS, or TLS handshake failure. Three GETs make the
+director start a task, and they follow the same rule, because resending one
+could leave a duplicate task. They are `VMs().ListDetailed`,
+`Instances().ListDetailed`, and `Instances().FetchLogs`. Each of them goes out
+on a connection of its own, because Go's HTTP client would otherwise resend a
+GET that failed on a reused connection.
 
-- HTTP 5xx responses (server errors)
+**Every method** is sent once more after a 401, once the token is refreshed.
+The director rejects an unauthenticated request before it creates a task, so
+that resend is safe.
 
-- HTTP 429 responses (rate limiting)
+**Never retried** are other 4xx answers, HTTP 500, certificate verification
+failures, and requests whose context has ended.
 
-**Not retried:**
+To send one request exactly once whatever its method, mark its context:
 
-- HTTP 4xx responses (except 429)
+```go
+ctx = boshapi.WithoutRetries(ctx)
+```
 
-- Context cancellation (`context.Canceled`, `context.DeadlineExceeded`)
-
-- Request body read errors
+A request that gets no answer returns a `*boshapi.TransportError`. It carries
+the method, the path, the context ID, whether the request was sent, whether
+the HTTP client's own timeout fired, and how many attempts were made. When the
+caller's context ended first, it carries that context error, and when a retry
+was cut short, it carries the director's last answer. It unwraps to the
+underlying error, which names the director URL. `boshapi.IsOutcomeUnknown(err)` is true when a
+mutation may have reached the director without a usable answer: either the
+request was sent and the connection then failed, or a gateway answered 502 or
+504. The client never resends such a request, so the caller should look for the
+director task by its context ID before trying again.
 
 **Configuration:**
 

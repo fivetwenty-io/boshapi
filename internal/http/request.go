@@ -11,6 +11,9 @@ type Request struct {
 	RawBody     []byte
 	ContentType string
 	Headers     map[string]string
+	// CreatesTask marks a GET that makes the director start a task. It is
+	// treated like a mutation and never resent blindly.
+	CreatesTask bool
 	isRetry     bool
 }
 

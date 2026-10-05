@@ -1,10 +1,12 @@
 package boshapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // APIError is an error answer from the BOSH Director. It records the HTTP
@@ -24,12 +26,157 @@ type APIError struct {
 	// director's JSON error shape, it holds the body, trimmed and cut to
 	// 1 KiB.
 	Description string `json:"description" yaml:"description"`
+	// Mutation is true when the request was not safe to resend: a POST,
+	// PUT, PATCH, or DELETE, or a GET that starts a director task.
+	Mutation bool `json:"-" yaml:"-"`
 }
 
 // Error implements the error interface.
 func (e *APIError) Error() string {
 	return fmt.Sprintf("BOSH director answered %s %s with HTTP %d (code %d): %s",
 		e.Method, e.Path, e.StatusCode, e.Code, e.Description)
+}
+
+// TransportError reports a request that got no answer from the director:
+// the connection failed, timed out, or broke before a response arrived. It
+// unwraps to Err, so errors.Is(err, context.DeadlineExceeded) still works.
+type TransportError struct {
+	// Method is the HTTP method of the request.
+	Method string
+	// Path is the request path, without the query string.
+	Path string
+	// ContextID is the X-Bosh-Context-Id the request carried, if any.
+	ContextID string
+	// Sent is true when the request headers were written to the connection
+	// on some attempt, so the director may have received the request.
+	Sent bool
+	// Timeout is true when the HTTP client's timeout or a transport
+	// deadline fired. It is false when the caller's own context ended.
+	Timeout bool
+	// Mutation is true when the request was not safe to resend: a POST,
+	// PUT, PATCH, or DELETE, or a GET that starts a director task.
+	Mutation bool
+	// Attempts is how many times the request was tried.
+	Attempts int
+	// ContextErr is the caller's context error, context.Canceled or
+	// context.DeadlineExceeded, when the caller stopped waiting before an
+	// answer came. It is nil otherwise.
+	ContextErr error
+	// LastAnswer is the director's answer to an earlier attempt that was
+	// retried, such as a 503 while the director restarts, with its body cut
+	// to 1 KiB. It is nil when no attempt drew an answer.
+	LastAnswer *APIError
+	// Err is the underlying error. It names the director URL.
+	Err error
+}
+
+// Error implements the error interface.
+func (e *TransportError) Error() string {
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "%s %s to the BOSH director got no answer", e.Method, e.Path)
+
+	if e.Attempts > 1 {
+		fmt.Fprintf(&msg, " after %d attempts", e.Attempts)
+	}
+
+	if e.ContextID != "" {
+		fmt.Fprintf(&msg, " (context ID %s)", e.ContextID)
+	}
+
+	fmt.Fprintf(&msg, ": %v. ", e.Err)
+
+	if e.LastAnswer != nil {
+		fmt.Fprintf(&msg, "The director last answered HTTP %d", e.LastAnswer.StatusCode)
+
+		if e.LastAnswer.Code != 0 {
+			fmt.Fprintf(&msg, " (code %d)", e.LastAnswer.Code)
+		}
+
+		if e.LastAnswer.Description != "" {
+			fmt.Fprintf(&msg, ": %s", e.LastAnswer.Description)
+		}
+
+		msg.WriteString(". ")
+	}
+
+	switch {
+	case e.Sent && e.Mutation:
+		msg.WriteString("The request was sent, so the director may have accepted it, and it was not resent. ")
+
+		if e.ContextID != "" {
+			fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again.", e.ContextID)
+		} else {
+			msg.WriteString("Look for a recent director task for the same deployment before you send it again.")
+		}
+	case e.ContextErr != nil:
+		e.writeCallerStopped(&msg)
+	case e.Timeout:
+		msg.WriteString("The director did not answer in time. The likely causes are a director that is " +
+			"overloaded or restarting, or a network path that drops traffic. Check that the director " +
+			"answers GET /info, and check the network path between this client and the director.")
+	case !e.Sent:
+		msg.WriteString("The request never reached the director. Check the director URL, that the " +
+			"director is running, and the network path and TLS trust between this client and the director.")
+	default:
+		msg.WriteString("The connection broke after the request was sent. Check that the director is " +
+			"running, and check the network path between this client and the director.")
+	}
+
+	return msg.String()
+}
+
+// writeCallerStopped explains a request that ended because the caller's
+// context ended, naming the deadline or the cancel.
+func (e *TransportError) writeCallerStopped(msg *strings.Builder) {
+	deadline := errors.Is(e.ContextErr, context.DeadlineExceeded)
+
+	if deadline {
+		msg.WriteString("The caller stopped waiting when its context deadline passed")
+	} else {
+		msg.WriteString("The caller stopped waiting when its context was cancelled")
+	}
+
+	msg.WriteString(", so the client gave up on the request")
+
+	if !e.Sent {
+		msg.WriteString(" before it reached the director")
+	}
+
+	msg.WriteString(". ")
+
+	if deadline {
+		msg.WriteString("If the deadline is too short for this call, give it a longer one, and check that " +
+			"the director answers GET /info and is not overloaded or restarting.")
+	} else {
+		msg.WriteString("Check what cancelled the context, such as a shutdown of the calling process.")
+	}
+}
+
+// Unwrap returns the underlying error.
+func (e *TransportError) Unwrap() error {
+	return e.Err
+}
+
+// IsOutcomeUnknown reports whether a request that is not safe to resend may
+// have reached the director even though no usable answer came back, so the
+// director may have acted on it. That is the case for a TransportError on a
+// mutation whose request was sent, and for an APIError with status 502 or
+// 504 on a mutation, because a gateway answered and the director may already
+// have accepted the request. Such a request is never resent automatically.
+func IsOutcomeUnknown(err error) bool {
+	var transportErr *TransportError
+	if errors.As(err, &transportErr) {
+		return transportErr.Mutation && transportErr.Sent
+	}
+
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Mutation &&
+			(apiErr.StatusCode == http.StatusBadGateway || apiErr.StatusCode == http.StatusGatewayTimeout)
+	}
+
+	return false
 }
 
 // Common BOSH Director error codes.

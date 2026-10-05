@@ -40,7 +40,7 @@ func (c *vmsClient) ListDetailed(ctx context.Context, deployment string) (*bosha
 	path := "/deployments/" + url.PathEscape(deployment) + "/vms"
 	query := url.Values{"format": {"full"}}
 
-	resp, err := c.httpClient.Get(ctx, path, query)
+	resp, err := c.httpClient.GetStartingTask(ctx, path, query)
 	if err != nil {
 		return nil, fmt.Errorf("listing detailed VMs for %s: %w", deployment, err)
 	}

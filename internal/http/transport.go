@@ -42,14 +42,17 @@ func NewClients(cfg *boshapi.Config) (*Clients, error) {
 		timeout = defaultRequestWindow
 	}
 
-	// Redirects are never followed: the director answers a task-creating
-	// request with a 302 whose Location header is the result.
-	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-
 	return &Clients{
 		JSON:   &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: noRedirect},
 		Stream: &http.Client{Transport: transport, CheckRedirect: noRedirect},
 	}, nil
+}
+
+// noRedirect stops net/http following a redirect. The director answers a
+// task-creating request with a 302 whose Location header is the result, and
+// following a 307 or 308 would resend a mutation's body.
+func noRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
 }
 
 // newTransport returns a transport cloned from http.DefaultTransport that

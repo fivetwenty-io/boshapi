@@ -35,6 +35,10 @@ var (
 	ErrTaskRedirect            = errors.New("task redirect")
 )
 
+// contextIDHeader carries the BOSH context ID that ties a request to the
+// director task it starts.
+const contextIDHeader = "X-Bosh-Context-Id"
+
 // taskIDRegex extracts the task ID from a Location header like /tasks/123.
 var taskIDRegex = regexp.MustCompile(`/tasks/(\d+)`)
 
@@ -45,8 +49,13 @@ type TaskRedirectResponse struct {
 
 // Client wraps the HTTP client with retry logic and authentication.
 type Client struct {
-	baseURL      string
-	httpClient   *retryablehttp.Client
+	baseURL    string
+	httpClient *retryablehttp.Client
+	// taskClient sends the GETs that start a director task. Its transport
+	// never reuses a connection: net/http replays a GET that fails on a
+	// reused connection, below CheckRetry, and that replay could start a
+	// second task. It never replays a request on a fresh connection.
+	taskClient   *retryablehttp.Client
 	streamClient *http.Client
 	tokenManager auth.TokenManager
 	logger       Logger
@@ -90,27 +99,63 @@ func WithBasicAuth(username, password string) Option {
 
 // WithClients makes the client send requests through the given HTTP clients,
 // so the director, discovery, and token requests share one TLS configuration.
+// The client never follows a redirect, whatever CheckRedirect the given
+// clients carry, and it sends a GET that starts a director task through a
+// copy of the JSON client's transport that never reuses a connection. When
+// clients or its JSON client is nil, the client keeps the default JSON and
+// task clients that NewClient gave it.
 func WithClients(clients *Clients) Option {
 	return func(c *Client) {
-		c.httpClient.HTTPClient = clients.JSON
-		c.streamClient = clients.Stream
+		if clients == nil {
+			return
+		}
+
+		if clients.JSON != nil {
+			jsonClient := withoutRedirects(clients.JSON)
+			c.httpClient.HTTPClient = jsonClient
+			c.taskClient.HTTPClient = withoutConnectionReuse(jsonClient)
+		}
+
+		c.streamClient = withoutRedirects(clients.Stream)
 	}
 }
 
 // WithRetryConfig configures the retry behavior for transient failures.
 func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Option {
 	return func(c *Client) {
-		c.httpClient.RetryMax = retryMax
-		c.httpClient.RetryWaitMin = retryWaitMin
-		c.httpClient.RetryWaitMax = retryWaitMax
+		for _, retryClient := range []*retryablehttp.Client{c.httpClient, c.taskClient} {
+			retryClient.RetryMax = retryMax
+			retryClient.RetryWaitMin = retryWaitMin
+			retryClient.RetryWaitMax = retryWaitMax
+		}
 	}
 }
 
 // NewClient creates a new HTTP client with retry logic, authentication, and
 // BOSH-specific response handling (task redirects, range requests, etc.).
 func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *Client {
+	jsonClient := withoutRedirects(retryablehttp.NewClient().HTTPClient)
+
+	client := &Client{
+		baseURL:      baseURL,
+		httpClient:   newRetryClient(jsonClient),
+		taskClient:   newRetryClient(withoutConnectionReuse(jsonClient)),
+		tokenManager: tokenManager,
+		userAgent:    "boshapi-client-go/1.0.0",
+	}
+
+	for _, opt := range opts {
+		opt(client)
+	}
+
+	return client
+}
+
+// newRetryClient returns a go-retryablehttp client that sends through
+// httpClient and makes no retries until WithRetryConfig asks for them.
+func newRetryClient(httpClient *http.Client) *retryablehttp.Client {
 	retryClient := retryablehttp.NewClient()
-	// No retries unless WithRetryConfig asks for them.
+	retryClient.HTTPClient = httpClient
 	retryClient.RetryMax = 0
 	retryClient.RetryWaitMin = constants.DefaultRetryWaitMin
 	retryClient.RetryWaitMax = constants.DefaultRetryWaitMax
@@ -121,41 +166,77 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 	// the director's status and body never reach parseError.
 	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
-	// Don't follow redirects - we need to handle 302 task redirects manually.
-	retryClient.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
+	// Retry only what is safe to resend; see checkRetry.
+	retryClient.CheckRetry = checkRetry
+	retryClient.Backoff = cappedBackoff
+
+	return retryClient
+}
+
+// withoutRedirects returns a copy of base that never follows a redirect, or
+// nil when base is nil. The caller's client is left as it was.
+func withoutRedirects(base *http.Client) *http.Client {
+	if base == nil {
+		return nil
 	}
 
-	// Custom retry policy: retry on connection errors, 5xx, and 429.
-	retryClient.CheckRetry = func(ctx context.Context, resp *http.Response, err error) (bool, error) {
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		if err != nil {
-			return true, err
-		}
-		if resp.StatusCode == 0 || resp.StatusCode >= 500 {
-			return true, nil
-		}
-		if resp.StatusCode == http.StatusTooManyRequests {
-			return true, nil
-		}
+	enforced := *base
+	enforced.CheckRedirect = noRedirect
 
-		return false, nil
+	return &enforced
+}
+
+// withoutConnectionReuse returns a copy of base whose transport opens a new
+// connection for every request and closes it after the answer. net/http
+// replays a GET only on a reused connection, so a GET sent this way reaches
+// the director once per attempt that checkRetry allows. The transport is a
+// clone of base's, so it keeps the same TLS settings, dialer, proxy, and
+// timeouts. Clone copies the tls.Config rather than sharing it, because
+// net/http's HTTP/2 setup writes NextProtos on the config of each transport.
+// A transport that is not an *http.Transport cannot be told to drop its
+// connections, so requests through the copy fail without being sent.
+func withoutConnectionReuse(base *http.Client) *http.Client {
+	fresh := *base
+
+	roundTripper := base.Transport
+	if roundTripper == nil {
+		roundTripper = http.DefaultTransport
 	}
 
-	client := &Client{
-		baseURL:      baseURL,
-		httpClient:   retryClient,
-		tokenManager: tokenManager,
-		userAgent:    "boshapi-client-go/1.0.0",
+	transport, ok := roundTripper.(*http.Transport)
+	if !ok {
+		fresh.Transport = reuseOnlyTransport{kind: fmt.Sprintf("%T", roundTripper)}
+
+		return &fresh
 	}
 
-	for _, opt := range opts {
-		opt(client)
+	transport = transport.Clone()
+	transport.DisableKeepAlives = true
+	fresh.Transport = transport
+
+	return &fresh
+}
+
+// ErrTransportReusesConnections is returned for a GET that starts a director
+// task when the HTTP client's transport cannot be held to fresh connections.
+var ErrTransportReusesConnections = errors.New("transport cannot be held to fresh connections")
+
+// reuseOnlyTransport stands in for a transport that cannot be told to drop
+// its connections. It refuses every request, so a GET that starts a director
+// task is never sent where net/http could replay it.
+type reuseOnlyTransport struct {
+	kind string
+}
+
+// RoundTrip refuses the request without sending it.
+func (t reuseOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		_ = req.Body.Close()
 	}
 
-	return client
+	return nil, fmt.Errorf("%w: the HTTP client's transport is %s, not *http.Transport, so a GET that "+
+		"starts a director task could be replayed on a reused connection and start a second task; "+
+		"build the clients with NewClients", ErrTransportReusesConnections, t.kind)
 }
 
 // StreamClient returns the HTTP client for long downloads. It shares the
@@ -176,7 +257,9 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, err
 	}
 
-	httpReq, err := retryablehttp.NewRequestWithContext(ctx, req.Method, fullURL, bodyReader)
+	reqCtx, state := withRequestState(ctx, req)
+
+	httpReq, err := retryablehttp.NewRequestWithContext(reqCtx, req.Method, fullURL, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
@@ -186,7 +269,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, err
 	}
 
-	response, err := c.executeRequest(httpReq)
+	response, err := c.executeRequest(httpReq, req, state)
 	if err != nil {
 		return nil, err
 	}
@@ -199,6 +282,15 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Respo
 	queryMap := urlValuesToMap(query)
 
 	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap})
+}
+
+// GetStartingTask performs a GET that makes the director start a task, such
+// as a detailed VM list or a log fetch. Resending it could leave a duplicate
+// task, so it follows the mutation rule and is never resent blindly.
+func (c *Client) GetStartingTask(ctx context.Context, path string, query url.Values) (*Response, error) {
+	queryMap := urlValuesToMap(query)
+
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap, CreatesTask: true})
 }
 
 // Post performs a POST request with JSON body.
@@ -330,7 +422,7 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 
 	// Set BOSH context ID.
 	if c.contextID != "" {
-		httpReq.Header.Set("X-Bosh-Context-Id", c.contextID)
+		httpReq.Header.Set(contextIDHeader, c.contextID)
 	}
 
 	// Add custom headers.
@@ -341,15 +433,25 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 	return nil
 }
 
-// executeRequest performs the actual HTTP request.
-func (c *Client) executeRequest(httpReq *retryablehttp.Request) (*Response, error) {
+// executeRequest performs the actual HTTP request. A request that gets no
+// answer returns a *boshapi.TransportError.
+func (c *Client) executeRequest(httpReq *retryablehttp.Request, req *Request, state *requestState) (*Response, error) {
 	if c.debug && c.logger != nil {
 		c.logRequest(httpReq)
 	}
 
-	httpResp, err := c.httpClient.Do(httpReq)
+	retryClient := c.httpClient
+	if req.CreatesTask {
+		retryClient = c.taskClient
+	}
+
+	httpResp, err := retryClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("executing request: %w", err)
+		if httpResp != nil {
+			_ = httpResp.Body.Close()
+		}
+
+		return nil, newTransportError(httpReq.Request, req, state, err)
 	}
 
 	defer func() {
@@ -361,7 +463,7 @@ func (c *Client) executeRequest(httpReq *retryablehttp.Request) (*Response, erro
 
 	respBody, err := io.ReadAll(httpResp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
+		return nil, newTransportError(httpReq.Request, req, state, fmt.Errorf("reading response body: %w", err))
 	}
 
 	response := &Response{
@@ -473,10 +575,17 @@ const maxErrorDescription = 1024
 // error shape is {"code": int, "description": string}. Any other body becomes
 // the description, trimmed and cut to maxErrorDescription bytes.
 func (c *Client) parseError(resp *Response, req *Request) error {
+	return newAPIError(resp.StatusCode, resp.Body, req)
+}
+
+// newAPIError builds the APIError for an answer with the given status and
+// body, as parseError describes.
+func newAPIError(status int, respBody []byte, req *Request) *boshapi.APIError {
 	apiErr := &boshapi.APIError{
-		StatusCode: resp.StatusCode,
+		StatusCode: status,
 		Method:     req.Method,
 		Path:       req.Path,
+		Mutation:   isMutation(req),
 	}
 
 	var body struct {
@@ -484,7 +593,7 @@ func (c *Client) parseError(resp *Response, req *Request) error {
 		Description string `json:"description"`
 	}
 
-	err := json.Unmarshal(resp.Body, &body)
+	err := json.Unmarshal(respBody, &body)
 	if err == nil && (body.Code != 0 || body.Description != "") {
 		apiErr.Code = body.Code
 		apiErr.Description = body.Description
@@ -492,7 +601,7 @@ func (c *Client) parseError(resp *Response, req *Request) error {
 		return apiErr
 	}
 
-	text := strings.TrimSpace(string(resp.Body))
+	text := strings.TrimSpace(string(respBody))
 	if len(text) > maxErrorDescription {
 		text = strings.ToValidUTF8(text[:maxErrorDescription], "")
 	}

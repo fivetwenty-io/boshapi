@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -92,4 +93,121 @@ func TestConfigNotFoundErrorIsNotFound(t *testing.T) {
 	assert.True(t, boshapi.IsNotFound(err))
 	assert.ErrorIs(t, err, boshapi.ErrNotFound)
 	assert.False(t, boshapi.IsRouteNotFound(err))
+}
+
+// errDialRefused stands in for a dial failure.
+var errDialRefused = errors.New("dial tcp: connection refused")
+
+const (
+	deploymentsPath = "/deployments"
+	infoPath        = "/info"
+)
+
+func TestIsOutcomeUnknownForASentMutation(t *testing.T) {
+	t.Parallel()
+
+	sent := &boshapi.TransportError{Method: http.MethodPut, Path: "/deployments/cf/jobs/web", Mutation: true, Sent: true, Err: io.EOF}
+	unsent := &boshapi.TransportError{Method: http.MethodPut, Path: "/deployments/cf/jobs/web", Mutation: true, Err: io.EOF}
+	read := &boshapi.TransportError{Method: http.MethodGet, Path: deploymentsPath, Sent: true, Err: io.EOF}
+
+	assert.True(t, boshapi.IsOutcomeUnknown(sent))
+	assert.True(t, boshapi.IsOutcomeUnknown(fmt.Errorf("updating web: %w", sent)))
+	assert.False(t, boshapi.IsOutcomeUnknown(unsent))
+	assert.False(t, boshapi.IsOutcomeUnknown(read))
+	assert.False(t, boshapi.IsOutcomeUnknown(io.EOF))
+	assert.False(t, boshapi.IsOutcomeUnknown(nil))
+}
+
+func TestIsOutcomeUnknownForAGatewayAnswerToAMutation(t *testing.T) {
+	t.Parallel()
+
+	for status, want := range map[int]bool{
+		http.StatusBadGateway:          true,
+		http.StatusGatewayTimeout:      true,
+		http.StatusServiceUnavailable:  false,
+		http.StatusInternalServerError: false,
+	} {
+		mutation := &boshapi.APIError{StatusCode: status, Method: http.MethodPost, Path: deploymentsPath, Mutation: true}
+		read := &boshapi.APIError{StatusCode: status, Method: http.MethodGet, Path: deploymentsPath}
+
+		assert.Equal(t, want, boshapi.IsOutcomeUnknown(mutation), "mutation answered %d", status)
+		assert.False(t, boshapi.IsOutcomeUnknown(read), "read answered %d", status)
+	}
+}
+
+func TestTransportErrorUnwrapsToItsCause(t *testing.T) {
+	t.Parallel()
+
+	err := &boshapi.TransportError{Method: http.MethodGet, Path: infoPath, Timeout: true, Err: context.DeadlineExceeded}
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestTransportErrorSaysWhatToCheck(t *testing.T) {
+	t.Parallel()
+
+	sent := &boshapi.TransportError{
+		Method: http.MethodPost, Path: deploymentsPath, ContextID: "ctx-9",
+		Mutation: true, Sent: true, Attempts: 1, Err: io.EOF,
+	}
+	assert.Equal(t, "POST /deployments to the BOSH director got no answer (context ID ctx-9): EOF. "+
+		"The request was sent, so the director may have accepted it, and it was not resent. "+
+		"Look for a director task with context ID ctx-9 before you send it again.", sent.Error())
+
+	unsent := &boshapi.TransportError{
+		Method: http.MethodGet, Path: infoPath, Attempts: 4, Err: errDialRefused,
+	}
+	assert.Equal(t, "GET /info to the BOSH director got no answer after 4 attempts: dial tcp: connection refused. "+
+		"The request never reached the director. Check the director URL, that the director is running, "+
+		"and the network path and TLS trust between this client and the director.", unsent.Error())
+
+	timedOut := &boshapi.TransportError{
+		Method: http.MethodGet, Path: infoPath, Sent: true, Timeout: true, Attempts: 1, Err: context.DeadlineExceeded,
+	}
+	assert.Contains(t, timedOut.Error(), "The director did not answer in time.")
+	assert.Contains(t, timedOut.Error(), "overloaded or restarting")
+}
+
+func TestTransportErrorSaysTheCallerStoppedWaiting(t *testing.T) {
+	t.Parallel()
+
+	restarting := &boshapi.APIError{
+		StatusCode: http.StatusServiceUnavailable, Method: http.MethodGet, Path: infoPath,
+		Code: 100, Description: "director is restarting",
+	}
+
+	deadline := &boshapi.TransportError{
+		Method: http.MethodGet, Path: infoPath, Sent: true, Attempts: 1,
+		ContextErr: context.DeadlineExceeded, LastAnswer: restarting,
+		Err: fmt.Errorf("Get \"https://director/info\": %w", context.DeadlineExceeded),
+	}
+	assert.Equal(t, "GET /info to the BOSH director got no answer: "+
+		"Get \"https://director/info\": context deadline exceeded. "+
+		"The director last answered HTTP 503 (code 100): director is restarting. "+
+		"The caller stopped waiting when its context deadline passed, so the client gave up on the request. "+
+		"If the deadline is too short for this call, give it a longer one, and check that the director "+
+		"answers GET /info and is not overloaded or restarting.", deadline.Error())
+
+	cancelled := &boshapi.TransportError{
+		Method: http.MethodGet, Path: deploymentsPath, Attempts: 1,
+		ContextErr: context.Canceled, Err: context.Canceled,
+	}
+	assert.Equal(t, "GET /deployments to the BOSH director got no answer: context canceled. "+
+		"The caller stopped waiting when its context was cancelled, so the client gave up on the request "+
+		"before it reached the director. Check what cancelled the context, such as a shutdown of the "+
+		"calling process.", cancelled.Error())
+
+	mutation := &boshapi.TransportError{
+		Method: http.MethodPost, Path: deploymentsPath, Mutation: true, Sent: true, Attempts: 1,
+		ContextErr: context.Canceled, Err: context.Canceled,
+	}
+	assert.Contains(t, mutation.Error(), "the director may have accepted it, and it was not resent")
+	assert.NotContains(t, mutation.Error(), "stopped waiting")
+}
+
+func TestWithoutRetriesMarksTheContext(t *testing.T) {
+	t.Parallel()
+
+	assert.False(t, boshapi.RetriesDisabled(context.Background()))
+	assert.True(t, boshapi.RetriesDisabled(boshapi.WithoutRetries(context.Background())))
 }

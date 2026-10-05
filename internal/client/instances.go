@@ -54,7 +54,7 @@ func (c *instancesClient) ListDetailed(ctx context.Context, deployment string) (
 	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 	query := url.Values{"format": {"full"}}
 
-	resp, err := c.httpClient.Get(ctx, path, query)
+	resp, err := c.httpClient.GetStartingTask(ctx, path, query)
 	if err != nil {
 		return nil, fmt.Errorf("listing detailed instances for %s: %w", deployment, err)
 	}
@@ -244,7 +244,7 @@ func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexO
 		}
 	}
 
-	resp, err := c.httpClient.Get(ctx, path, query)
+	resp, err := c.httpClient.GetStartingTask(ctx, path, query)
 	if err != nil {
 		return nil, fmt.Errorf("fetching logs for %s/%s/%s: %w", deployment, job, indexOrID, err)
 	}
