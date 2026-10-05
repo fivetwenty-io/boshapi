@@ -1123,8 +1123,6 @@ if err != nil {
 | `ErrNoUAAEndpoint` | The director's `/info` names UAA but gives no URL for it |
 | `ErrInvalidAuthConfig` | `Config.Auth` is unknown, or `AuthDiscover` lacks client credentials or has other credentials set |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |
-| `ErrSkipTLSOnlyInDev` | SkipTLSVerify is only allowed in development environments |
-| `ErrNotImplemented` | Feature not yet implemented |
 
 ## Retries and Idempotency
 

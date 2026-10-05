@@ -334,9 +334,7 @@ var (
 	ErrConfigRequired           = errors.New("config is required")
 	ErrDirectorURLRequired      = errors.New("director URL is required")
 	ErrStaticTokenCannotRefresh = errors.New("static token cannot be refreshed")
-	ErrSkipTLSOnlyInDev         = errors.New("skipTLS is only allowed in development environments")
 	ErrNoUAAEndpoint            = errors.New("no UAA endpoint found in director info")
-	ErrNotImplemented           = errors.New("not implemented")
 
 	// ErrRecreateVMsCreatedBeforeRequiresRecreate is returned when
 	// DeployOptions.RecreateVMsCreatedBefore is set without Recreate.

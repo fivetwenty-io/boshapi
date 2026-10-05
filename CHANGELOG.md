@@ -93,6 +93,8 @@ These changes fail to compile, or they change a type, so each one names its repl
 
 - The `internal` token-manager API is removed, which means `NewWithTokenManager`, `GetToken`, `GetTokenManager`, and `http.WithBasicAuth`. Nothing outside the module could import them, so only code inside the module is affected.
 
+- `ErrSkipTLSOnlyInDev` and `ErrNotImplemented` are removed, because nothing in the client ever returned them. `SkipTLSVerify` is honoured wherever it is set, and no method returns a not-implemented error, so there is nothing to replace them with.
+
 Two dormant applications that import boshapi through local `replace` directives already fail to build. They will need these replacements if they are revived.
 
 ### Added
