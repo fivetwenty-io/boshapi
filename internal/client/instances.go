@@ -33,6 +33,21 @@ func validateJobStateOptions(opts *boshapi.UpdateStateOptions) error {
 	return validateRFC3339(opts.RecreateVMsCreatedBefore)
 }
 
+// wildcardSegment is the path segment the director and bosh-cli use for
+// "every job" and "every instance".
+const wildcardSegment = "*"
+
+// jobPathSegment escapes one path segment, except that a segment which is
+// exactly "*" is sent as a literal "*" the way bosh-cli sends it. url.PathEscape
+// would turn it into "%2A".
+func jobPathSegment(segment string) string {
+	if segment == wildcardSegment {
+		return segment
+	}
+
+	return url.PathEscape(segment)
+}
+
 func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshapi.Instance, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 
@@ -80,7 +95,7 @@ func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, inde
 		query = opts.ToValues()
 	}
 
-	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID)
 
 	// State changes send options as query parameters with an empty YAML
 	// body; the director then applies the change to the stored manifest.
@@ -108,7 +123,7 @@ func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job st
 		query = opts.ToValues()
 	}
 
-	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job)
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job)
 
 	resp, err := c.httpClient.PutYAML(ctx, path, "", query)
 	if err != nil {
@@ -230,7 +245,7 @@ func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup,
 }
 
 func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.LogOptions) (*boshapi.Task, error) {
-	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID) + "/logs"
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID) + "/logs"
 
 	query := url.Values{}
 

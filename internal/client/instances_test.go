@@ -247,7 +247,6 @@ func TestInstancesClient_UpdateJobStateAllJobs(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/deployments/cf/jobs/*", req.URL.Path)
-		assert.Equal(t, "/deployments/cf/jobs/%2A", req.URL.EscapedPath())
 		assert.Equal(t, taskStateRecreate, req.URL.Query().Get("state"))
 
 		writeTaskRedirect(writer, 109)
@@ -475,4 +474,72 @@ func TestInstancesClient_FetchLogs_EscapesSegments(t *testing.T) {
 	task, err := client.Instances().FetchLogs(ctx, "a/b c", "a/b c", "a/b c", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 106, task.ID)
+}
+
+// The director's routes and bosh-cli both use a literal "*" for "every job"
+// and "every instance". The decoded URL.Path reads the same whether the
+// client sent "*" or "%2A", so these tests assert the raw request target.
+
+func TestUpdateJobStateSendsALiteralWildcard(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/cf/jobs/*?state=recreate", req.RequestURI)
+
+		writeTaskRedirect(writer, 110)
+	})
+	defer cleanup()
+
+	task, err := client.Instances().UpdateJobState(context.Background(), "cf", "*", &boshapi.UpdateStateOptions{
+		NewState: taskStateRecreate,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 110, task.ID)
+}
+
+func TestUpdateStateSendsALiteralWildcard(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/cf/jobs/*/*?state=restart", req.RequestURI)
+
+		writeTaskRedirect(writer, 111)
+	})
+	defer cleanup()
+
+	task, err := client.Instances().UpdateState(context.Background(), "cf", "*", "*", &boshapi.UpdateStateOptions{
+		NewState: "restart",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 111, task.ID)
+}
+
+func TestFetchLogsSendsLiteralWildcards(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/cf/jobs/*/*/logs?type=job", req.RequestURI)
+
+		writeTaskRedirect(writer, 112)
+	})
+	defer cleanup()
+
+	task, err := client.Instances().FetchLogs(context.Background(), "cf", "*", "*", &boshapi.LogOptions{Type: "job"})
+	require.NoError(t, err)
+	assert.Equal(t, 112, task.ID)
+}
+
+func TestWildcardIsEscapedOnlyWhenItIsNotTheWholeSegment(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/cf/jobs/web%2A/*/logs", req.URL.EscapedPath())
+
+		writeTaskRedirect(writer, 113)
+	})
+	defer cleanup()
+
+	task, err := client.Instances().FetchLogs(context.Background(), "cf", "web*", "*", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 113, task.ID)
 }
