@@ -201,12 +201,22 @@ func (b *streamBody) Read(buf []byte) (int, error) {
 	return count, b.explain(err)
 }
 
-// explain wraps a body read error with its specifics and the next step.
+// explain wraps a body read error with its specifics and the next step. It
+// says the caller's context ended the read only when err is that context's
+// own error.
 func (b *streamBody) explain(err error) error {
 	prefix := fmt.Sprintf("reading the body of %s %s from the BOSH director at %s failed after %d bytes",
 		b.method, b.path, b.baseURL, b.read)
 
-	switch contextErr := b.ctx.Err(); {
+	// The read is blamed on the context only when the error is the context's
+	// own, or the cause it was cancelled with. A reset or a short body that
+	// came first, before the caller's context ended, is reported as itself.
+	contextErr := b.ctx.Err()
+	if contextErr != nil && !errors.Is(err, contextErr) && !errors.Is(err, context.Cause(b.ctx)) {
+		contextErr = nil
+	}
+
+	switch {
 	case errors.Is(contextErr, context.DeadlineExceeded):
 		return fmt.Errorf("%s: %w. The caller's context deadline passed, so the client stopped reading. "+
 			"If the deadline is too short for this download, give the context a longer one", prefix, err)
