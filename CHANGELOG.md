@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+The minor version number tracks the BOSH Director API version; the patch version is boshapi's own. A patch release may include breaking API changes while the module version is 0.x.
+
 ## [Unreleased]
+
+## [0.283.4] - 2026-09-03
 
 ### Added
 
