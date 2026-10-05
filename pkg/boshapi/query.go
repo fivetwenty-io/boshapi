@@ -51,8 +51,6 @@ func (q *QueryParams) WithFilter(key string, values ...string) *QueryParams {
 type TaskListOptions struct {
 	// State filters tasks by state (queued, processing, done, error, cancelled).
 	State string
-	// Type filters tasks by type (e.g., update_deployment, delete_deployment).
-	Type string
 	// Deployment filters tasks by deployment name.
 	Deployment string
 	// ContextID filters tasks by context ID.
@@ -70,10 +68,6 @@ func (o *TaskListOptions) ToValues() url.Values {
 
 	if o.State != "" {
 		values.Set("state", o.State)
-	}
-
-	if o.Type != "" {
-		values.Set("type", o.Type)
 	}
 
 	if o.Deployment != "" {

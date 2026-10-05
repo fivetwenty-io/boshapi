@@ -37,6 +37,9 @@ var (
 // director task it starts.
 const contextIDHeader = "X-Bosh-Context-Id"
 
+// maxContextIDLength is the longest context ID the director accepts.
+const maxContextIDLength = 64
+
 // Client wraps the HTTP client with retry logic and authentication.
 type Client struct {
 	baseURL    string
@@ -51,7 +54,6 @@ type Client struct {
 	logger       Logger
 	debug        bool
 	userAgent    string
-	contextID    string
 	username     string
 	password     string
 }
@@ -72,11 +74,6 @@ func WithDebug(debug bool) Option {
 // WithUserAgent sets the User-Agent header value.
 func WithUserAgent(userAgent string) Option {
 	return func(c *Client) { c.userAgent = userAgent }
-}
-
-// WithContextID sets the X-Bosh-Context-Id header value for tracking related operations.
-func WithContextID(contextID string) Option {
-	return func(c *Client) { c.contextID = contextID }
 }
 
 // WithBasicAuth configures HTTP Basic Authentication credentials.
@@ -237,6 +234,11 @@ func (c *Client) StreamClient() *http.Client {
 
 // Do executes an HTTP request with authentication and retry logic.
 func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
+	err := checkContextID(boshapi.ContextIDFrom(ctx), req)
+	if err != nil {
+		return nil, err
+	}
+
 	fullURL, err := c.buildURL(req.Path, req.Query)
 	if err != nil {
 		return nil, fmt.Errorf("building URL: %w", err)
@@ -265,6 +267,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	}
 
 	response.method, response.path, response.baseURL = req.Method, req.Path, c.baseURL
+	response.contextID = httpReq.Header.Get(contextIDHeader)
 
 	return c.handleResponse(ctx, response, req)
 }
@@ -413,8 +416,8 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 	}
 
 	// Set BOSH context ID.
-	if c.contextID != "" {
-		httpReq.Header.Set(contextIDHeader, c.contextID)
+	if contextID := boshapi.ContextIDFrom(ctx); contextID != "" {
+		httpReq.Header.Set(contextIDHeader, contextID)
 	}
 
 	// Add custom headers.
@@ -526,8 +529,32 @@ func (c *Client) handleRedirect(response *Response, req *Request) (*Response, er
 		Status:      response.StatusCode,
 		Location:    location,
 		DirectorURL: c.baseURL,
+		ContextID:   response.contextID,
 		Mutation:    mutation,
 	}
+}
+
+// checkContextID refuses a context ID the director would reject, before any
+// request is sent. An ID holds printable ASCII only, from 0x20 to 0x7E, so a
+// control character cannot reach the header and the 64-character limit is
+// the same as a byte limit.
+func checkContextID(contextID string, req *Request) error {
+	for offset := range len(contextID) {
+		if contextID[offset] < 0x20 || contextID[offset] > 0x7e {
+			return fmt.Errorf("the context ID %q for %s %s has a byte outside printable ASCII at offset %d, "+
+				"and nothing was sent. The %s header takes only the characters from space to tilde. "+
+				"Use an ID such as a UUID in boshapi.WithContextID",
+				contextID, req.Method, req.Path, offset, contextIDHeader)
+		}
+	}
+
+	if len(contextID) <= maxContextIDLength {
+		return nil
+	}
+
+	return fmt.Errorf("the context ID %q for %s %s is %d characters long, but the BOSH director accepts at most %d "+
+		"in the %s header, and nothing was sent. Use a shorter ID, such as a UUID, in boshapi.WithContextID",
+		contextID, req.Method, req.Path, len(contextID), maxContextIDLength, contextIDHeader)
 }
 
 // taskIDFromLocation returns the ID in a Location of the form

@@ -234,3 +234,42 @@ func TestTasksClient_PollUntilComplete_Cancelled(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, boshapi.ErrTaskCancelled)
 }
+
+func TestTaskListSendsVerbose2WithContextID(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/tasks", req.URL.Path)
+		assert.Equal(t, "context_id=ctx-42&verbose=2", req.URL.RawQuery)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, []map[string]interface{}{})
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	_, err := client.Tasks().List(context.Background(), &boshapi.TaskListOptions{ContextID: "ctx-42", Verbose: 2})
+	require.NoError(t, err)
+}
+
+func TestTaskListFiltersByContextID(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "ctx-42", req.URL.Query().Get("context_id"))
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, []map[string]interface{}{{"id": 7, "context_id": "ctx-42"}})
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	tasks, err := client.Tasks().List(context.Background(), &boshapi.TaskListOptions{ContextID: "ctx-42"})
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Equal(t, "ctx-42", tasks[0].ContextID)
+}

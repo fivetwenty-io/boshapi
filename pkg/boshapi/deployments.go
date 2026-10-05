@@ -31,14 +31,12 @@ type DeployOptions struct {
 	RecreateVMsCreatedBefore string `json:"recreate_vms_created_before,omitempty"`
 	// ForceLatestVariables makes the director use the latest version of every
 	// variable instead of reusing versions from the previous deployment.
-	ForceLatestVariables bool   `json:"force_latest_variables,omitempty"`
-	ContextID            string `json:"-"`
+	ForceLatestVariables bool `json:"force_latest_variables,omitempty"`
 }
 
 // DeleteDeploymentOptions represents options for deleting a deployment.
 type DeleteDeploymentOptions struct {
-	Force     bool   `json:"force,omitempty"`
-	ContextID string `json:"-"`
+	Force bool `json:"force,omitempty"`
 }
 
 // DeploymentDiff represents the diff between current and proposed deployment.

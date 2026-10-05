@@ -304,7 +304,6 @@ The `boshapi.Config` struct accepts the following fields:
 | `RetryWaitMin` | `time.Duration` | Minimum wait time between retries |
 | `RetryWaitMax` | `time.Duration` | Maximum wait time between retries |
 | `UserAgent` | `string` | Custom User-Agent header |
-| `ContextID` | `string` | X-Bosh-Context-Id header for correlating operations |
 | `Logger` | `boshapi.Logger` | Custom logger implementation |
 | `Debug` | `bool` | Enable debug logging |
 
@@ -348,21 +347,25 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 ### Operation Tracking
 
-The `ContextID` field sets the `X-Bosh-Context-Id` header on every request. The
-BOSH Director records this value on tasks it creates, allowing you to correlate
-related operations.
+Put a context ID in the request's `context.Context` with
+`boshapi.WithContextID`, and the client sends it in the `X-Bosh-Context-Id`
+header of every request made with that context. The BOSH Director records the
+value on tasks it creates, so you can find a task whose answer you lost. The
+director accepts at most 64 characters, and the client refuses to send a longer
+ID. `WithContextID` panics on an empty ID. When a request fails, the
+`TransportError`, `RedirectError`, and `TaskAnswerError` it returns carry the
+ID in their `ContextID` field and name it in their message.
 
 ```go
-cli, err := boshclient.New(ctx, &boshapi.Config{
-	DirectorURL:  "https://bosh.example.com:25555",
-	ClientID:     "admin",
-	ClientSecret: "admin-secret",
-	ContextID:    "pipeline-deploy-cf-20260219",
-})
+ctx = boshapi.WithContextID(ctx, "pipeline-deploy-cf-20260219")
 
-// Later, filter tasks by context ID
+task, err := cli.Deployments().Deploy(ctx, manifest, nil)
+
+// Later, find the tasks that carried the ID. Verbose 2 also shows the
+// director's internal tasks.
 tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
 	ContextID: "pipeline-deploy-cf-20260219",
+	Verbose:   2,
 })
 ```
 

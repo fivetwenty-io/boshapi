@@ -135,8 +135,8 @@ func TestPostIsNotResentWhenTheConnectionDropsAfterSend(t *testing.T) {
 		assert.NoError(t, conn.Close())
 	})
 
-	_, err := fastRetries(server.URL, boshhttp.WithContextID("ctx-1")).
-		PostYAML(context.Background(), "/deployments", "name: cf", nil)
+	_, err := fastRetries(server.URL).
+		PostYAML(boshapi.WithContextID(context.Background(), "ctx-1"), "/deployments", "name: cf", nil)
 	require.Error(t, err)
 
 	assert.True(t, boshapi.IsOutcomeUnknown(err), "got %v", err)

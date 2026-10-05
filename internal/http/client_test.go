@@ -247,25 +247,6 @@ func TestClient_BasicAuth(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
-func TestClient_ContextID_Header(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, "ctx-123", req.Header.Get("X-Bosh-Context-Id"))
-
-		writer.WriteHeader(http.StatusOK)
-		writeString(t, writer, `{}`)
-	}))
-	defer server.Close()
-
-	client := boshhttp.NewClient(server.URL, nil, boshhttp.WithContextID("ctx-123"))
-	ctx := context.Background()
-
-	resp, err := client.Get(ctx, "/deployments", nil)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-}
-
 func TestClient_GetWithRange(t *testing.T) {
 	t.Parallel()
 

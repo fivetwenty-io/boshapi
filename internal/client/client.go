@@ -157,10 +157,6 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 		httpOpts = append(httpOpts, http.WithUserAgent(config.UserAgent))
 	}
 
-	if config.ContextID != "" {
-		httpOpts = append(httpOpts, http.WithContextID(config.ContextID))
-	}
-
 	// Username/Password uses HTTP Basic Auth on the transport layer.
 	if config.Username != "" && config.Password != "" {
 		httpOpts = append(httpOpts, http.WithBasicAuth(config.Username, config.Password))

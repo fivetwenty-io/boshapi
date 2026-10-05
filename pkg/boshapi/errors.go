@@ -235,6 +235,9 @@ type TaskAnswerError struct {
 	Body string
 	// DirectorURL is the director URL the client sent the request to.
 	DirectorURL string
+	// ContextID is the context ID the request carried, or empty when it
+	// carried none. A task the request started can be found by it.
+	ContextID string
 }
 
 // Error implements the error interface.
@@ -251,8 +254,13 @@ func (e *TaskAnswerError) Error() string {
 	}
 
 	msg.WriteString(". The director may have started a task, and the request was not resent. " +
-		"Check the director URL, check for a proxy in front of the director that answers in its place, " +
-		"and look at the recent tasks on the director for one that matches this request before you send it again.")
+		"Check the director URL, and check for a proxy in front of the director that answers in its place. ")
+
+	if e.ContextID != "" {
+		fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again.", e.ContextID)
+	} else {
+		msg.WriteString("Look at the recent tasks on the director for one that matches this request before you send it again.")
+	}
 
 	return msg.String()
 }

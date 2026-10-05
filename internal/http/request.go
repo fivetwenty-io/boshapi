@@ -36,6 +36,8 @@ type Response struct {
 	method  string
 	path    string
 	baseURL string
+	// contextID is the context ID the request carried, or empty.
+	contextID string
 }
 
 // maxTaskAnswerBody is the most of an unexpected answer's body that a
@@ -63,5 +65,6 @@ func (r *Response) RequireTask() (*boshapi.Task, error) {
 		Status:      r.StatusCode,
 		Body:        body,
 		DirectorURL: r.baseURL,
+		ContextID:   r.contextID,
 	}
 }

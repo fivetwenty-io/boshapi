@@ -70,8 +70,6 @@ type Config struct {
 	Logger Logger
 	// Debug: enables verbose HTTP request/response logging.
 	Debug bool
-	// ContextID: value for the X-Bosh-Context-Id header, used to track related operations.
-	ContextID string
 }
 
 // DeploymentOperationsClient provides access to deployment CRUD and related operations.
