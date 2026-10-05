@@ -1,6 +1,9 @@
 package boshapi
 
-import "net/url"
+import (
+	"net/url"
+	"strconv"
+)
 
 // ConfigEntry represents a BOSH config entry (cloud, runtime, cpi, or generic).
 type ConfigEntry struct {
@@ -29,12 +32,18 @@ type ConfigListOptions struct {
 	Type   string
 	Name   string
 	Latest bool
+	// Limit caps the number of versions returned per config. Zero or a
+	// negative value sends no limit.
+	Limit int
 }
 
-// ToValues converts ConfigListOptions to url.Values.
+// ToValues converts ConfigListOptions to url.Values. It always sends latest
+// as true or false, as bosh-cli does, because a request that omits it gets
+// the director's implicit latest-only behaviour. A nil receiver behaves like
+// the zero value.
 func (o *ConfigListOptions) ToValues() url.Values {
 	if o == nil {
-		return nil
+		o = &ConfigListOptions{}
 	}
 
 	values := url.Values{}
@@ -47,8 +56,10 @@ func (o *ConfigListOptions) ToValues() url.Values {
 		values.Set("name", o.Name)
 	}
 
-	if o.Latest {
-		values.Set("latest", "true")
+	values.Set("latest", strconv.FormatBool(o.Latest))
+
+	if o.Limit > 0 {
+		values.Set("limit", strconv.Itoa(o.Limit))
 	}
 
 	return values

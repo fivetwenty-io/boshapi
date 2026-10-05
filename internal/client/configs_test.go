@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -351,4 +352,69 @@ func TestConfigsClient_Get_EmptyListIsConfigNotFound(t *testing.T) {
 	assert.False(t, errors.As(err, &apiErr), "the director sent no error status")
 	assert.Contains(t, err.Error(), "answered GET /configs with no config of ID")
 	assert.Contains(t, err.Error(), "Check")
+}
+
+// captureConfigListQuery lists configs with opts and returns the raw query
+// the client sent to the director.
+func captureConfigListQuery(t *testing.T, opts *boshapi.ConfigListOptions) url.Values {
+	t.Helper()
+
+	var got url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		got = req.URL.Query()
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.ConfigEntry{})
+	})
+	defer cleanup()
+
+	_, err := client.Configs().List(context.Background(), opts)
+	require.NoError(t, err)
+
+	return got
+}
+
+func TestConfigListSendsLatestFalse(t *testing.T) {
+	t.Parallel()
+
+	got := captureConfigListQuery(t, &boshapi.ConfigListOptions{Type: testConfigTypeCloud})
+
+	assert.Equal(t, []string{"false"}, got["latest"], "latest must be sent explicitly or the director returns latest-only")
+	assert.NotContains(t, got, "limit")
+	assert.Equal(t, testConfigTypeCloud, got.Get("type"))
+}
+
+func TestConfigListSendsLatestFalseWithoutOptions(t *testing.T) {
+	t.Parallel()
+
+	got := captureConfigListQuery(t, nil)
+
+	assert.Equal(t, []string{"false"}, got["latest"])
+}
+
+func TestConfigListSendsLatestTrue(t *testing.T) {
+	t.Parallel()
+
+	got := captureConfigListQuery(t, &boshapi.ConfigListOptions{Latest: true})
+
+	assert.Equal(t, []string{"true"}, got["latest"])
+}
+
+func TestConfigListSendsLimit(t *testing.T) {
+	t.Parallel()
+
+	got := captureConfigListQuery(t, &boshapi.ConfigListOptions{Name: testConfigDefault, Limit: 5})
+
+	assert.Equal(t, []string{"5"}, got["limit"])
+	assert.Equal(t, []string{"false"}, got["latest"])
+	assert.Equal(t, testConfigDefault, got.Get("name"))
+}
+
+func TestConfigListOmitsNonPositiveLimit(t *testing.T) {
+	t.Parallel()
+
+	got := captureConfigListQuery(t, &boshapi.ConfigListOptions{Limit: -3})
+
+	assert.NotContains(t, got, "limit")
 }

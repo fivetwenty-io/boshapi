@@ -24,13 +24,7 @@ func NewConfigsClient(httpClient *http.Client) boshapi.ConfigsClient {
 }
 
 func (c *configsClient) List(ctx context.Context, opts *boshapi.ConfigListOptions) ([]boshapi.ConfigEntry, error) {
-	var query url.Values
-
-	if opts != nil {
-		query = opts.ToValues()
-	}
-
-	resp, err := c.httpClient.Get(ctx, "/configs", query)
+	resp, err := c.httpClient.Get(ctx, "/configs", opts.ToValues())
 	if err != nil {
 		return nil, fmt.Errorf("listing configs: %w", err)
 	}
