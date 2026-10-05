@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -324,4 +325,30 @@ func TestCPIConfigsClient_Update(t *testing.T) {
 	ctx := context.Background()
 	err := client.CPIConfigs().Update(ctx, "cpi-config-yaml-content")
 	require.NoError(t, err)
+}
+
+func TestConfigsClient_Get_EmptyListIsConfigNotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/configs", req.URL.Path)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []boshapi.ConfigEntry{})
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Get(context.Background(), "7")
+	require.Error(t, err)
+
+	var notFound *boshapi.ConfigNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "7", notFound.ID)
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+
+	var apiErr *boshapi.APIError
+	assert.False(t, errors.As(err, &apiErr), "the director sent no error status")
+	assert.Contains(t, err.Error(), "answered GET /configs with no config of ID")
+	assert.Contains(t, err.Error(), "Check")
 }

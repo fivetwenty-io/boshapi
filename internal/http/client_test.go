@@ -3,14 +3,18 @@ package http_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	boshhttp "github.com/fivetwenty-io/boshapi/internal/http"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -365,4 +369,77 @@ func TestClient_EscapedPathWithQuery(t *testing.T) {
 	resp, err := client.Get(ctx, "/deployments/a%2Fb%20c", params)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestAPIErrorCarriesStatusMethodAndPath(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusConflict)
+		writeString(t, writer, `{"code":40000,"description":"jobs are locked"}`)
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+
+	_, err := client.PutYAML(context.Background(), "/deployments/x/jobs/*", "", nil)
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.True(t, errors.As(err, &apiErr))
+	assert.Equal(t, http.StatusConflict, apiErr.StatusCode)
+	assert.Equal(t, http.MethodPut, apiErr.Method)
+	assert.Equal(t, "/deployments/x/jobs/*", apiErr.Path)
+	assert.Equal(t, 40000, apiErr.Code)
+	assert.Equal(t, "jobs are locked", apiErr.Description)
+	assert.Equal(t,
+		"BOSH director answered PUT /deployments/x/jobs/* with HTTP 409 (code 40000): jobs are locked",
+		apiErr.Error())
+}
+
+func TestAPIErrorTruncatesAHugeNonJSONBody(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadGateway)
+		writeString(t, writer, "  "+strings.Repeat("x", 5000)+"  ")
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+
+	_, err := client.Get(context.Background(), "/info", nil)
+
+	var apiErr *boshapi.APIError
+	require.True(t, errors.As(err, &apiErr))
+	assert.Equal(t, 0, apiErr.Code)
+	assert.Len(t, apiErr.Description, 1024)
+	assert.Equal(t, strings.Repeat("x", 1024), apiErr.Description)
+}
+
+func TestExhaustedRetriesStillReturnAPIError(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writer.WriteHeader(http.StatusServiceUnavailable)
+		writeString(t, writer, "overloaded")
+	}))
+	defer server.Close()
+
+	const retryMax = 2
+
+	client := boshhttp.NewClient(server.URL, nil,
+		boshhttp.WithRetryConfig(retryMax, time.Millisecond, time.Millisecond))
+
+	_, err := client.Get(context.Background(), "/info", nil)
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.True(t, errors.As(err, &apiErr), "got %v", err)
+	assert.Equal(t, http.StatusServiceUnavailable, apiErr.StatusCode)
+	assert.Equal(t, "overloaded", apiErr.Description)
+	assert.EqualValues(t, retryMax+1, hits.Load())
 }

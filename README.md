@@ -968,7 +968,10 @@ fmt.Printf("Task #%d is %s\n", current.ID, current.State)
 ## Error Handling
 
 API errors from the BOSH Director are returned as `*boshapi.APIError` values
-with a numeric code and description:
+with the HTTP status, the request method and path, and the director's numeric
+code and description. `IsNotFound` is true only when the director's JSON error
+body carries a not-found code; `IsRouteNotFound` reports the plain 404 the
+director sends for a route it does not serve:
 
 ```go
 deployments, err := cli.Deployments().List(ctx, nil)
@@ -1016,7 +1019,8 @@ _, err := cli.Deployments().Get(ctx, "nonexistent")
 if err != nil {
 	var apiErr *boshapi.APIError
 	if errors.As(err, &apiErr) {
-		fmt.Printf("API error code %d: %s\n", apiErr.Code, apiErr.Description)
+		fmt.Printf("%s %s answered HTTP %d, code %d: %s\n",
+			apiErr.Method, apiErr.Path, apiErr.StatusCode, apiErr.Code, apiErr.Description)
 	}
 }
 ```

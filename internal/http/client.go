@@ -12,10 +12,12 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
+	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/hashicorp/go-retryablehttp"
 )
 
@@ -29,7 +31,6 @@ type Logger interface {
 
 // Static errors.
 var (
-	ErrAPIError                = errors.New("API error")
 	ErrNoTokenManagerAvailable = errors.New("no token manager available")
 	ErrTaskRedirect            = errors.New("task redirect")
 )
@@ -113,6 +114,11 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 	retryClient.RetryWaitMin = 1 * time.Second
 	retryClient.RetryWaitMax = constants.DefaultRetryWaitMax
 	retryClient.Logger = nil
+
+	// Hand back the last response when retries run out. Without this,
+	// go-retryablehttp drains it and returns a plain "giving up" error, so
+	// the director's status and body never reach parseError.
+	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
 	// Don't follow redirects - we need to handle 302 task redirects manually.
 	retryClient.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
@@ -396,7 +402,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		}
 	}
 
-	return response, c.parseError(response)
+	return response, c.parseError(response, req)
 }
 
 // taskIDRegexMatchCount is the expected number of taskIDRegex submatches:
@@ -457,20 +463,42 @@ func (c *Client) buildURL(path string, query map[string]string) (string, error) 
 	return parsedURL.String(), nil
 }
 
-// parseError parses BOSH API error responses.
-// BOSH format: {"code": int, "description": string}.
-func (c *Client) parseError(resp *Response) error {
-	var apiErr struct {
+// maxErrorDescription is the most of a non-JSON error body that an APIError
+// keeps, so a director fronted by a proxy cannot flood an error message with
+// an HTML page.
+const maxErrorDescription = 1024
+
+// parseError builds an APIError from an error response. The director's JSON
+// error shape is {"code": int, "description": string}. Any other body becomes
+// the description, trimmed and cut to maxErrorDescription bytes.
+func (c *Client) parseError(resp *Response, req *Request) error {
+	apiErr := &boshapi.APIError{
+		StatusCode: resp.StatusCode,
+		Method:     req.Method,
+		Path:       req.Path,
+	}
+
+	var body struct {
 		Code        int    `json:"code"`
 		Description string `json:"description"`
 	}
 
-	err := json.Unmarshal(resp.Body, &apiErr)
-	if err != nil || apiErr.Code == 0 {
-		return fmt.Errorf("%w (status %d): %s", ErrAPIError, resp.StatusCode, string(resp.Body))
+	err := json.Unmarshal(resp.Body, &body)
+	if err == nil && (body.Code != 0 || body.Description != "") {
+		apiErr.Code = body.Code
+		apiErr.Description = body.Description
+
+		return apiErr
 	}
 
-	return fmt.Errorf("%w (code %d): %s", ErrAPIError, apiErr.Code, apiErr.Description)
+	text := strings.TrimSpace(string(resp.Body))
+	if len(text) > maxErrorDescription {
+		text = strings.ToValidUTF8(text[:maxErrorDescription], "")
+	}
+
+	apiErr.Description = text
+
+	return apiErr
 }
 
 // logRequest logs HTTP request details.

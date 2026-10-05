@@ -59,7 +59,7 @@ func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.Conf
 	}
 
 	if len(configs) == 0 {
-		return nil, fmt.Errorf("config %s: %w", configID, boshapi.ErrDirectorNotFound)
+		return nil, &boshapi.ConfigNotFoundError{ID: configID}
 	}
 
 	return &configs[0], nil
