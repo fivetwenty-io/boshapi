@@ -55,9 +55,14 @@ type MemInfo struct {
 	Percent float64 `json:"percent"`
 }
 
-// CPUInfo represents process CPU usage.
+// CPUInfo represents process CPU usage. Total is the figure the agent
+// reports for a process. Sys, User, and Wait are filled only when the
+// director's output carries them.
 type CPUInfo struct {
 	Total float64 `json:"total"`
+	Sys   string  `json:"sys,omitempty"`
+	User  string  `json:"user,omitempty"`
+	Wait  string  `json:"wait,omitempty"`
 }
 
 // Vitals represents instance vitals.

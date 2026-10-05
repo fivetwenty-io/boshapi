@@ -1,0 +1,1 @@
+{"instance":{"group":"smoke-tests","id":"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},"errand_name":"smoke-tests","exit_code":0,"stdout":"","stderr":"","logs":{"blobstore_id":null,"sha1":null}}{"instance":{"group":"smoke-tests","id":"1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"},"exit_code":"one","stdout":"","stderr":""}
