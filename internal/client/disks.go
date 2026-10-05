@@ -42,13 +42,12 @@ func (c *disksClient) DeleteOrphanDisk(ctx context.Context, diskCID string) (*bo
 		return nil, fmt.Errorf("deleting orphan disk %s: %w", diskCID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *disksClient) AttachDisk(ctx context.Context, opts *boshapi.AttachDiskOptions) (*boshapi.Task, error) {
@@ -57,11 +56,10 @@ func (c *disksClient) AttachDisk(ctx context.Context, opts *boshapi.AttachDiskOp
 		return nil, fmt.Errorf("attaching disk: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing attach disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

@@ -74,8 +74,7 @@ func TestNetworksClient_DeleteOrphaned(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/networks/net-1", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 401, State: taskStateQueued})
+		writeTaskRedirect(writer, 401)
 	})
 	defer cleanup()
 
@@ -160,8 +159,7 @@ func TestCleanupClient_Cleanup(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/cleanup", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 501, State: taskStateQueued})
+		writeTaskRedirect(writer, 501)
 	})
 	defer cleanup()
 
@@ -222,8 +220,7 @@ func TestSSHClient_Setup(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/deployments/cf/ssh", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 601, State: taskStateQueued})
+		writeTaskRedirect(writer, 601)
 	})
 	defer cleanup()
 
@@ -358,8 +355,7 @@ func TestVMsClient_ListDetailed(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/vms", req.URL.Path)
 		assert.Equal(t, "full", req.URL.Query().Get("format"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 701, State: taskStateQueued})
+		writeTaskRedirect(writer, 701)
 	})
 	defer cleanup()
 
@@ -377,8 +373,7 @@ func TestVMsClient_DeleteVM(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/vms/vm-cid-123", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 702, State: taskStateQueued})
+		writeTaskRedirect(writer, 702)
 	})
 	defer cleanup()
 

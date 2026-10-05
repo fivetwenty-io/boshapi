@@ -158,16 +158,127 @@ func (e *TransportError) Unwrap() error {
 	return e.Err
 }
 
+// RedirectError reports a redirect answer that the client does not follow.
+// The client never follows a redirect, because resending a request body to
+// another place could repeat a change. A 302 to a request that starts a
+// director task is the director's normal answer, and its Location ends in
+// /tasks/<id>. Any other redirect, or a 302 whose Location holds no task ID,
+// comes back as this error.
+type RedirectError struct {
+	// Method is the HTTP method of the request.
+	Method string
+	// Path is the request path, without the query string.
+	Path string
+	// Status is the HTTP status of the redirect.
+	Status int
+	// Location is the Location header the director sent, or empty when it
+	// sent none.
+	Location string
+	// DirectorURL is the director URL the client sent the request to.
+	DirectorURL string
+	// ContextID is the context ID the request carried, or empty when it
+	// carried none. Tasks the request started can be found by it.
+	ContextID string
+	// Mutation is true when the request was not safe to resend: a POST,
+	// PUT, PATCH, or DELETE, or a GET that starts a director task. The
+	// director may have acted on it before it redirected.
+	Mutation bool
+}
+
+// Error implements the error interface.
+func (e *RedirectError) Error() string {
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "BOSH director at %s answered %s %s with HTTP %d", e.DirectorURL, e.Method, e.Path, e.Status)
+
+	if e.Location != "" {
+		fmt.Fprintf(&msg, " and a redirect to %q", e.Location)
+	} else {
+		msg.WriteString(" and no Location header")
+	}
+
+	msg.WriteString(". The client does not follow redirects")
+
+	if !e.Mutation {
+		msg.WriteString(", and this request is not a task-creating call, so it expects an answer from the director itself. " +
+			"Check the director URL, and check for a proxy, a single sign-on gateway, or a rewrite rule in front of the director.")
+
+		return msg.String()
+	}
+
+	msg.WriteString(", and a redirect that does not end in /tasks/<id> gives no task ID to read. " +
+		"The director may have started a task or applied the change, and the request was not resent. ")
+
+	if e.ContextID != "" {
+		fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again. ", e.ContextID)
+	} else {
+		msg.WriteString("Look at the recent tasks on the director for one that matches this request before you send it again. ")
+	}
+
+	msg.WriteString("Check the director URL, and check for a proxy, a single sign-on gateway, or a rewrite rule in front of the director.")
+
+	return msg.String()
+}
+
+// TaskAnswerError reports that a request which starts a director task drew an
+// answer that is not the director's redirect to /tasks/<id>, such as a 200
+// with some other body. The director may have started a task, and the client
+// has no task ID to hand back.
+type TaskAnswerError struct {
+	// Method is the HTTP method of the request.
+	Method string
+	// Path is the request path, without the query string.
+	Path string
+	// Status is the HTTP status of the answer.
+	Status int
+	// Body is the start of the answer's body, cut to 1 KiB.
+	Body string
+	// DirectorURL is the director URL the client sent the request to.
+	DirectorURL string
+}
+
+// Error implements the error interface.
+func (e *TaskAnswerError) Error() string {
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "BOSH director at %s answered %s %s with HTTP %d, but a request that starts a task "+
+		"is answered with a redirect to /tasks/<id>", e.DirectorURL, e.Method, e.Path, e.Status)
+
+	if e.Body != "" {
+		fmt.Fprintf(&msg, ". The body was %q", e.Body)
+	} else {
+		msg.WriteString(". The body was empty")
+	}
+
+	msg.WriteString(". The director may have started a task, and the request was not resent. " +
+		"Check the director URL, check for a proxy in front of the director that answers in its place, " +
+		"and look at the recent tasks on the director for one that matches this request before you send it again.")
+
+	return msg.String()
+}
+
 // IsOutcomeUnknown reports whether a request that is not safe to resend may
 // have reached the director even though no usable answer came back, so the
 // director may have acted on it. That is the case for a TransportError on a
 // mutation whose request was sent, and for an APIError with status 502 or
 // 504 on a mutation, because a gateway answered and the director may already
-// have accepted the request. Such a request is never resent automatically.
+// have accepted the request. A RedirectError on a mutation and a
+// TaskAnswerError are also outcome-unknown, because the director answered a
+// request that starts a task with something that holds no task ID. Such a request is never resent automatically.
 func IsOutcomeUnknown(err error) bool {
 	var transportErr *TransportError
 	if errors.As(err, &transportErr) {
 		return transportErr.Mutation && transportErr.Sent
+	}
+
+	var redirectErr *RedirectError
+	if errors.As(err, &redirectErr) {
+		return redirectErr.Mutation
+	}
+
+	var answerErr *TaskAnswerError
+	if errors.As(err, &answerErr) {
+		return true
 	}
 
 	var apiErr *APIError

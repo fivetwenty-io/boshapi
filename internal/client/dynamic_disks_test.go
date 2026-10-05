@@ -110,12 +110,7 @@ func TestDynamicDisksClient_Provide(t *testing.T) {
 		assert.InDelta(t, 1024, body["disk_size"], 0)
 		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    201,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 201)
 	})
 	defer cleanup()
 
@@ -140,13 +135,8 @@ func TestDynamicDisksClient_ProvideViaTaskRedirect(t *testing.T) {
 		writer.Header().Set("Location", "/tasks/202")
 		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/202", func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    202,
-			State: taskStateQueued,
-		})
+	mux.HandleFunc("/tasks/202", func(http.ResponseWriter, *http.Request) {
+		t.Error("the task ID comes from Location, so /tasks/202 is never requested")
 	})
 
 	client, cleanup := setupTestClient(t, mux.ServeHTTP)
@@ -170,12 +160,7 @@ func TestDynamicDisksClient_Detach(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/dynamic_disks/my-disk/detach", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    203,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 203)
 	})
 	defer cleanup()
 
@@ -191,12 +176,7 @@ func TestDynamicDisksClient_Detach_EscapesDiskName(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/dynamic_disks/a%2Fb%20c/detach", req.URL.EscapedPath())
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    205,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 205)
 	})
 	defer cleanup()
 
@@ -213,12 +193,7 @@ func TestDynamicDisksClient_Delete(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/dynamic_disks/my-disk", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    204,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 204)
 	})
 	defer cleanup()
 
@@ -234,12 +209,7 @@ func TestDynamicDisksClient_Delete_EscapesDiskName(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/dynamic_disks/a%2Fb%20c", req.URL.EscapedPath())
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    206,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 206)
 	})
 	defer cleanup()
 
@@ -373,12 +343,7 @@ func TestDynamicDisksClient_Create(t *testing.T) {
 		assert.InDelta(t, 1024, body["disk_size"], 0)
 		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    205,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 205)
 	})
 	defer cleanup()
 
@@ -404,13 +369,8 @@ func TestDynamicDisksClient_CreateViaTaskRedirect(t *testing.T) {
 		writer.Header().Set("Location", "/tasks/206")
 		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/206", func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    206,
-			State: taskStateQueued,
-		})
+	mux.HandleFunc("/tasks/206", func(http.ResponseWriter, *http.Request) {
+		t.Error("the task ID comes from Location, so /tasks/206 is never requested")
 	})
 
 	client, cleanup := setupTestClient(t, mux.ServeHTTP)
@@ -539,12 +499,7 @@ func TestDynamicDisksClient_Attach(t *testing.T) {
 		assert.Equal(t, testInstanceUUID, body["instance_id"])
 		assert.Equal(t, dynamicDiskMetadataFixture(), body["metadata"])
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    207,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 207)
 	})
 	defer cleanup()
 
@@ -564,12 +519,7 @@ func TestDynamicDisksClient_Attach_EscapesDiskName(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/dynamic_disks/a%2Fb%20c/attach", req.URL.EscapedPath())
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    208,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 208)
 	})
 	defer cleanup()
 

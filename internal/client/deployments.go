@@ -85,18 +85,17 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 		query = opts.ToValues()
 	}
 
-	// BOSH Deploy sends manifest as YAML body, receives 302 redirect to task
+	// The director answers with a 302 whose Location holds the task ID.
 	resp, err := c.httpClient.PostYAML(ctx, "/deployments", manifest, query)
 	if err != nil {
 		return nil, fmt.Errorf("deploying: %w", err)
 	}
-	// HTTP client handles 302 redirect -> fetches task
-	var task boshapi.Task
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing deploy task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteDeploymentOptions) (*boshapi.Task, error) {
@@ -109,12 +108,12 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 	if err != nil {
 		return nil, fmt.Errorf("deleting deployment %s: %w", name, err)
 	}
-	var task boshapi.Task
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {

@@ -17,8 +17,7 @@ func TestCloudCheckClient_Scan(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/deployments/cf/scans", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 101, State: taskStateQueued})
+		writeTaskRedirect(writer, 101)
 	})
 	defer cleanup()
 
@@ -72,8 +71,7 @@ func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/deployments/cf/problems", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 102, State: taskStateQueued})
+		writeTaskRedirect(writer, 102)
 	})
 	defer cleanup()
 
@@ -93,8 +91,7 @@ func TestCloudCheckClient_ScanAndFix(t *testing.T) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/deployments/cf/scan_and_fix", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 103, State: taskStateQueued})
+		writeTaskRedirect(writer, 103)
 	})
 	defer cleanup()
 

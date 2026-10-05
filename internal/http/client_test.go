@@ -168,9 +168,8 @@ func TestClient_TaskRedirect(t *testing.T) {
 		writer.Header().Set("Location", "/tasks/42")
 		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/42", func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, map[string]interface{}{"id": 42, "state": "queued"})
+	mux.HandleFunc("/tasks/42", func(http.ResponseWriter, *http.Request) {
+		t.Error("the task ID comes from Location, so /tasks/42 is never requested")
 	})
 
 	server := httptest.NewServer(mux)
@@ -182,11 +181,9 @@ func TestClient_TaskRedirect(t *testing.T) {
 	resp, err := client.PostYAML(ctx, "/deployments", "name: cf", nil)
 	require.NoError(t, err)
 
-	var result map[string]interface{}
-	err = json.Unmarshal(resp.Body, &result)
-	require.NoError(t, err)
-	assert.EqualValues(t, 42, result["id"])
-	assert.Equal(t, "queued", result["state"])
+	require.NotNil(t, resp.Task)
+	assert.Equal(t, 42, resp.Task.ID)
+	assert.Equal(t, "queued", resp.Task.State)
 }
 
 func TestClient_ErrorParsing(t *testing.T) {

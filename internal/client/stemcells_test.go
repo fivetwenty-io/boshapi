@@ -49,11 +49,7 @@ func TestStemcellsClient_Upload(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/stemcells", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{
-			ID:    50,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 50)
 	})
 	defer cleanup()
 
@@ -74,11 +70,7 @@ func TestStemcellsClient_Delete(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/stemcells/ubuntu/1.100", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{
-			ID:    51,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 51)
 	})
 	defer cleanup()
 

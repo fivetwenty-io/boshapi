@@ -112,13 +112,7 @@ func TestDeploymentsClient_Deploy(t *testing.T) {
 		assert.NoError(t, err)
 		assert.NotEmpty(t, body)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":                 42,
-			taskFieldState:       taskStateQueued,
-			taskFieldDescription: taskDescriptionCreate,
-		})
+		writeTaskRedirect(writer, 42)
 	})
 
 	client, cleanup := setupTestClient(t, handler)
@@ -151,13 +145,7 @@ func TestDeploymentsClient_DeployWithOptions(t *testing.T) {
 		assert.Equal(t, testTimestamp, query.Get("recreate_vms_created_before"))
 		assert.Equal(t, "true", query.Get("force_latest_variables"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":                 45,
-			taskFieldState:       taskStateQueued,
-			taskFieldDescription: taskDescriptionCreate,
-		})
+		writeTaskRedirect(writer, 45)
 	})
 
 	client, cleanup := setupTestClient(t, handler)
@@ -223,13 +211,7 @@ func TestDeploymentsClient_Delete(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/deployments/cf", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":                 43,
-			taskFieldState:       taskStateQueued,
-			taskFieldDescription: "delete deployment",
-		})
+		writeTaskRedirect(writer, 43)
 	})
 
 	client, cleanup := setupTestClient(t, handler)
@@ -250,13 +232,7 @@ func TestDeploymentsClient_DeleteWithForce(t *testing.T) {
 		assert.Equal(t, "/deployments/cf", req.URL.Path)
 		assert.Equal(t, "true", req.URL.Query().Get("force"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":                 44,
-			taskFieldState:       taskStateQueued,
-			taskFieldDescription: "delete deployment",
-		})
+		writeTaskRedirect(writer, 44)
 	})
 
 	client, cleanup := setupTestClient(t, handler)

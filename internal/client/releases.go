@@ -63,13 +63,12 @@ func (c *releasesClient) Upload(ctx context.Context, opts *boshapi.UploadRelease
 		return nil, fmt.Errorf("uploading release: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing upload task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteReleaseOptions) (*boshapi.Task, error) {
@@ -92,13 +91,12 @@ func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.
 		return nil, fmt.Errorf("deleting release %s: %w", name, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *releasesClient) ExportRelease(ctx context.Context, req *boshapi.ExportReleaseRequest) (*boshapi.Task, error) {
@@ -107,11 +105,10 @@ func (c *releasesClient) ExportRelease(ctx context.Context, req *boshapi.ExportR
 		return nil, fmt.Errorf("exporting release: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing export task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

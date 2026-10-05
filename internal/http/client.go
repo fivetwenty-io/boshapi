@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -32,20 +31,11 @@ type Logger interface {
 // Static errors.
 var (
 	ErrNoTokenManagerAvailable = errors.New("no token manager available")
-	ErrTaskRedirect            = errors.New("task redirect")
 )
 
 // contextIDHeader carries the BOSH context ID that ties a request to the
 // director task it starts.
 const contextIDHeader = "X-Bosh-Context-Id"
-
-// taskIDRegex extracts the task ID from a Location header like /tasks/123.
-var taskIDRegex = regexp.MustCompile(`/tasks/(\d+)`)
-
-// TaskRedirectResponse is returned when the API responds with 302 + Location: /tasks/{id}.
-type TaskRedirectResponse struct {
-	TaskID int
-}
 
 // Client wraps the HTTP client with retry logic and authentication.
 type Client struct {
@@ -274,6 +264,8 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, err
 	}
 
+	response.method, response.path, response.baseURL = req.Method, req.Path, c.baseURL
+
 	return c.handleResponse(ctx, response, req)
 }
 
@@ -481,16 +473,15 @@ func (c *Client) executeRequest(httpReq *retryablehttp.Request, req *Request, st
 
 // handleResponse processes the response, handling redirects and errors.
 func (c *Client) handleResponse(ctx context.Context, response *Response, req *Request) (*Response, error) {
-	// Handle 302 task redirect.
-	if response.StatusCode == http.StatusFound {
-		taskResp, handled, err := c.followTaskRedirect(ctx, response)
-		if handled {
-			return taskResp, err
-		}
+	// Handle redirects. The client never follows one. The director's 302 to
+	// /tasks/<id> answers a request that starts a task. Any other redirect
+	// is an error.
+	if response.StatusCode >= http.StatusMultipleChoices && response.StatusCode < constants.HTTPStatusBadRequest {
+		return c.handleRedirect(response, req)
 	}
 
 	// Handle success.
-	if response.StatusCode < constants.HTTPStatusBadRequest {
+	if response.StatusCode < http.StatusMultipleChoices {
 		return response, nil
 	}
 
@@ -508,37 +499,56 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 	return response, c.parseError(response, req)
 }
 
-// taskIDRegexMatchCount is the expected number of taskIDRegex submatches:
-// the full match plus the captured task ID.
-const taskIDRegexMatchCount = 2
-
-// followTaskRedirect fetches the task referenced by a 302 Location header.
-// handled reports whether the Location header matched a task redirect;
-// when it does not, the caller falls through to normal status-code
-// handling using the original response.
-func (c *Client) followTaskRedirect(ctx context.Context, response *Response) (*Response, bool, error) {
+// handleRedirect reads the task ID from the Location header of a 302 answer
+// to a request that is not safe to resend, which may be absolute or relative.
+// Only its path is used: the client always talks to the configured director
+// URL, whatever host the director put in Location. No request is made for the
+// task, so a failure after the director answered cannot lose its ID. Callers
+// that want the task description ask the director for the task by ID. Any
+// other redirect, and a 302 whose Location does not end in /tasks/<id>,
+// returns a *boshapi.RedirectError.
+func (c *Client) handleRedirect(response *Response, req *Request) (*Response, error) {
 	location := response.Headers.Get("Location")
-	if location == "" {
-		return nil, false, nil
-	}
+	mutation := isMutation(req)
 
-	matches := taskIDRegex.FindStringSubmatch(location)
-	if len(matches) < taskIDRegexMatchCount {
-		return nil, false, nil
-	}
+	if mutation && response.StatusCode == http.StatusFound {
+		taskID, ok := taskIDFromLocation(location)
+		if ok {
+			response.Task = &boshapi.Task{ID: taskID, State: constants.TaskStateQueued}
 
-	taskID, err := strconv.Atoi(matches[1])
-	if err == nil {
-		// Fetch the task details.
-		taskResp, getErr := c.Get(ctx, "/tasks/"+strconv.Itoa(taskID), nil)
-		if getErr != nil {
-			return nil, true, fmt.Errorf("fetching redirected task %d: %w", taskID, getErr)
+			return response, nil
 		}
-
-		return taskResp, true, nil
 	}
 
-	return nil, false, nil
+	return nil, &boshapi.RedirectError{
+		Method:      req.Method,
+		Path:        req.Path,
+		Status:      response.StatusCode,
+		Location:    location,
+		DirectorURL: c.baseURL,
+		Mutation:    mutation,
+	}
+}
+
+// taskIDFromLocation returns the ID in a Location of the form
+// [scheme://host]/tasks/<id>, with an optional trailing slash and query.
+func taskIDFromLocation(location string) (int, bool) {
+	parsed, err := url.Parse(location)
+	if err != nil {
+		return 0, false
+	}
+
+	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(segments) < 2 || segments[len(segments)-2] != "tasks" {
+		return 0, false
+	}
+
+	taskID, err := strconv.Atoi(segments[len(segments)-1])
+	if err != nil || taskID < 1 {
+		return 0, false
+	}
+
+	return taskID, true
 }
 
 // buildURL constructs the full URL.

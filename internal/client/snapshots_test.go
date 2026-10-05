@@ -97,8 +97,7 @@ func TestSnapshotsClient_Create(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/deployments/cf/snapshots", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 301, State: taskStateQueued})
+		writeTaskRedirect(writer, 301)
 	})
 	defer cleanup()
 
@@ -116,8 +115,7 @@ func TestSnapshotsClient_CreateForInstance(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/uuid-1/snapshots", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 302, State: taskStateQueued})
+		writeTaskRedirect(writer, 302)
 	})
 	defer cleanup()
 
@@ -135,8 +133,7 @@ func TestSnapshotsClient_DeleteAll(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/deployments/cf/snapshots", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 303, State: taskStateQueued})
+		writeTaskRedirect(writer, 303)
 	})
 	defer cleanup()
 
@@ -154,8 +151,7 @@ func TestSnapshotsClient_Delete(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/deployments/cf/snapshots/cid-1", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 304, State: taskStateQueued})
+		writeTaskRedirect(writer, 304)
 	})
 	defer cleanup()
 

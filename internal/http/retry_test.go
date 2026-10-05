@@ -732,9 +732,11 @@ func TestHandBuiltClientsDoNotFollowRedirects(t *testing.T) {
 	}
 	director := boshhttp.NewClient(server.URL, nil, boshhttp.WithClients(clients))
 
-	resp, err := director.PostYAML(context.Background(), "/deployments", "name: cf", nil)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode)
+	_, err := director.PostYAML(context.Background(), "/deployments", "name: cf", nil)
+
+	var redirectErr *boshapi.RedirectError
+	require.ErrorAs(t, err, &redirectErr)
+	assert.Equal(t, http.StatusTemporaryRedirect, redirectErr.Status)
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/resources/abc", nil)
 	require.NoError(t, err)
@@ -840,9 +842,11 @@ func TestWithClientsKeepsTheDefaultClientWhenGivenNone(t *testing.T) {
 		_, err = director.GetStartingTask(context.Background(), "/deployments/cf/vms", nil)
 		require.NoError(t, err, name)
 
-		resp, err := director.PostYAML(context.Background(), "/redirect", "name: cf", nil)
-		require.NoError(t, err, name)
-		assert.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode, name)
+		_, err = director.PostYAML(context.Background(), "/redirect", "name: cf", nil)
+
+		var redirectErr *boshapi.RedirectError
+		require.ErrorAs(t, err, &redirectErr, name)
+		assert.Equal(t, http.StatusTemporaryRedirect, redirectErr.Status, name)
 	}
 
 	assert.EqualValues(t, 0, elsewhere.Load(), "a redirect was followed")

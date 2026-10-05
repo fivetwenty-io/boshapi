@@ -45,13 +45,12 @@ func (c *vmsClient) ListDetailed(ctx context.Context, deployment string) (*bosha
 		return nil, fmt.Errorf("listing detailed VMs for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing VMs task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *vmsClient) DeleteVM(ctx context.Context, vmCID string) (*boshapi.Task, error) {
@@ -62,11 +61,10 @@ func (c *vmsClient) DeleteVM(ctx context.Context, vmCID string) (*boshapi.Task, 
 		return nil, fmt.Errorf("deleting VM %s: %w", vmCID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete VM task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

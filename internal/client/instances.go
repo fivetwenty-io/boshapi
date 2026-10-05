@@ -59,13 +59,12 @@ func (c *instancesClient) ListDetailed(ctx context.Context, deployment string) (
 		return nil, fmt.Errorf("listing detailed instances for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing instances task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.UpdateStateOptions) (*boshapi.Task, error) {
@@ -90,13 +89,12 @@ func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, inde
 		return nil, fmt.Errorf("updating state for %s/%s/%s: %w", deployment, job, indexOrID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing update state task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job string, opts *boshapi.UpdateStateOptions) (*boshapi.Task, error) {
@@ -117,13 +115,12 @@ func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job st
 		return nil, fmt.Errorf("updating job state for %s/%s: %w", deployment, job, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing update job state task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *instancesClient) Stop(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.UpdateStateOptions) (*boshapi.Task, error) {
@@ -168,7 +165,7 @@ func (c *instancesClient) Recreate(ctx context.Context, deployment, job, indexOr
 
 // postInstanceAction posts to a per-instance action route
 // (/deployments/{d}/instance_groups/{ig}/{id}/actions/{action}) and parses
-// the resulting task from the 302 redirect.
+// the task ID from the 302 redirect.
 func (c *instancesClient) postInstanceAction(ctx context.Context, deployment, instanceGroup, indexOrID, action string, query url.Values) (*boshapi.Task, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/instance_groups/" + url.PathEscape(instanceGroup) + "/" + url.PathEscape(indexOrID) + "/actions/" + url.PathEscape(action)
 
@@ -177,13 +174,12 @@ func (c *instancesClient) postInstanceAction(ctx context.Context, deployment, in
 		return nil, fmt.Errorf("%s instance %s/%s/%s: %w", action, deployment, instanceGroup, indexOrID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing %s instance task: %w", action, err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *instancesClient) StopInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *boshapi.StopInstanceOptions) (*boshapi.Task, error) {
@@ -249,11 +245,10 @@ func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexO
 		return nil, fmt.Errorf("fetching logs for %s/%s/%s: %w", deployment, job, indexOrID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing logs task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

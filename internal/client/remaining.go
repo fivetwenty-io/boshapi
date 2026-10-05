@@ -68,13 +68,12 @@ func (c *networksClient) DeleteOrphaned(ctx context.Context, name string) (*bosh
 		return nil, fmt.Errorf("deleting orphaned network %s: %w", name, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete network task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 // Orphaned VMs client.
@@ -154,13 +153,12 @@ func (c *cleanupClient) Cleanup(ctx context.Context, req *boshapi.CleanupRequest
 		return nil, fmt.Errorf("running cleanup: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing cleanup task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *cleanupClient) DryRun(ctx context.Context, opts *boshapi.CleanupDryRunOptions) (*boshapi.CleanupDryRunResult, error) {
@@ -242,13 +240,12 @@ func (c *sshClient) Setup(ctx context.Context, deployment string, req *boshapi.S
 		return nil, fmt.Errorf("setting up SSH for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing SSH task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 // Variables client.

@@ -38,8 +38,7 @@ func TestErrandsClient_Run(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/deployments/cf/errands/smoke-tests/runs", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 60, State: taskStateQueued})
+		writeTaskRedirect(writer, 60)
 	})
 	defer cleanup()
 

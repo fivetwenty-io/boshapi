@@ -115,12 +115,7 @@ func TestReleasesClient_Upload(t *testing.T) {
 		assert.Contains(t, string(body), `"location":"https://example.com/release.tgz"`)
 		assert.Contains(t, string(body), `"sha1":"abc123"`)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    200,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 200)
 	})
 	defer cleanup()
 
@@ -141,12 +136,7 @@ func TestReleasesClient_Delete(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/releases/cf", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    201,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 201)
 	})
 	defer cleanup()
 
@@ -166,12 +156,7 @@ func TestReleasesClient_DeleteWithOptions(t *testing.T) {
 		assert.Equal(t, testVersion10, req.URL.Query().Get(versionQueryKey))
 		assert.Equal(t, "true", req.URL.Query().Get("force"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    202,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 202)
 	})
 	defer cleanup()
 
@@ -189,12 +174,7 @@ func TestReleasesClient_ExportRelease(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/releases/export", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    203,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 203)
 	})
 	defer cleanup()
 

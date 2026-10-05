@@ -66,13 +66,12 @@ func (c *dynamicDisksClient) Create(ctx context.Context, req *boshapi.CreateDyna
 		return nil, fmt.Errorf("creating dynamic disk: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing create dynamic disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *dynamicDisksClient) Attach(ctx context.Context, diskName string, req *boshapi.AttachDynamicDiskRequest) (*boshapi.Task, error) {
@@ -95,13 +94,12 @@ func (c *dynamicDisksClient) Attach(ctx context.Context, diskName string, req *b
 		return nil, fmt.Errorf("attaching dynamic disk %s: %w", diskName, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing attach dynamic disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 // validateProvideRequest mirrors the director's required-field constraints
@@ -134,13 +132,12 @@ func (c *dynamicDisksClient) Provide(ctx context.Context, req *boshapi.ProvideDy
 		return nil, fmt.Errorf("providing dynamic disk: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing provide dynamic disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *dynamicDisksClient) Detach(ctx context.Context, diskName string) (*boshapi.Task, error) {
@@ -155,13 +152,12 @@ func (c *dynamicDisksClient) Detach(ctx context.Context, diskName string) (*bosh
 		return nil, fmt.Errorf("detaching dynamic disk %s: %w", diskName, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing detach dynamic disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *dynamicDisksClient) Delete(ctx context.Context, diskName string) (*boshapi.Task, error) {
@@ -176,11 +172,10 @@ func (c *dynamicDisksClient) Delete(ctx context.Context, diskName string) (*bosh
 		return nil, fmt.Errorf("deleting dynamic disk %s: %w", diskName, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete dynamic disk task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

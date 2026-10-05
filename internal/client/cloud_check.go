@@ -27,13 +27,12 @@ func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshap
 		return nil, fmt.Errorf("scanning deployment %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing scan task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) ([]boshapi.Problem, error) {
@@ -61,13 +60,12 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 		return nil, fmt.Errorf("resolving problems for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing resolve task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, req *boshapi.ScanAndFixRequest) (*boshapi.Task, error) {
@@ -78,11 +76,10 @@ func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, re
 		return nil, fmt.Errorf("scan and fix for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing scan and fix task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

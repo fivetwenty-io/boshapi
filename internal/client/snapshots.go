@@ -62,13 +62,12 @@ func (c *snapshotsClient) Create(ctx context.Context, deployment string) (*bosha
 		return nil, fmt.Errorf("creating snapshot for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing create snapshot task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job, indexOrID string) (*boshapi.Task, error) {
@@ -79,13 +78,12 @@ func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job
 		return nil, fmt.Errorf("creating snapshot for %s/%s/%s: %w", deployment, job, indexOrID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing instance snapshot task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*boshapi.Task, error) {
@@ -96,13 +94,12 @@ func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*bo
 		return nil, fmt.Errorf("deleting all snapshots for %s: %w", deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete snapshots task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *snapshotsClient) Delete(ctx context.Context, deployment, snapshotCID string) (*boshapi.Task, error) {
@@ -113,11 +110,10 @@ func (c *snapshotsClient) Delete(ctx context.Context, deployment, snapshotCID st
 		return nil, fmt.Errorf("deleting snapshot %s: %w", snapshotCID, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete snapshot task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

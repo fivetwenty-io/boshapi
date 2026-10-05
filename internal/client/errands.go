@@ -44,11 +44,10 @@ func (c *errandsClient) Run(ctx context.Context, deployment, errandName string, 
 		return nil, fmt.Errorf("running errand %s on %s: %w", errandName, deployment, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing errand task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }

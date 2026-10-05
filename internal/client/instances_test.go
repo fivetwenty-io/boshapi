@@ -53,12 +53,7 @@ func TestInstancesClient_ListDetailed(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/instances", req.URL.Path)
 		assert.Equal(t, "full", req.URL.Query().Get("format"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    100,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 100)
 	})
 	defer cleanup()
 
@@ -82,12 +77,7 @@ func TestInstancesClient_Stop(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Empty(t, body)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    101,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 101)
 	})
 	defer cleanup()
 
@@ -106,12 +96,7 @@ func TestInstancesClient_StopHard(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/jobs/web/0", req.URL.Path)
 		assert.Equal(t, "detached", req.URL.Query().Get("state"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    106,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 106)
 	})
 	defer cleanup()
 
@@ -129,12 +114,7 @@ func TestInstancesClient_Start(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/jobs/web/0", req.URL.Path)
 		assert.Equal(t, "started", req.URL.Query().Get("state"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    102,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 102)
 	})
 	defer cleanup()
 
@@ -153,12 +133,7 @@ func TestInstancesClient_Restart(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/jobs/web/0", req.URL.Path)
 		assert.Equal(t, "restart", req.URL.Query().Get("state"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    103,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 103)
 	})
 	defer cleanup()
 
@@ -177,12 +152,7 @@ func TestInstancesClient_Recreate(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/jobs/web/0", req.URL.Path)
 		assert.Equal(t, taskStateRecreate, req.URL.Query().Get("state"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    104,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 104)
 	})
 	defer cleanup()
 
@@ -208,12 +178,7 @@ func TestInstancesClient_UpdateStateWithOptions(t *testing.T) {
 		assert.Equal(t, "1", query.Get("canaries"))
 		assert.Equal(t, "3", query.Get("max_in_flight"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    107,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 107)
 	})
 	defer cleanup()
 
@@ -263,12 +228,7 @@ func TestInstancesClient_UpdateJobState(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Empty(t, body)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    108,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 108)
 	})
 	defer cleanup()
 
@@ -290,12 +250,7 @@ func TestInstancesClient_UpdateJobStateAllJobs(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/jobs/%2A", req.URL.EscapedPath())
 		assert.Equal(t, taskStateRecreate, req.URL.Query().Get("state"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    109,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 109)
 	})
 	defer cleanup()
 
@@ -352,12 +307,7 @@ func TestInstancesClient_StopInstance(t *testing.T) {
 		assert.Equal(t, "true", query.Get("skip_drain"))
 		assert.Equal(t, "true", query.Get("hard"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    110,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 110)
 	})
 	defer cleanup()
 
@@ -379,12 +329,7 @@ func TestInstancesClient_StopInstanceNoOptions(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/instance_groups/web/0/actions/stop", req.URL.Path)
 		assert.Empty(t, req.URL.RawQuery)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    111,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 111)
 	})
 	defer cleanup()
 
@@ -402,12 +347,7 @@ func TestInstancesClient_StartInstance(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/start", req.URL.Path)
 		assert.Empty(t, req.URL.RawQuery)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    112,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 112)
 	})
 	defer cleanup()
 
@@ -425,12 +365,7 @@ func TestInstancesClient_RestartInstance(t *testing.T) {
 		assert.Equal(t, "/deployments/cf/instance_groups/web/uuid-1/actions/restart", req.URL.Path)
 		assert.Equal(t, "true", req.URL.Query().Get("skip_drain"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    113,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 113)
 	})
 	defer cleanup()
 
@@ -453,12 +388,7 @@ func TestInstancesClient_RecreateInstance(t *testing.T) {
 		assert.Equal(t, "true", query.Get("skip_drain"))
 		assert.Equal(t, "true", query.Get("ignore_unresponsive_agent"))
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    114,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 114)
 	})
 	defer cleanup()
 
@@ -479,13 +409,8 @@ func TestInstancesClient_RecreateInstanceViaTaskRedirect(t *testing.T) {
 		writer.Header().Set("Location", "/tasks/115")
 		writer.WriteHeader(http.StatusFound)
 	})
-	mux.HandleFunc("/tasks/115", func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    115,
-			State: taskStateQueued,
-		})
+	mux.HandleFunc("/tasks/115", func(http.ResponseWriter, *http.Request) {
+		t.Error("the task ID comes from Location, so /tasks/115 is never requested")
 	})
 
 	client, cleanup := setupTestClient(t, mux.ServeHTTP)
@@ -525,12 +450,7 @@ func TestInstancesClient_FetchLogs(t *testing.T) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/deployments/cf/jobs/web/0/logs", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    105,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 105)
 	})
 	defer cleanup()
 
@@ -547,12 +467,7 @@ func TestInstancesClient_FetchLogs_EscapesSegments(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/deployments/a%2Fb%20c/jobs/a%2Fb%20c/a%2Fb%20c/logs", req.URL.EscapedPath())
 
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.Task{
-			ID:    106,
-			State: taskStateQueued,
-		})
+		writeTaskRedirect(writer, 106)
 	})
 	defer cleanup()
 

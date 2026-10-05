@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	. "github.com/fivetwenty-io/boshapi/internal/client"
+	"github.com/fivetwenty-io/boshapi/internal/constants"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,7 @@ const (
 	testConfigTypeRuntime    = "runtime"
 	testConfigContentValue   = "yaml"
 	testVersion10            = "1.0"
-	taskStateQueued          = "queued"
+	taskStateQueued          = constants.TaskStateQueued
 	taskStateRecreate        = "recreate"
 	taskStateDone            = "done"
 	taskDescriptionCreate    = "create deployment"
@@ -62,6 +63,13 @@ func setupTestClient(t *testing.T, handler http.HandlerFunc) (*Client, func()) {
 	require.NoError(t, err)
 
 	return client, server.Close
+}
+
+// writeTaskRedirect answers the way the director answers every request that
+// starts a task, with a 302 whose Location is the task.
+func writeTaskRedirect(writer http.ResponseWriter, taskID int) {
+	writer.Header().Set("Location", fmt.Sprintf("/tasks/%d", taskID))
+	writer.WriteHeader(http.StatusFound)
 }
 
 // writeJSON encodes value as JSON to writer, failing the test on error.

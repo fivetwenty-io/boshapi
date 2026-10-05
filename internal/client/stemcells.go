@@ -40,13 +40,12 @@ func (c *stemcellsClient) Upload(ctx context.Context, opts *boshapi.UploadStemce
 		return nil, fmt.Errorf("uploading stemcell: %w", err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing upload task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts *boshapi.DeleteStemcellOptions) (*boshapi.Task, error) {
@@ -63,13 +62,12 @@ func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts
 		return nil, fmt.Errorf("deleting stemcell %s/%s: %w", name, version, err)
 	}
 
-	var task boshapi.Task
-
-	if err := json.Unmarshal(resp.Body, &task); err != nil {
+	task, err := resp.RequireTask()
+	if err != nil {
 		return nil, fmt.Errorf("parsing delete task: %w", err)
 	}
 
-	return &task, nil
+	return task, nil
 }
 
 type stemcellUploadsClient struct {

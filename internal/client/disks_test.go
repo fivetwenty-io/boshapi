@@ -46,8 +46,7 @@ func TestDisksClient_DeleteOrphanDisk(t *testing.T) {
 		assert.Equal(t, http.MethodDelete, req.Method)
 		assert.Equal(t, "/orphan_disks/disk-123", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 201, State: taskStateQueued})
+		writeTaskRedirect(writer, 201)
 	})
 	defer cleanup()
 
@@ -65,8 +64,7 @@ func TestDisksClient_AttachDisk(t *testing.T) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/disks", req.URL.Path)
 
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.Task{ID: 202, State: taskStateQueued})
+		writeTaskRedirect(writer, 202)
 	})
 	defer cleanup()
 
