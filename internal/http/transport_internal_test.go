@@ -164,3 +164,21 @@ func TestAddCACertTrustsEveryCertificateOfAGoodBundle(t *testing.T) {
 
 	assert.True(t, pool.Equal(want))
 }
+
+func TestNewTransportVerifiesCertificatesUnlessToldNotTo(t *testing.T) {
+	t.Parallel()
+
+	// A stub loader keeps the test off the real system roots, which differ
+	// from one machine to the next.
+	_, cert := certPEM(t)
+	stubRoots := x509.NewCertPool()
+	stubRoots.AddCert(cert)
+
+	transport, err := newTransportWithRoots(&boshapi.Config{}, func() (*x509.CertPool, error) { return stubRoots, nil })
+	require.NoError(t, err)
+
+	assert.False(t, transport.TLSClientConfig.InsecureSkipVerify, "verification is on when SkipTLSVerify is unset")
+	assert.EqualValues(t, tls.VersionTLS12, transport.TLSClientConfig.MinVersion)
+	assert.True(t, transport.TLSClientConfig.RootCAs.Equal(stubRoots), "the roots are the loader's")
+	assert.Equal(t, defaultRequestWindow, transport.ResponseHeaderTimeout, "a zero HTTPTimeout is the 60 second window")
+}
