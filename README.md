@@ -211,6 +211,9 @@ Director's `/info` endpoint unless you set `TokenURL` explicitly.
 
 ### Convenience Constructors
 
+Each convenience constructor sets `RetryMax` to 3. To choose another value,
+build a `Config` and call `boshclient.New`.
+
 **OAuth2 client credentials** (recommended for automation):
 
 ```go
@@ -297,7 +300,7 @@ The `boshapi.Config` struct accepts the following fields:
 | `CACert` | `string` | PEM-encoded CA certificate or path to CA certificate file |
 | `SkipTLSVerify` | `bool` | Skip TLS certificate verification |
 | `HTTPTimeout` | `time.Duration` | HTTP request timeout (default: 30s) |
-| `RetryMax` | `int` | Maximum number of retries for failed requests |
+| `RetryMax` | `int` | Maximum number of retries for failed requests (0 means one attempt and no retry) |
 | `RetryWaitMin` | `time.Duration` | Minimum wait time between retries |
 | `RetryWaitMax` | `time.Duration` | Maximum wait time between retries |
 | `UserAgent` | `string` | Custom User-Agent header |
@@ -1087,8 +1090,9 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 })
 ```
 
-When `RetryMax` is 0 (the default), the retry behavior uses the defaults from
-`go-retryablehttp`.
+`RetryMax` is the number of retries after the first attempt. When it is 0,
+the zero value, the client sends each request once and never retries it, so
+set it explicitly. A value of 3 suits most directors.
 
 ## Logging and Debugging
 

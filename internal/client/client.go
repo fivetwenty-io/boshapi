@@ -166,20 +166,19 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 		httpOpts = append(httpOpts, http.WithBasicAuth(config.Username, config.Password))
 	}
 
-	if config.RetryMax > 0 {
-		retryWaitMin := 1 * time.Second
-		retryWaitMax := constants.ExtendedRetryWaitMax
+	// RetryMax 0 means a single attempt. There is no implicit retry count.
+	retryWaitMin := constants.DefaultRetryWaitMin
+	retryWaitMax := constants.ExtendedRetryWaitMax
 
-		if config.RetryWaitMin > 0 {
-			retryWaitMin = config.RetryWaitMin
-		}
-
-		if config.RetryWaitMax > 0 {
-			retryWaitMax = config.RetryWaitMax
-		}
-
-		httpOpts = append(httpOpts, http.WithRetryConfig(config.RetryMax, retryWaitMin, retryWaitMax))
+	if config.RetryWaitMin > 0 {
+		retryWaitMin = config.RetryWaitMin
 	}
+
+	if config.RetryWaitMax > 0 {
+		retryWaitMax = config.RetryWaitMax
+	}
+
+	httpOpts = append(httpOpts, http.WithRetryConfig(config.RetryMax, retryWaitMin, retryWaitMax))
 
 	return httpOpts
 }

@@ -110,8 +110,9 @@ func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Opt
 // BOSH-specific response handling (task redirects, range requests, etc.).
 func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *Client {
 	retryClient := retryablehttp.NewClient()
-	retryClient.RetryMax = 3
-	retryClient.RetryWaitMin = 1 * time.Second
+	// No retries unless WithRetryConfig asks for them.
+	retryClient.RetryMax = 0
+	retryClient.RetryWaitMin = constants.DefaultRetryWaitMin
 	retryClient.RetryWaitMax = constants.DefaultRetryWaitMax
 	retryClient.Logger = nil
 

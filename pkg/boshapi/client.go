@@ -52,6 +52,8 @@ type Config struct {
 	// answering it. Zero means 60 seconds.
 	HTTPTimeout time.Duration
 	// RetryMax: maximum number of retries for transient failures (>=500, 429).
+	// Zero means one attempt and no retry. There is no implicit default, so
+	// set it explicitly; 3 suits most directors.
 	RetryMax int
 	// RetryWaitMin: minimum backoff between retries.
 	RetryWaitMin time.Duration

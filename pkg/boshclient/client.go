@@ -107,28 +107,39 @@ func discoverUAAEndpoint(ctx context.Context, directorURL string, httpClient *ht
 	return uaaURL, nil
 }
 
-// NewWithToken creates a new client with a static access token.
+// constructorRetries is the RetryMax the convenience constructors set: one
+// attempt and up to three retries, which suits most directors.
+const constructorRetries = 3
+
+// NewWithToken creates a new client with a static access token. It sets
+// RetryMax to 3; use New with a Config to choose another value.
 func NewWithToken(ctx context.Context, directorURL, token string) (boshapi.Client, error) {
 	return New(ctx, &boshapi.Config{
 		DirectorURL: directorURL,
 		AccessToken: token,
+		RetryMax:    constructorRetries,
 	})
 }
 
-// NewWithClientCredentials creates a new client using OAuth2 client credentials.
+// NewWithClientCredentials creates a new client using OAuth2 client
+// credentials. It sets RetryMax to 3; use New with a Config to choose
+// another value.
 func NewWithClientCredentials(ctx context.Context, directorURL, clientID, clientSecret string) (boshapi.Client, error) {
 	return New(ctx, &boshapi.Config{
 		DirectorURL:  directorURL,
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
+		RetryMax:     constructorRetries,
 	})
 }
 
-// NewWithBasicAuth creates a new client using HTTP Basic Authentication.
+// NewWithBasicAuth creates a new client using HTTP Basic Authentication. It
+// sets RetryMax to 3; use New with a Config to choose another value.
 func NewWithBasicAuth(ctx context.Context, directorURL, username, password string) (boshapi.Client, error) {
 	return New(ctx, &boshapi.Config{
 		DirectorURL: directorURL,
 		Username:    username,
 		Password:    password,
+		RetryMax:    constructorRetries,
 	})
 }

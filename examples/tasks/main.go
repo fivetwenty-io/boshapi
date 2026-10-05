@@ -14,6 +14,9 @@ import (
 const (
 	taskListLimit       = 10
 	taskOutputCharLimit = 500
+	// directorRetries is how many times a request that is safe to resend
+	// is retried. Zero would mean a single attempt.
+	directorRetries = 3
 )
 
 func main() {
@@ -29,6 +32,7 @@ func main() {
 		ClientID:      os.Getenv("BOSH_CLIENT"),
 		ClientSecret:  os.Getenv("BOSH_CLIENT_SECRET"),
 		SkipTLSVerify: os.Getenv("BOSH_SKIP_TLS_VERIFY") == "true",
+		RetryMax:      directorRetries,
 	})
 	if err != nil {
 		log.Fatalf("Failed to create client: %v", err)

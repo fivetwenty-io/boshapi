@@ -11,7 +11,6 @@ const (
 
 // Retry and concurrency limits.
 const (
-	DefaultRetryMax      = 3
 	DefaultRetryWaitMin  = 1 * time.Second
 	DefaultRetryWaitMax  = 30 * time.Second
 	ExtendedRetryWaitMax = 30 * time.Second

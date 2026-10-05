@@ -10,6 +10,10 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshclient"
 )
 
+// directorRetries is how many times a request that is safe to resend is
+// retried. Zero would mean a single attempt.
+const directorRetries = 3
+
 func main() {
 	directorURL := os.Getenv("BOSH_DIRECTOR_URL")
 	if directorURL == "" {
@@ -23,6 +27,7 @@ func main() {
 		ClientID:      os.Getenv("BOSH_CLIENT"),
 		ClientSecret:  os.Getenv("BOSH_CLIENT_SECRET"),
 		SkipTLSVerify: os.Getenv("BOSH_SKIP_TLS_VERIFY") == "true",
+		RetryMax:      directorRetries,
 	})
 	if err != nil {
 		log.Fatalf("Failed to create client: %v", err)

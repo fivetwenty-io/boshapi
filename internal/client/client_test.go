@@ -3,7 +3,10 @@ package client_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	. "github.com/fivetwenty-io/boshapi/internal/client"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -140,4 +143,55 @@ func TestResourceClientAccessors(t *testing.T) {
 	assert.NotNil(t, client.Variables(), "Variables() should not be nil")
 	assert.NotNil(t, client.DeployedVariables(), "DeployedVariables() should not be nil")
 	assert.NotNil(t, client.DeploymentConfigs(), "DeploymentConfigs() should not be nil")
+}
+
+// countingUnavailable answers 503 to every request and counts the hits.
+func countingUnavailable(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writer.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+
+	return server, &hits
+}
+
+func TestRetryMaxZeroSendsOneAttempt(t *testing.T) {
+	t.Parallel()
+
+	server, hits := countingUnavailable(t)
+
+	client, err := New(context.Background(), &boshapi.Config{
+		DirectorURL: server.URL,
+		AccessToken: "test-token",
+		RetryMax:    0,
+	})
+	require.NoError(t, err)
+
+	_, err = client.GetInfo(context.Background())
+	require.Error(t, err)
+	assert.EqualValues(t, 1, hits.Load())
+}
+
+func TestRetryMaxFromConfigBoundsTheAttempts(t *testing.T) {
+	t.Parallel()
+
+	server, hits := countingUnavailable(t)
+
+	client, err := New(context.Background(), &boshapi.Config{
+		DirectorURL:  server.URL,
+		AccessToken:  "test-token",
+		RetryMax:     2,
+		RetryWaitMin: time.Millisecond,
+		RetryWaitMax: time.Millisecond,
+	})
+	require.NoError(t, err)
+
+	_, err = client.GetInfo(context.Background())
+	require.Error(t, err)
+	assert.EqualValues(t, 3, hits.Load())
 }
