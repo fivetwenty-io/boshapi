@@ -757,9 +757,17 @@ if err != nil {
 
 fmt.Println(output)
 
-// Cancel a running task
+// Cancel a running task. The director serves the cancel on DELETE /task/42.
+// A task that has already finished, or is already being cancelled, comes
+// back as a *TaskStateError naming its state rather than as a failure.
 err = cli.Tasks().Cancel(ctx, 42)
-if err != nil {
+
+var stateErr *boshapi.TaskStateError
+
+switch {
+case errors.As(err, &stateErr):
+	fmt.Printf("Task #%d is already %s\n", stateErr.TaskID, stateErr.State)
+case err != nil:
 	log.Fatal(err)
 }
 ```

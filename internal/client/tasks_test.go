@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/constants"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -122,22 +123,173 @@ func TestTasksClient_GetOutput(t *testing.T) {
 	assert.Equal(t, "task output log", output)
 }
 
-func TestTasksClient_Cancel(t *testing.T) {
+// routeNotFoundBody is the director's answer to a route it does not serve,
+// such as DELETE /tasks/42.
+const routeNotFoundBody = "Endpoint '/tasks/42' not found."
+
+func TestCancelSendsDeleteToTheSingularTaskPath(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodDelete, req.Method)
-		assert.Equal(t, "/tasks/42", req.URL.Path)
+	var cancels atomic.Int64
 
-		writer.WriteHeader(http.StatusNoContent)
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodDelete && req.URL.Path == "/task/42":
+			cancels.Add(1)
+			writer.WriteHeader(http.StatusNoContent)
+		default:
+			writer.Header().Set("Content-Type", "text/plain")
+			writer.WriteHeader(http.StatusNotFound)
+			writeString(t, writer, routeNotFoundBody)
+		}
 	})
 
 	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
-	ctx := context.Background()
-	err := client.Tasks().Cancel(ctx, 42)
+	err := client.Tasks().Cancel(context.Background(), 42)
 	require.NoError(t, err)
+	assert.EqualValues(t, 1, cancels.Load())
+}
+
+func TestCancelTreatsOnlyA2xxAsAccepted(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusFound, http.StatusMovedPermanently, http.StatusSeeOther} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Location", "/tasks/42")
+				writer.WriteHeader(status)
+			})
+
+			client, cleanup := setupTestClient(t, handler)
+			defer cleanup()
+
+			err := client.Tasks().Cancel(context.Background(), 42)
+			require.Error(t, err)
+
+			var redirectErr *boshapi.RedirectError
+			require.ErrorAs(t, err, &redirectErr)
+			assert.Equal(t, http.MethodDelete, redirectErr.Method)
+			assert.Equal(t, "/task/42", redirectErr.Path)
+			assert.Equal(t, status, redirectErr.Status)
+			assert.Equal(t, "/tasks/42", redirectErr.Location)
+			assert.Contains(t, err.Error(), "cancelling task 42")
+			assert.NotContains(t, err.Error(), "accepted")
+		})
+	}
+}
+
+func TestCancelOfAFinishedTaskReturnsTaskStateError(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.Equal(t, "/task/42", req.URL.Path)
+
+		writer.Header().Set("Content-Type", "text/html;charset=utf-8")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, "Cannot cancel task 42: invalid state (done)")
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().Cancel(context.Background(), 42)
+	require.Error(t, err)
+
+	var stateErr *boshapi.TaskStateError
+	require.ErrorAs(t, err, &stateErr)
+	assert.Equal(t, 42, stateErr.TaskID)
+	assert.Equal(t, taskStateDone, stateErr.State)
+
+	var apiErr *boshapi.APIError
+	assert.NotErrorAs(t, err, &apiErr, "a task that is not running is not an API failure")
+	assert.False(t, boshapi.IsOutcomeUnknown(err))
+	assert.Contains(t, err.Error(), "task 42")
+	assert.Contains(t, err.Error(), `"done"`)
+	assert.Contains(t, err.Error(), "Cannot cancel task 42: invalid state (done)")
+	assert.Contains(t, err.Error(), "GET /tasks/42")
+}
+
+func TestCancelOfACancellingTaskSaysTheCancelLanded(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, "Cannot cancel task 42: invalid state (cancelling)")
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().Cancel(context.Background(), 42)
+
+	var stateErr *boshapi.TaskStateError
+	require.ErrorAs(t, err, &stateErr)
+	assert.Equal(t, constants.TaskStateCancelling, stateErr.State)
+	assert.Contains(t, err.Error(), "already being cancelled")
+}
+
+func TestCancelKeepsAnyOther400AsAPIError(t *testing.T) {
+	t.Parallel()
+
+	bodies := map[string]string{
+		"another task's ID":  "Cannot cancel task 43: invalid state (done)",
+		"text before":        "Error: Cannot cancel task 42: invalid state (done)",
+		"text after":         "Cannot cancel task 42: invalid state (done). Try again",
+		"no state":           "Cannot cancel task 42: invalid state ()",
+		"JSON error":         `{"code":40000,"description":"Cannot cancel task 42: invalid state (done) and more"}`,
+		"unrelated text":     "Bad request",
+		"state with a space": "Cannot cancel task 42: invalid state (not done)",
+	}
+
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(http.StatusBadRequest)
+				writeString(t, writer, body)
+			})
+
+			client, cleanup := setupTestClient(t, handler)
+			defer cleanup()
+
+			err := client.Tasks().Cancel(context.Background(), 42)
+
+			var stateErr *boshapi.TaskStateError
+			assert.NotErrorAs(t, err, &stateErr, "body %q must not parse as a task state", body)
+
+			var apiErr *boshapi.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+			assert.Equal(t, "/task/42", apiErr.Path)
+		})
+	}
+}
+
+func TestCancelKeepsTheInvalidStateTextOnOtherStatusesAsAPIError(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusConflict)
+		writeString(t, writer, "Cannot cancel task 42: invalid state (done)")
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().Cancel(context.Background(), 42)
+
+	var stateErr *boshapi.TaskStateError
+	assert.NotErrorAs(t, err, &stateErr)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.StatusCode)
 }
 
 func TestTasksClient_PollUntilComplete_Done(t *testing.T) {

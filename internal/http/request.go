@@ -19,7 +19,12 @@ type Request struct {
 	// CreatesTask marks a GET that makes the director start a task. It is
 	// treated like a mutation and never resent blindly.
 	CreatesTask bool
-	isRetry     bool
+	// NoTaskRedirect marks a mutation that does not start a task, such as
+	// the cancel of a task. Any redirect to it is a *boshapi.RedirectError,
+	// even a 302 to /tasks/<id>, because only a 2xx answer confirms that the
+	// director accepted it.
+	NoTaskRedirect bool
+	isRetry        bool
 }
 
 // Response represents an HTTP response.

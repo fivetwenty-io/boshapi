@@ -509,12 +509,14 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 // task, so a failure after the director answered cannot lose its ID. Callers
 // that want the task description ask the director for the task by ID. Any
 // other redirect, and a 302 whose Location does not end in /tasks/<id>,
-// returns a *boshapi.RedirectError.
+// returns a *boshapi.RedirectError. A request marked NoTaskRedirect has no
+// task to read, so its error is the one for a call that expects the
+// director's own answer.
 func (c *Client) handleRedirect(response *Response, req *Request) (*Response, error) {
 	location := response.Headers.Get("Location")
 	mutation := isMutation(req)
 
-	if mutation && response.StatusCode == http.StatusFound {
+	if mutation && !req.NoTaskRedirect && response.StatusCode == http.StatusFound {
 		taskID, ok := taskIDFromLocation(location)
 		if ok {
 			response.Task = &boshapi.Task{ID: taskID, State: constants.TaskStateQueued}
@@ -530,7 +532,7 @@ func (c *Client) handleRedirect(response *Response, req *Request) (*Response, er
 		Location:    location,
 		DirectorURL: c.baseURL,
 		ContextID:   response.contextID,
-		Mutation:    mutation,
+		Mutation:    mutation && !req.NoTaskRedirect,
 	}
 }
 

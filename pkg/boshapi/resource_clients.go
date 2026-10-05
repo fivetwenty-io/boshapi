@@ -71,6 +71,8 @@ type TasksClient interface {
 	List(ctx context.Context, opts *TaskListOptions) ([]Task, error)
 	Get(ctx context.Context, id int) (*Task, error)
 	GetOutput(ctx context.Context, id int, opts *TaskOutputOptions) (string, error)
+	// Cancel sends DELETE /task/{id}. A task that is no longer queued or
+	// processing returns a *TaskStateError naming its state.
 	Cancel(ctx context.Context, id int) error
 	PollUntilComplete(ctx context.Context, id int, opts *PollOptions) (*Task, error)
 }

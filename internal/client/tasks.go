@@ -3,8 +3,11 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	nethttp "net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -70,14 +73,48 @@ func (c *tasksClient) GetOutput(ctx context.Context, id int, opts *boshapi.TaskO
 	return string(resp.Body), nil
 }
 
+// Cancel asks the director to cancel a queued or processing task. The
+// director serves the cancel on DELETE /task/{id}, the singular path of its
+// TaskController, and answers 204 when it accepts it, and any 3xx answer is returned as a
+// *boshapi.RedirectError, because only a 2xx confirms the cancel. When the task is no
+// longer queued or processing, the director answers 400 with the body
+// "Cannot cancel task N: invalid state (X)", which Cancel returns as a
+// *boshapi.TaskStateError. Any other failure comes back as the HTTP client's
+// error.
 func (c *tasksClient) Cancel(ctx context.Context, id int) error {
-	path := "/tasks/" + strconv.Itoa(id)
-	_, err := c.httpClient.Delete(ctx, path)
+	path := "/task/" + strconv.Itoa(id)
+
+	_, err := c.httpClient.Do(ctx, &http.Request{Method: nethttp.MethodDelete, Path: path, NoTaskRedirect: true})
 	if err != nil {
+		if stateErr := taskStateError(id, err); stateErr != nil {
+			return stateErr
+		}
+
 		return fmt.Errorf("cancelling task %d: %w", id, err)
 	}
 
 	return nil
+}
+
+// invalidStateAnswer matches the whole body of the director's 400 answer to a
+// cancel of a task that is no longer queued or processing.
+var invalidStateAnswer = regexp.MustCompile(`^Cannot cancel task ([1-9][0-9]*): invalid state \(([a-z_]+)\)$`)
+
+// taskStateError returns a *boshapi.TaskStateError when err is the
+// director's 400 answer that task taskID is in a state that cannot be
+// cancelled, and nil for any other error.
+func taskStateError(taskID int, err error) *boshapi.TaskStateError {
+	var apiErr *boshapi.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != nethttp.StatusBadRequest || apiErr.Code != 0 {
+		return nil
+	}
+
+	match := invalidStateAnswer.FindStringSubmatch(apiErr.Description)
+	if match == nil || match[1] != strconv.Itoa(taskID) {
+		return nil
+	}
+
+	return &boshapi.TaskStateError{TaskID: taskID, State: match[2]}
 }
 
 func (c *tasksClient) PollUntilComplete(ctx context.Context, taskID int, opts *boshapi.PollOptions) (*boshapi.Task, error) {
