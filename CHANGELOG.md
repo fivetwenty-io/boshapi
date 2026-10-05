@@ -75,6 +75,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - `CACert` is now read as PEM text when it holds a `-----BEGIN` marker anywhere, where it used to be read as PEM only when it started with one. PEM text with details before it, such as the output of `openssl x509 -text`, no longer fails as an unreadable file path. When a value is neither PEM nor a readable file, the error quotes only the first 120 bytes of it.
 
+- A `CACert` bundle with a certificate block that is corrupt or cut short now fails construction with an error that wraps `ErrInvalidCACert` and names the block. Before, the bundle was accepted as long as one block was good, and the CA in the damaged block was left out without a word.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

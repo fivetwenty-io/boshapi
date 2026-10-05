@@ -305,7 +305,7 @@ The `boshapi.Config` struct accepts the following fields:
 
 The client builds one transport and uses it for director requests, UAA token requests, and the `GET /info` request that discovers UAA. A private CA or a skip-verify setting therefore applies to all three. The transport trusts the system root certificates plus the certificates in `CACert`, and it requires TLS 1.2 or later.
 
-`CACert` takes either PEM text or the path to a PEM file. A value that holds a `-----BEGIN` marker anywhere is read as PEM, so text before the first marker, such as the details that `openssl x509 -text` prints, is ignored, and any other value is read as a file path. A value that cannot be used makes construction fail with an error that wraps `boshapi.ErrInvalidCACert`. The error says whether the path could not be read or the PEM held no certificate, and what to check.
+`CACert` takes either PEM text or the path to a PEM file. A value that holds a `-----BEGIN` marker anywhere is read as PEM, so text before the first marker, such as the details that `openssl x509 -text` prints, is ignored, and any other value is read as a file path. A value that cannot be used makes construction fail with an error that wraps `boshapi.ErrInvalidCACert`. The error says whether the path could not be read or the PEM held no certificate, and what to check. A bundle with a certificate block that is corrupt or cut short is refused too, so a CA is never left out without a word.
 
 **File path:**
 

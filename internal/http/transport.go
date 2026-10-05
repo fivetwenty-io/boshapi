@@ -1,8 +1,10 @@
 package http
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,6 +22,8 @@ const (
 	tlsHandshakeTimeout  = 10 * time.Second
 	defaultRequestWindow = 60 * time.Second
 	pemBlockPrefix       = "-----BEGIN"
+	certificateMarker    = "-----BEGIN CERTIFICATE-----"
+	certificateType      = "CERTIFICATE"
 )
 
 // Clients holds the two HTTP clients that share one TLS-aware transport.
@@ -154,9 +158,52 @@ func addCACert(pool *x509.CertPool, caCert string) error {
 		pemData = data
 	}
 
-	if !pool.AppendCertsFromPEM(pemData) {
+	return addCertificates(pool, pemData)
+}
+
+// addCertificates adds every certificate in pemData to pool. Unlike
+// x509.CertPool.AppendCertsFromPEM, which skips a block it cannot read and
+// reports success when any block was good, it fails when a certificate
+// block is corrupt or cut short, because a CA that is silently left out
+// shows up later as an unknown-authority error far from its cause.
+func addCertificates(pool *x509.CertPool, pemData []byte) error {
+	markers := bytes.Count(pemData, []byte(certificateMarker))
+	seen, added := 0, 0
+
+	for rest := pemData; ; {
+		var block *pem.Block
+
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+
+		if block.Type != certificateType || len(block.Headers) != 0 {
+			continue
+		}
+
+		seen++
+
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return fmt.Errorf("%w: certificate %d in CACert could not be parsed (%w); check that the block "+
+				"is a complete, unmodified copy of the CA certificate", boshapi.ErrInvalidCACert, seen, err)
+		}
+
+		pool.AddCert(cert)
+
+		added++
+	}
+
+	if added == 0 {
 		return fmt.Errorf("%w: the PEM held no certificates; check that CACert contains "+
-			"at least one -----BEGIN CERTIFICATE----- block", boshapi.ErrInvalidCACert)
+			"at least one %s block", boshapi.ErrInvalidCACert, certificateMarker)
+	}
+
+	if added != markers {
+		return fmt.Errorf("%w: CACert holds %d %s markers, but only %d of them began a readable certificate, "+
+			"so a CA would be left out; check that every block is complete, with its own BEGIN and END lines "+
+			"and base64 text between them", boshapi.ErrInvalidCACert, markers, certificateMarker, added)
 	}
 
 	return nil

@@ -3,6 +3,7 @@ package http
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"net/http"
@@ -93,4 +94,73 @@ func TestAddCACertDoesNotEchoAHugeValueThatIsNotAFile(t *testing.T) {
 	assert.Less(t, len(err.Error()), 1500, "the error must not repeat the whole value")
 	assert.Contains(t, err.Error(), "not a path nor a pem", "it still shows how the value starts")
 	assert.Contains(t, err.Error(), "-----BEGIN", "it says what a PEM value starts with")
+}
+
+func TestAddCACertRefusesABundleWithACorruptBlock(t *testing.T) {
+	t.Parallel()
+
+	good, _ := certPEM(t)
+
+	notBase64 := "-----BEGIN CERTIFICATE-----\n%%% this is not base64 %%%\n-----END CERTIFICATE-----\n"
+	notDER := string(pem.EncodeToMemory(&pem.Block{
+		Type:  "CERTIFICATE",
+		Bytes: []byte(base64.StdEncoding.EncodeToString([]byte("not a certificate"))),
+	}))
+
+	// A block with PEM headers is not read as a certificate, even when its
+	// body is one, so the same certificate that parses without headers must
+	// be refused with them.
+	goodBlock, _ := pem.Decode([]byte(good))
+	require.NotNil(t, goodBlock)
+
+	withHeaders := string(pem.EncodeToMemory(&pem.Block{
+		Type:    "CERTIFICATE",
+		Headers: map[string]string{"Proc-Type": "4,ENCRYPTED"},
+		Bytes:   goodBlock.Bytes,
+	}))
+
+	tests := map[string]struct {
+		bundle string
+		want   []string
+	}{
+		"a block with PEM headers, after a good one": {
+			bundle: good + withHeaders, want: []string{"2 -----BEGIN CERTIFICATE-----", "only 1 of them", "every block"},
+		},
+		"a block that is not base64, after a good one": {
+			bundle: good + notBase64, want: []string{"2 -----BEGIN CERTIFICATE-----", "only 1 of them", "every block"},
+		},
+		"a block that is not a certificate": {
+			bundle: good + notDER, want: []string{"certificate 2", "complete, unmodified copy"},
+		},
+		"a corrupt block before a good one": {
+			bundle: notDER + good, want: []string{"certificate 1", "complete, unmodified copy"},
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := addCACert(x509.NewCertPool(), test.bundle)
+			require.ErrorIs(t, err, boshapi.ErrInvalidCACert)
+
+			for _, text := range test.want {
+				assert.Contains(t, err.Error(), text)
+			}
+		})
+	}
+}
+
+func TestAddCACertTrustsEveryCertificateOfAGoodBundle(t *testing.T) {
+	t.Parallel()
+
+	good, cert := certPEM(t)
+
+	pool := x509.NewCertPool()
+	require.NoError(t, addCACert(pool, "# my CAs\n"+good+"\nsome text between\n"+good+"trailing text\n"))
+
+	want := x509.NewCertPool()
+	want.AddCert(cert)
+
+	assert.True(t, pool.Equal(want))
 }
