@@ -3,6 +3,7 @@ package boshapi_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -191,4 +192,27 @@ func repeat(s string, n int) string {
 	}
 
 	return string(out)
+}
+
+func TestParseVMDetailsReadsALineLongerThan64KiB(t *testing.T) {
+	t.Parallel()
+
+	const (
+		lineBytes  = 200 * 1024
+		bufferSize = 64 * 1024
+	)
+
+	long := strings.Repeat("x", lineBytes)
+	output := `{"job_name":"big","id":"vm-1","cloud_properties":{"user_data":"` + long + `"}}` + "\n" +
+		`{"job_name":"after","id":"vm-2"}` + "\n"
+
+	require.Greater(t, strings.Index(output, "\n"), bufferSize, "the first line must pass a 64 KiB scanner buffer")
+
+	vms, err := boshapi.ParseVMDetails(output)
+	require.NoError(t, err)
+	require.Len(t, vms, 2, "a line over 64 KiB must not end the output early")
+
+	assert.Equal(t, "big", vms[0].JobName)
+	assert.Equal(t, long, vms[0].CloudProperties.(map[string]any)["user_data"])
+	assert.Equal(t, "after", vms[1].JobName, "the line after the long one is still read")
 }

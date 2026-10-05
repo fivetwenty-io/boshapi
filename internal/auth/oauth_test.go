@@ -717,3 +717,43 @@ func TestTokenLogsRedactTheTokenURLPassword(t *testing.T) {
 		assert.NotContains(t, entry, "hunter2-url-secret")
 	}
 }
+
+// endedContextTries is how often a test repeats a call that, without the
+// ended-context checks, wins a coin toss between the slot and the context.
+const endedContextTries = 50
+
+func TestEndedContextFailsEvenWithAValidCachedToken(t *testing.T) {
+	t.Parallel()
+
+	uaa := newFakeUAA(t)
+	manager := uaa.manager()
+
+	token, err := manager.GetToken(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "gen-1", token)
+
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// A cached token that differs from the stale one is returned without a
+	// request, but only to a caller whose context is still live. Both slot
+	// and context are ready for these callers, so a missing check lets the
+	// slot win about half the time.
+	for try := range endedContextTries {
+		stale := "some-other-token"
+		if try%2 == 0 {
+			stale = ""
+		}
+
+		got, err := manager.RefreshToken(ended, stale)
+		require.ErrorIs(t, err, context.Canceled, "try %d with stale %q got %q", try, stale, got)
+		assert.Empty(t, got)
+	}
+
+	assert.EqualValues(t, 1, uaa.hits.Load(), "an ended context sends no token request")
+
+	// The slot is free again, so a live caller still gets the cached token.
+	got, err := manager.RefreshToken(context.Background(), "some-other-token")
+	require.NoError(t, err)
+	assert.Equal(t, "gen-1", got)
+}
