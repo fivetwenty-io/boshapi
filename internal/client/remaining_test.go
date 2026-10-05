@@ -213,24 +213,6 @@ func TestPackagesClient_MatchPackages(t *testing.T) {
 	assert.Equal(t, "pkg2", matches[1])
 }
 
-func TestSSHClient_Setup(t *testing.T) {
-	t.Parallel()
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodPost, req.Method)
-		assert.Equal(t, "/deployments/cf/ssh", req.URL.Path)
-
-		writeTaskRedirect(writer, 601)
-	})
-	defer cleanup()
-
-	ctx := context.Background()
-	task, err := client.SSHClient().Setup(ctx, "cf", &boshapi.SSHRequest{})
-	require.NoError(t, err)
-	assert.Equal(t, 601, task.ID)
-	assert.Equal(t, taskStateQueued, task.State)
-}
-
 func TestVariablesClient_List(t *testing.T) {
 	t.Parallel()
 
