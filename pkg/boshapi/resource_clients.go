@@ -74,6 +74,10 @@ type TasksClient interface {
 	// Cancel sends DELETE /task/{id}. A task that is no longer queued or
 	// processing returns a *TaskStateError naming its state.
 	Cancel(ctx context.Context, id int) error
+	// PollUntilComplete waits for a task to reach done, error, cancelled, or
+	// timeout. It returns the final task, with a *TaskError for any terminal
+	// state but done, or a *TaskWaitError when the wait ends first. It never
+	// cancels the task.
 	PollUntilComplete(ctx context.Context, id int, opts *PollOptions) (*Task, error)
 }
 

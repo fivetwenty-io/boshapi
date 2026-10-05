@@ -11,13 +11,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/constants"
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
-)
-
-const (
-	defaultPollInterval = 2 * time.Second
-	defaultPollTimeout  = 30 * time.Minute
 )
 
 type tasksClient struct {
@@ -46,14 +42,27 @@ func (c *tasksClient) List(ctx context.Context, opts *boshapi.TaskListOptions) (
 }
 
 func (c *tasksClient) Get(ctx context.Context, id int) (*boshapi.Task, error) {
-	path := "/tasks/" + strconv.Itoa(id)
-	resp, err := c.httpClient.Get(ctx, path, nil)
+	task, err := c.get(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("getting task %d: %w", id, err)
 	}
+
+	return task, nil
+}
+
+// get reads task id from the director and returns the HTTP client's error
+// as it is, so a caller that names the task itself does not name it twice.
+func (c *tasksClient) get(ctx context.Context, id int) (*boshapi.Task, error) {
+	path := "/tasks/" + strconv.Itoa(id)
+
+	resp, err := c.httpClient.Get(ctx, path, nil)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller names the task
+	}
+
 	var task boshapi.Task
 	if err := json.Unmarshal(resp.Body, &task); err != nil {
-		return nil, fmt.Errorf("parsing task: %w", err)
+		return nil, fmt.Errorf("parsing the director's answer to GET %s: %w", path, err)
 	}
 
 	return &task, nil
@@ -117,43 +126,101 @@ func taskStateError(taskID int, err error) *boshapi.TaskStateError {
 	return &boshapi.TaskStateError{TaskID: taskID, State: match[2]}
 }
 
+// PollUntilComplete checks the task right away and then once per interval,
+// which defaults to 2 seconds, until the task reaches a terminal state or the
+// context ends. A zero Timeout leaves the context as the only bound on the
+// wait, and a positive Timeout ends the wait after that long.
+//
+// A done task comes back with a nil error. A task that ends in error,
+// cancelled, or timeout comes back together with a *boshapi.TaskError that
+// holds it. Queued, processing, cancelling, and any state the client does not
+// know keep the poll going.
+//
+// When the context ends, or a check fails after the HTTP client's retries,
+// PollUntilComplete returns a *boshapi.TaskWaitError with the task ID and the
+// last state it read. Polling never cancels the director task, so the task
+// may still be running.
 func (c *tasksClient) PollUntilComplete(ctx context.Context, taskID int, opts *boshapi.PollOptions) (*boshapi.Task, error) {
-	interval := defaultPollInterval
-	timeout := defaultPollTimeout
+	interval := constants.DefaultTaskPollInterval
+
+	var timeout time.Duration
+
 	if opts != nil {
 		if opts.Interval > 0 {
 			interval = opts.Interval
 		}
+
 		if opts.Timeout > 0 {
 			timeout = opts.Timeout
 		}
 	}
 
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
+	pollCtx := ctx
+
+	if timeout > 0 {
+		var cancel context.CancelFunc
+
+		pollCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+
+	var (
+		lastState string
+		timer     *time.Timer
+	)
+
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 
 	for {
+		if pollCtx.Err() != nil {
+			return nil, waitError(ctx, pollCtx, timeout, taskID, lastState, nil)
+		}
+
+		task, err := c.get(pollCtx, taskID)
+		if err != nil {
+			return nil, waitError(ctx, pollCtx, timeout, taskID, lastState, err)
+		}
+
+		lastState = task.State
+
+		switch task.State {
+		case constants.TaskStateDone:
+			return task, nil
+		case constants.TaskStateError, constants.TaskStateCancelled, constants.TaskStateTimeout:
+			return task, &boshapi.TaskError{Task: task}
+		}
+
+		if timer == nil {
+			timer = time.NewTimer(interval)
+		} else {
+			timer.Reset(interval)
+		}
+
 		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for task: %w", ctx.Err())
+		case <-pollCtx.Done():
+			return nil, waitError(ctx, pollCtx, timeout, taskID, lastState, nil)
 		case <-timer.C:
-			return nil, boshapi.ErrTaskTimeout
-		case <-ticker.C:
-			task, err := c.Get(ctx, taskID)
-			if err != nil {
-				return nil, err
-			}
-			switch task.State {
-			case "done":
-				return task, nil
-			case "error":
-				return task, &boshapi.TaskError{Task: task}
-			case "cancelled":
-				return task, boshapi.ErrTaskCancelled
-			}
-			// "queued", "processing" - continue polling
 		}
 	}
+}
+
+// waitError builds the *boshapi.TaskWaitError for a wait that ended before
+// the task did. When a context ended, Err is the caller's context error, or,
+// when only the poll Timeout passed, an error that names the timeout and
+// wraps context.DeadlineExceeded. Otherwise Err is the failed check's error.
+func waitError(ctx, pollCtx context.Context, timeout time.Duration, taskID int, lastState string, pollErr error) error {
+	err := pollErr
+
+	switch {
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	case pollCtx.Err() != nil:
+		err = fmt.Errorf("the poll timeout of %s passed: %w", timeout, context.DeadlineExceeded)
+	}
+
+	return &boshapi.TaskWaitError{TaskID: taskID, LastState: lastState, Err: err}
 }

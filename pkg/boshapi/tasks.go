@@ -1,9 +1,10 @@
 package boshapi
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -45,18 +46,120 @@ func (o *TaskOutputOptions) ToValues() url.Values {
 
 // PollOptions represents options for polling a task until completion.
 type PollOptions struct {
+	// Interval is the wait between checks of the task. The first check runs
+	// right away. Zero means 2 seconds.
 	Interval time.Duration
-	Timeout  time.Duration
+	// Timeout ends the wait after this long, with a *TaskWaitError that
+	// wraps context.DeadlineExceeded. Zero means only the context bounds the
+	// wait.
+	Timeout time.Duration
 }
 
-// TaskError represents an error from a failed task.
+// TaskError reports a task that reached a terminal state other than done:
+// error, cancelled, or timeout. PollUntilComplete returns it together with
+// the final task, and Task holds that same task, so its State says which of
+// the three it was.
 type TaskError struct {
 	Task *Task
 }
 
 // Error implements the error interface.
 func (e *TaskError) Error() string {
-	return "task " + strconv.Itoa(e.Task.ID) + " failed: " + e.Task.Result
+	if e.Task == nil {
+		return "BOSH task ended in a state other than done, and no task record came with the error. " +
+			"Check the director's recent tasks with GET /tasks."
+	}
+
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "BOSH task %d", e.Task.ID)
+
+	if e.Task.Description != "" {
+		fmt.Fprintf(&msg, " (%s)", e.Task.Description)
+	}
+
+	if e.Task.DeploymentName != "" {
+		fmt.Fprintf(&msg, " on deployment %s", e.Task.DeploymentName)
+	}
+
+	fmt.Fprintf(&msg, " ended in state %q", e.Task.State)
+
+	if e.Task.Result != "" {
+		fmt.Fprintf(&msg, " with result %q", e.Task.Result)
+	} else {
+		msg.WriteString(" with no result text")
+	}
+
+	msg.WriteString(". ")
+
+	switch e.Task.State {
+	case "cancelled":
+		fmt.Fprintf(&msg, "The task was cancelled before it finished. Check the director's events for who "+
+			"cancelled it, and the task's event output with GET /tasks/%d/output?type=event.", e.Task.ID)
+	case "timeout":
+		fmt.Fprintf(&msg, "The director gave up on the task when it ran too long. Check the task's debug output "+
+			"with GET /tasks/%d/output?type=debug, and whether the director's workers or the CPI are slow or stuck.",
+			e.Task.ID)
+	default:
+		fmt.Fprintf(&msg, "Check the task's debug output with GET /tasks/%d/output?type=debug for the cause.",
+			e.Task.ID)
+	}
+
+	return msg.String()
+}
+
+// TaskWaitError reports that PollUntilComplete stopped waiting for a task
+// before the task reached a terminal state, because the context ended, the
+// poll Timeout passed, or a check of the task failed. Polling never cancels
+// the director task, so the task may still be running. TaskWaitError unwraps
+// to Err, so errors.Is(err, context.DeadlineExceeded) and errors.As to a
+// *TransportError or *APIError see the cause.
+type TaskWaitError struct {
+	// TaskID is the ID of the task that was being waited on.
+	TaskID int
+	// LastState is the state the last successful check read, or empty when
+	// no check succeeded.
+	LastState string
+	// Err is the context error when the caller's context ended, an error
+	// that wraps context.DeadlineExceeded when the poll Timeout passed, or
+	// the failed check's error.
+	Err error
+}
+
+// Error implements the error interface.
+func (e *TaskWaitError) Error() string {
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "Stopped waiting for BOSH task %d", e.TaskID)
+
+	if e.LastState != "" {
+		fmt.Fprintf(&msg, " while it was %q", e.LastState)
+	} else {
+		msg.WriteString(" before its state was read")
+	}
+
+	switch {
+	case errors.Is(e.Err, context.DeadlineExceeded):
+		fmt.Fprintf(&msg, ", because the wait's deadline passed (%v). ", e.Err)
+	case errors.Is(e.Err, context.Canceled):
+		msg.WriteString(", because the caller's context was cancelled. ")
+	default:
+		fmt.Fprintf(&msg, ", because checking the task failed: %s. ", strings.TrimSuffix(fmt.Sprint(e.Err), "."))
+	}
+
+	fmt.Fprintf(&msg, "The task was not cancelled and may still be running on the director. "+
+		"Check its state with GET /tasks/%d, and cancel it with DELETE /task/%d if it should stop.", e.TaskID, e.TaskID)
+
+	if errors.Is(e.Err, context.DeadlineExceeded) {
+		msg.WriteString(" If the deadline is too short for this task, wait again with a longer one.")
+	}
+
+	return msg.String()
+}
+
+// Unwrap returns Err.
+func (e *TaskWaitError) Unwrap() error {
+	return e.Err
 }
 
 // TaskStateError reports that the director refused to cancel a task because

@@ -553,10 +553,11 @@ completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptio
 	Timeout:  30 * time.Minute,
 })
 if err != nil {
-	// Check if the task itself failed (vs. a polling/network error)
+	// Check if the task itself ended in error, cancelled, or timeout (vs. a
+	// wait that stopped before the task did)
 	var taskErr *boshapi.TaskError
 	if errors.As(err, &taskErr) {
-		fmt.Printf("Task #%d failed: %s\n", taskErr.Task.ID, taskErr.Task.Result)
+		fmt.Printf("Task #%d ended %s: %s\n", taskErr.Task.ID, taskErr.Task.State, taskErr.Task.Result)
 	} else {
 		log.Fatalf("Polling error: %v", err)
 	}
@@ -921,11 +922,18 @@ if err != nil {
 fmt.Printf("Task #%d finished: %s\n", completed.ID, completed.State)
 ```
 
+`PollUntilComplete` checks the task right away and then once per interval. A
+`done` task comes back with a nil error. A task that ends in `error`,
+`cancelled`, or `timeout` comes back together with a `*TaskError` that holds
+it. Polling never cancels the director task.
+
 `PollOptions` fields:
 
-- `Interval` -- how often to check task status
+- `Interval` -- how often to check task status after the first check; zero
+  means 2 seconds
 
-- `Timeout` -- maximum time to wait before returning `ErrTaskTimeout`
+- `Timeout` -- how long to wait before returning a `*TaskWaitError` that wraps
+  `context.DeadlineExceeded`; zero means only the context bounds the wait
 
 ### Context-Based Cancellation
 
@@ -939,7 +947,8 @@ completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, &boshapi.PollOptio
 	Interval: 5 * time.Second,
 })
 if err != nil {
-	// context.DeadlineExceeded if the 10-minute deadline is reached
+	// A *TaskWaitError that wraps context.DeadlineExceeded if the 10-minute
+	// deadline is reached. The task keeps running on the director.
 	log.Fatal(err)
 }
 ```
@@ -978,6 +987,10 @@ fmt.Printf("Task #%d is %s\n", current.ID, current.State)
 | `error` | Task completed with an error |
 | `cancelling` | Task cancellation is in progress |
 | `cancelled` | Task was cancelled |
+| `timeout` | The director timed the task out |
+
+`done`, `error`, `cancelled`, and `timeout` are terminal. `PollUntilComplete`
+keeps polling on every other state, including one the client does not know.
 
 ## Error Handling
 
@@ -1005,8 +1018,9 @@ if err != nil {
 
 ### TaskError Extraction
 
-When `PollUntilComplete` returns an error because the task itself failed, you can
-extract the `*TaskError` to inspect the task details:
+When a task ends in `error`, `cancelled`, or `timeout`, `PollUntilComplete`
+returns the final task together with a `*TaskError` that holds it, so you can
+inspect the task details:
 
 ```go
 completed, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
@@ -1021,6 +1035,24 @@ if err != nil {
 		})
 		fmt.Println(output)
 	}
+}
+```
+
+### TaskWaitError Extraction
+
+When the context ends, the poll `Timeout` passes, or a check of the task fails,
+`PollUntilComplete` returns a `*TaskWaitError` with the task ID and the last
+state it read. It unwraps to the cause, so `errors.Is(err,
+context.DeadlineExceeded)` and `errors.As` to a `*TransportError` or
+`*APIError` work. The task was not cancelled and may still be running:
+
+```go
+_, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
+
+var waitErr *boshapi.TaskWaitError
+if errors.As(err, &waitErr) {
+	fmt.Printf("Task #%d is still %s; check it later with Tasks().Get\n",
+		waitErr.TaskID, waitErr.LastState)
 }
 ```
 
@@ -1059,8 +1091,6 @@ if err != nil {
 |----------|---------|
 | `ErrConfigRequired` | Config struct was nil |
 | `ErrDirectorURLRequired` | DirectorURL field was empty |
-| `ErrTaskTimeout` | Task polling exceeded timeout |
-| `ErrTaskCancelled` | Task was cancelled |
 | `ErrTaskFailed` | Task completed with error state |
 | `ErrNoUAAEndpoint` | UAA endpoint not found in Director info |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |

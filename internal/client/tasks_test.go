@@ -2,12 +2,20 @@ package client_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	. "github.com/fivetwenty-io/boshapi/internal/client"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
+	bhttp "github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -292,99 +300,424 @@ func TestCancelKeepsTheInvalidStateTextOnOtherStatusesAsAPIError(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, apiErr.StatusCode)
 }
 
-func TestTasksClient_PollUntilComplete_Done(t *testing.T) {
-	t.Parallel()
+// errConnectionRefused stands in for a director that cannot be reached.
+var errConnectionRefused = errors.New("connection refused")
 
-	var callCount int64
+// roundTripFunc answers requests in memory, with no network and no
+// goroutines, so a poll test can run inside a synctest bubble on its fake
+// clock.
+type roundTripFunc func(*http.Request) (*http.Response, error)
 
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		count := atomic.AddInt64(&callCount, 1)
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+// newInMemoryClient returns a client whose requests the handler answers in
+// memory. Called inside a synctest bubble, every timer and deadline the
+// client and the test create runs on the bubble's fake clock.
+func newInMemoryClient(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+
+	return newClientOverTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		recorder := httptest.NewRecorder()
+		handler(recorder, req)
+
+		resp := recorder.Result()
+		resp.Request = req
+
+		return resp, nil
+	}))
+}
+
+// newClientOverTransport returns a client that sends every request through
+// transport.
+func newClientOverTransport(t *testing.T, transport http.RoundTripper) *Client {
+	t.Helper()
+
+	httpClient := &http.Client{Transport: transport}
+
+	client, err := NewWithClients(&boshapi.Config{
+		DirectorURL: "https://director.example:25555",
+		AccessToken: "in-memory-token",
+	}, &bhttp.Clients{JSON: httpClient, Stream: httpClient})
+	require.NoError(t, err)
+
+	return client
+}
+
+// polledTaskID is the task the poll tests wait on.
+const polledTaskID = 7
+
+// taskStates answers each GET /tasks/7 with the next state in states,
+// repeating the last one, and fails the test on any other request. It
+// returns the number of polls so far.
+func taskStates(t *testing.T, states ...string) (http.HandlerFunc, func() int64) {
+	t.Helper()
+
+	var polls atomic.Int64
+
+	handler := func(writer http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet || req.URL.Path != fmt.Sprintf("/tasks/%d", polledTaskID) {
+			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			writer.WriteHeader(http.StatusTeapot)
+
+			return
+		}
+
+		poll := polls.Add(1)
+		state := states[min(int(poll), len(states))-1]
 
 		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
+		writeJSON(t, writer, map[string]any{
+			"id":                 polledTaskID,
+			taskFieldState:       state,
+			taskFieldDescription: taskDescriptionCreate,
+			"result":             "result of poll " + strconv.FormatInt(poll, 10),
+		})
+	}
 
-		if count == 1 {
-			writeJSON(t, writer, map[string]interface{}{
-				"id":           1,
-				taskFieldState: "processing",
-			})
-		} else {
-			writeJSON(t, writer, map[string]interface{}{
-				"id":           1,
-				taskFieldState: taskStateDone,
-				"result":       "ok",
-			})
+	return handler, polls.Load
+}
+
+func TestPollChecksBeforeTheFirstInterval(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, polls := taskStates(t, taskStateDone)
+		client := newInMemoryClient(t, handler)
+		start := time.Now()
+
+		task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Hour})
+		require.NoError(t, err)
+		assert.Equal(t, taskStateDone, task.State)
+		assert.Zero(t, time.Since(start), "the first check must not wait for the interval")
+		assert.EqualValues(t, 1, polls())
+	})
+}
+
+func TestPollDefaultsToATwoSecondInterval(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, polls := taskStates(t, constants.TaskStateProcessing, constants.TaskStateProcessing, taskStateDone)
+		client := newInMemoryClient(t, handler)
+		start := time.Now()
+
+		_, err := client.Tasks().PollUntilComplete(context.Background(), 7, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 4*time.Second, time.Since(start))
+		assert.EqualValues(t, 3, polls())
+	})
+}
+
+func TestPollStopsOnTheTimeoutState(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, polls := taskStates(t, constants.TaskStateProcessing, constants.TaskStateTimeout)
+		client := newInMemoryClient(t, handler)
+
+		task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Second})
+
+		var taskErr *boshapi.TaskError
+		require.ErrorAs(t, err, &taskErr)
+		require.NotNil(t, task)
+		assert.Equal(t, constants.TaskStateTimeout, task.State)
+		assert.Same(t, task, taskErr.Task)
+		assert.EqualValues(t, 2, polls())
+		assert.Contains(t, err.Error(), `"timeout"`)
+	})
+}
+
+func TestPollKeepsPollingWhileCancelling(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, polls := taskStates(t,
+			taskStateQueued,
+			constants.TaskStateProcessing,
+			constants.TaskStateCancelling,
+			constants.TaskStateCancelling,
+			constants.TaskStateCancelled)
+		client := newInMemoryClient(t, handler)
+
+		task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Second})
+
+		var taskErr *boshapi.TaskError
+		require.ErrorAs(t, err, &taskErr)
+		require.NotNil(t, task)
+		assert.Equal(t, constants.TaskStateCancelled, task.State)
+		assert.Equal(t, constants.TaskStateCancelled, taskErr.Task.State)
+		assert.EqualValues(t, 5, polls())
+	})
+}
+
+func TestPollKeepsPollingOnAStateItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, polls := taskStates(t, "paused", "paused", taskStateDone)
+		client := newInMemoryClient(t, handler)
+
+		task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Second})
+		require.NoError(t, err)
+		assert.Equal(t, taskStateDone, task.State)
+		assert.EqualValues(t, 3, polls())
+	})
+}
+
+func TestPollReturnsTheTaskWithTaskError(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, _ := taskStates(t, constants.TaskStateProcessing, constants.TaskStateError)
+		client := newInMemoryClient(t, handler)
+
+		task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Second})
+
+		var taskErr *boshapi.TaskError
+		require.ErrorAs(t, err, &taskErr)
+		require.NotNil(t, task, "the final task comes back with the error")
+		assert.Equal(t, constants.TaskStateError, task.State)
+		assert.Same(t, task, taskErr.Task)
+		assert.False(t, boshapi.IsOutcomeUnknown(err))
+
+		for _, want := range []string{"task 7", `"error"`, taskDescriptionCreate, "result of poll 2", "GET /tasks/7/output?type=debug"} {
+			assert.Contains(t, err.Error(), want)
 		}
 	})
-
-	client, cleanup := setupTestClient(t, handler)
-	defer cleanup()
-
-	ctx := context.Background()
-	opts := &boshapi.PollOptions{
-		Interval: 10 * time.Millisecond,
-		Timeout:  5 * time.Second,
-	}
-
-	task, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
-	require.NoError(t, err)
-	assert.Equal(t, taskStateDone, task.State)
-	assert.Equal(t, "ok", task.Result)
 }
 
-func TestTasksClient_PollUntilComplete_Error(t *testing.T) {
+func TestPollReturnsTaskWaitErrorWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":           1,
-			taskFieldState: "error",
-			"result":       "failed",
+	t.Run("deadline between polls", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			handler, polls := taskStates(t, taskStateQueued, constants.TaskStateProcessing)
+			client := newInMemoryClient(t, handler)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			task, err := client.Tasks().PollUntilComplete(ctx, 7, &boshapi.PollOptions{Interval: 3 * time.Second})
+			assert.Nil(t, task)
+
+			var waitErr *boshapi.TaskWaitError
+			require.ErrorAs(t, err, &waitErr)
+			assert.Equal(t, 7, waitErr.TaskID)
+			assert.Equal(t, constants.TaskStateProcessing, waitErr.LastState)
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			assert.EqualValues(t, 4, polls())
+
+			for _, want := range []string{"task 7", `"processing"`, "not cancelled", "GET /tasks/7"} {
+				assert.Contains(t, err.Error(), want)
+			}
 		})
 	})
 
-	client, cleanup := setupTestClient(t, handler)
-	defer cleanup()
+	t.Run("cancel while a poll is in flight", func(t *testing.T) {
+		t.Parallel()
 
-	ctx := context.Background()
-	opts := &boshapi.PollOptions{
-		Interval: 10 * time.Millisecond,
-		Timeout:  5 * time.Second,
-	}
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 
-	_, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
-	require.Error(t, err)
+			var polls atomic.Int64
 
-	var taskErr *boshapi.TaskError
-	assert.ErrorAs(t, err, &taskErr)
-}
+			client := newInMemoryClient(t, func(writer http.ResponseWriter, req *http.Request) {
+				if polls.Add(1) == 2 {
+					cancel()
+					<-req.Context().Done()
+				}
 
-func TestTasksClient_PollUntilComplete_Cancelled(t *testing.T) {
-	t.Parallel()
+				writer.Header().Set("Content-Type", "application/json")
+				writeJSON(t, writer, map[string]any{"id": 7, taskFieldState: constants.TaskStateProcessing})
+			})
 
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, map[string]interface{}{
-			"id":           1,
-			taskFieldState: "cancelled",
+			_, err := client.Tasks().PollUntilComplete(ctx, 7, &boshapi.PollOptions{Interval: time.Second})
+
+			var waitErr *boshapi.TaskWaitError
+			require.ErrorAs(t, err, &waitErr)
+			assert.Equal(t, constants.TaskStateProcessing, waitErr.LastState)
+			require.ErrorIs(t, err, context.Canceled)
+			assert.Equal(t, context.Canceled, waitErr.Err, "a context that ended is reported as the context error")
 		})
 	})
 
-	client, cleanup := setupTestClient(t, handler)
-	defer cleanup()
+	t.Run("context already done", func(t *testing.T) {
+		t.Parallel()
 
-	ctx := context.Background()
-	opts := &boshapi.PollOptions{
-		Interval: 10 * time.Millisecond,
-		Timeout:  5 * time.Second,
-	}
+		synctest.Test(t, func(t *testing.T) {
+			handler, polls := taskStates(t, constants.TaskStateProcessing)
+			client := newInMemoryClient(t, handler)
 
-	_, err := client.Tasks().PollUntilComplete(ctx, 1, opts)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, boshapi.ErrTaskCancelled)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_, err := client.Tasks().PollUntilComplete(ctx, 7, nil)
+
+			var waitErr *boshapi.TaskWaitError
+			require.ErrorAs(t, err, &waitErr)
+			assert.Empty(t, waitErr.LastState)
+			require.ErrorIs(t, err, context.Canceled)
+			assert.Zero(t, polls())
+			assert.Contains(t, err.Error(), "before its state was read")
+		})
+	})
+}
+
+func TestPollTimeoutOptionBoundsTheWait(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handler, _ := taskStates(t, constants.TaskStateProcessing)
+		client := newInMemoryClient(t, handler)
+		start := time.Now()
+
+		_, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{
+			Interval: 2 * time.Minute,
+			Timeout:  5 * time.Minute,
+		})
+
+		var waitErr *boshapi.TaskWaitError
+		require.ErrorAs(t, err, &waitErr)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, 5*time.Minute, time.Since(start))
+		assert.Contains(t, err.Error(), "5m0s")
+	})
+}
+
+func TestPollNeverCancelsTheDirectorTask(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var deletes atomic.Int64
+
+		client := newInMemoryClient(t, func(writer http.ResponseWriter, req *http.Request) {
+			if req.Method == http.MethodDelete &&
+				(strings.HasPrefix(req.URL.Path, "/task/") || strings.HasPrefix(req.URL.Path, "/tasks/")) {
+				deletes.Add(1)
+				t.Errorf("polling sent %s %s", req.Method, req.URL.Path)
+				writer.WriteHeader(http.StatusNoContent)
+
+				return
+			}
+
+			writer.Header().Set("Content-Type", "application/json")
+			writeJSON(t, writer, map[string]any{"id": 7, taskFieldState: constants.TaskStateProcessing})
+		})
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		_, err := client.Tasks().PollUntilComplete(ctx, 7, &boshapi.PollOptions{Interval: 7 * time.Second})
+
+		var waitErr *boshapi.TaskWaitError
+		require.ErrorAs(t, err, &waitErr)
+
+		synctest.Wait()
+		assert.Zero(t, deletes.Load())
+	})
+}
+
+func TestPollHasNoHiddenDeadline(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a wait that outlasts 30 minutes", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			handler, polls := taskStates(t, constants.TaskStateProcessing, constants.TaskStateProcessing, taskStateDone)
+			client := newInMemoryClient(t, handler)
+			start := time.Now()
+
+			task, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: 20 * time.Minute})
+			require.NoError(t, err)
+			assert.Equal(t, taskStateDone, task.State)
+			assert.EqualValues(t, 3, polls())
+			assert.Equal(t, 40*time.Minute, time.Since(start))
+		})
+	})
+
+	t.Run("a 1ms interval under a 40-minute context", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			handler, polls := taskStates(t, constants.TaskStateProcessing, constants.TaskStateProcessing, taskStateDone)
+			client := newInMemoryClient(t, handler)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
+			defer cancel()
+
+			start := time.Now()
+
+			task, err := client.Tasks().PollUntilComplete(ctx, 7, &boshapi.PollOptions{Interval: time.Millisecond})
+			require.NoError(t, err)
+			assert.Equal(t, taskStateDone, task.State)
+			assert.EqualValues(t, 3, polls())
+			assert.Equal(t, 2*time.Millisecond, time.Since(start))
+		})
+	})
+}
+
+func TestPollFailureReturnsTaskWaitErrorWithTheCause(t *testing.T) {
+	t.Parallel()
+
+	t.Run("director answers 500", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			var polls atomic.Int64
+
+			client := newInMemoryClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Content-Type", "application/json")
+
+				if polls.Add(1) == 1 {
+					writeJSON(t, writer, map[string]any{"id": 7, taskFieldState: constants.TaskStateProcessing})
+
+					return
+				}
+
+				writer.WriteHeader(http.StatusInternalServerError)
+				writeJSON(t, writer, map[string]any{"code": 50000, "description": "database gone"})
+			})
+
+			_, err := client.Tasks().PollUntilComplete(context.Background(), 7, &boshapi.PollOptions{Interval: time.Second})
+
+			var waitErr *boshapi.TaskWaitError
+			require.ErrorAs(t, err, &waitErr)
+			assert.Equal(t, 7, waitErr.TaskID)
+			assert.Equal(t, constants.TaskStateProcessing, waitErr.LastState)
+
+			var apiErr *boshapi.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+			assert.Contains(t, err.Error(), "database gone")
+		})
+	})
+
+	t.Run("no answer from the director", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			client := newClientOverTransport(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, errConnectionRefused
+			}))
+
+			_, err := client.Tasks().PollUntilComplete(context.Background(), 7, nil)
+
+			var waitErr *boshapi.TaskWaitError
+			require.ErrorAs(t, err, &waitErr)
+			assert.Equal(t, 7, waitErr.TaskID)
+
+			var transportErr *boshapi.TransportError
+			require.ErrorAs(t, err, &transportErr)
+			assert.Equal(t, "/tasks/7", transportErr.Path)
+			assert.False(t, boshapi.IsOutcomeUnknown(err), "a poll is a read")
+		})
+	})
 }
 
 func TestTaskListSendsVerbose2WithContextID(t *testing.T) {

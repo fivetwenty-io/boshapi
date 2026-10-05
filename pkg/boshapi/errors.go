@@ -320,8 +320,6 @@ var (
 
 	ErrConfigRequired           = errors.New("config is required")
 	ErrDirectorURLRequired      = errors.New("director URL is required")
-	ErrTaskTimeout              = errors.New("task polling timed out")
-	ErrTaskCancelled            = errors.New("task was cancelled")
 	ErrTaskFailed               = errors.New("task failed")
 	ErrStaticTokenCannotRefresh = errors.New("static token cannot be refreshed")
 	ErrSkipTLSOnlyInDev         = errors.New("skipTLS is only allowed in development environments")

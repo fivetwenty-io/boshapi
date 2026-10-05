@@ -211,3 +211,16 @@ func TestWithoutRetriesMarksTheContext(t *testing.T) {
 	assert.False(t, boshapi.RetriesDisabled(context.Background()))
 	assert.True(t, boshapi.RetriesDisabled(boshapi.WithoutRetries(context.Background())))
 }
+
+func TestTaskWaitErrorDropsOnlyOneTrailingPeriodFromTheCause(t *testing.T) {
+	t.Parallel()
+
+	ended := &boshapi.TaskWaitError{TaskID: 7, LastState: "processing", Err: errors.New("lost the director..")}
+	assert.Contains(t, ended.Error(), "because checking the task failed: lost the director.. The task was not cancelled")
+
+	single := &boshapi.TaskWaitError{TaskID: 7, LastState: "processing", Err: errors.New("lost the director.")}
+	assert.Contains(t, single.Error(), "because checking the task failed: lost the director. The task was not cancelled")
+
+	spaced := &boshapi.TaskWaitError{TaskID: 7, LastState: "processing", Err: errors.New("lost the director ")}
+	assert.Contains(t, spaced.Error(), "because checking the task failed: lost the director . The task was not cancelled")
+}
