@@ -3,7 +3,9 @@ package http
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -124,16 +126,29 @@ func newTransportWithRoots(cfg *boshapi.Config, loadRoots func() (*x509.CertPool
 	return transport, nil
 }
 
+// maxCACertExcerpt is the most of a CACert value that an error quotes.
+const maxCACertExcerpt = 120
+
 // addCACert adds the PEM text, or the PEM file whose path is given, to pool.
+// A value that holds a "-----BEGIN" marker anywhere is PEM text, so details
+// that tools such as openssl x509 -text write before the PEM do not turn it
+// into a path. Any other value is read as the path of a file.
 func addCACert(pool *x509.CertPool, caCert string) error {
 	pemData := []byte(caCert)
 
-	if !strings.HasPrefix(strings.TrimSpace(caCert), pemBlockPrefix) {
+	if !strings.Contains(caCert, pemBlockPrefix) {
 		data, err := os.ReadFile(caCert)
 		if err != nil {
-			return fmt.Errorf("%w: CACert does not start with %q, so it was read as the file path %q, "+
+			// The cause alone: a PathError repeats the whole value.
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				err = pathErr.Err
+			}
+
+			return fmt.Errorf("%w: CACert holds no %q marker, so it was read as the file path %s, "+
 				"which could not be read (%w); check that the path exists and is readable, "+
-				"or pass the certificate itself as PEM text", boshapi.ErrInvalidCACert, pemBlockPrefix, caCert, err)
+				"or pass the certificate itself as PEM text", boshapi.ErrInvalidCACert, pemBlockPrefix,
+				quoteExcerpt(caCert), err)
 		}
 
 		pemData = data
@@ -145,4 +160,14 @@ func addCACert(pool *x509.CertPool, caCert string) error {
 	}
 
 	return nil
+}
+
+// quoteExcerpt quotes the start of text, cut to maxCACertExcerpt bytes, so a
+// value that is not a path cannot flood an error message.
+func quoteExcerpt(text string) string {
+	if len(text) <= maxCACertExcerpt {
+		return fmt.Sprintf("%q", text)
+	}
+
+	return fmt.Sprintf("%q", strings.ToValidUTF8(text[:maxCACertExcerpt], "")+"...")
 }

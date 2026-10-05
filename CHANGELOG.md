@@ -73,6 +73,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - Building a client with no `CACert` now fails when the operating system's certificate roots cannot be loaded, and the error says so. Before, the client carried on with an empty set of roots, and every request then failed with an unknown-authority error that gave no hint of the cause. A client built with `SkipTLSVerify` set does not need the roots, so it still builds. A client with `CACert` set also still builds, because it can trust `CACert` alone, and it logs a warning through `Config.Logger` when there is one. The error is for a client that has neither, and it suggests setting `CACert`.
 
+- `CACert` is now read as PEM text when it holds a `-----BEGIN` marker anywhere, where it used to be read as PEM only when it started with one. PEM text with details before it, such as the output of `openssl x509 -text`, no longer fails as an unreadable file path. When a value is neither PEM nor a readable file, the error quotes only the first 120 bytes of it.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.
