@@ -39,7 +39,20 @@ func (c *errandsClient) List(ctx context.Context, deployment string) ([]boshapi.
 func (c *errandsClient) Run(ctx context.Context, deployment, errandName string, opts *boshapi.RunErrandOptions) (*boshapi.Task, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/errands/" + url.PathEscape(errandName) + "/runs"
 
-	resp, err := c.httpClient.Post(ctx, path, opts)
+	// The director raises a NoMethodError and answers 500 with an empty body
+	// when the request body is JSON null or lacks "instances", so the body
+	// is always an object that carries all three keys.
+	body := boshapi.RunErrandOptions{}
+
+	if opts != nil {
+		body = *opts
+	}
+
+	if body.Instances == nil {
+		body.Instances = []boshapi.ErrandInstance{}
+	}
+
+	resp, err := c.httpClient.Post(ctx, path, body)
 	if err != nil {
 		return nil, fmt.Errorf("running errand %s on %s: %w", errandName, deployment, err)
 	}

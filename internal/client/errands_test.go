@@ -2,6 +2,8 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 
@@ -47,4 +49,66 @@ func TestErrandsClient_Run(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 60, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+func TestRunErrandSendsHyphenatedKeys(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.Equal(t, `{"keep-alive":true,"when-changed":true,"instances":[]}`, string(body))
+
+		writeTaskRedirect(writer, 61)
+	})
+	defer cleanup()
+
+	task, err := client.Errands().Run(context.Background(), "cf", "smoke-tests", &boshapi.RunErrandOptions{
+		KeepAlive:   true,
+		WhenChanged: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 61, task.ID)
+}
+
+func TestRunErrandSendsInstanceFilters(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.Equal(t,
+			`{"keep-alive":false,"when-changed":false,"instances":[{"group":"smoke-tests","id":"0"}]}`,
+			string(body))
+
+		writeTaskRedirect(writer, 62)
+	})
+	defer cleanup()
+
+	task, err := client.Errands().Run(context.Background(), "cf", "smoke-tests", &boshapi.RunErrandOptions{
+		Instances: []boshapi.ErrandInstance{{Group: "smoke-tests", ID: "0"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 62, task.ID)
+}
+
+func TestRunErrandWithNilOptionsSendsAnObject(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		var decoded map[string]any
+
+		assert.NoError(t, json.Unmarshal(body, &decoded), "body %q must be a JSON object", body)
+		assert.Equal(t, `{"keep-alive":false,"when-changed":false,"instances":[]}`, string(body))
+
+		writeTaskRedirect(writer, 63)
+	})
+	defer cleanup()
+
+	task, err := client.Errands().Run(context.Background(), "cf", "smoke-tests", nil)
+	require.NoError(t, err)
+	assert.Equal(t, 63, task.ID)
 }
