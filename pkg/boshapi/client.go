@@ -48,7 +48,8 @@ type Config struct {
 	TokenURL string
 
 	// Optional configurations
-	// HTTPTimeout: timeout for individual HTTP requests.
+	// HTTPTimeout: timeout for one HTTP request, and for the director to start
+	// answering it. Zero means 60 seconds.
 	HTTPTimeout time.Duration
 	// RetryMax: maximum number of retries for transient failures (>=500, 429).
 	RetryMax int

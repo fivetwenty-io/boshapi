@@ -46,6 +46,7 @@ type TaskRedirectResponse struct {
 type Client struct {
 	baseURL      string
 	httpClient   *retryablehttp.Client
+	streamClient *http.Client
 	tokenManager auth.TokenManager
 	logger       Logger
 	debug        bool
@@ -86,6 +87,15 @@ func WithBasicAuth(username, password string) Option {
 	}
 }
 
+// WithClients makes the client send requests through the given HTTP clients,
+// so the director, discovery, and token requests share one TLS configuration.
+func WithClients(clients *Clients) Option {
+	return func(c *Client) {
+		c.httpClient.HTTPClient = clients.JSON
+		c.streamClient = clients.Stream
+	}
+}
+
 // WithRetryConfig configures the retry behavior for transient failures.
 func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Option {
 	return func(c *Client) {
@@ -105,7 +115,7 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 	retryClient.Logger = nil
 
 	// Don't follow redirects - we need to handle 302 task redirects manually.
-	retryClient.HTTPClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	retryClient.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
 
@@ -139,6 +149,12 @@ func NewClient(baseURL string, tokenManager auth.TokenManager, opts ...Option) *
 	}
 
 	return client
+}
+
+// StreamClient returns the HTTP client for long downloads. It shares the
+// transport of the request client but has no whole-request timeout.
+func (c *Client) StreamClient() *http.Client {
+	return c.streamClient
 }
 
 // Do executes an HTTP request with authentication and retry logic.

@@ -96,6 +96,9 @@ var (
 	// ErrDirectorInfoRequest is returned when the Director's /info endpoint
 	// used for UAA discovery responds with a non-200 status.
 	ErrDirectorInfoRequest = errors.New("director info request failed")
+	// ErrInvalidCACert is returned when Config.CACert is neither PEM text
+	// holding at least one certificate nor the path of a readable PEM file.
+	ErrInvalidCACert = errors.New("invalid CACert")
 )
 
 // IsNotFound checks if the error represents a not-found condition. It matches

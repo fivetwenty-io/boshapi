@@ -2,7 +2,6 @@ package boshclient
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/client"
+	boshhttp "github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
@@ -32,9 +32,15 @@ func New(ctx context.Context, config *boshapi.Config) (boshapi.Client, error) {
 
 	config.DirectorURL = directorURL
 
+	// One TLS-aware transport serves discovery, token, and director requests.
+	clients, err := boshhttp.NewClients(config)
+	if err != nil {
+		return nil, fmt.Errorf("building HTTP transport for director %s: %w", directorURL, err)
+	}
+
 	// If we need OAuth2 auth and don't have a token URL, discover the UAA endpoint
 	if needsOAuthDiscovery(config) && config.TokenURL == "" {
-		uaaURL, err := discoverUAAEndpoint(ctx, directorURL, config.SkipTLSVerify)
+		uaaURL, err := discoverUAAEndpoint(ctx, directorURL, clients.JSON)
 		if err != nil {
 			return nil, fmt.Errorf("discovering UAA endpoint: %w", err)
 		}
@@ -42,7 +48,7 @@ func New(ctx context.Context, config *boshapi.Config) (boshapi.Client, error) {
 		config.TokenURL = strings.TrimSuffix(uaaURL, "/") + "/oauth/token"
 	}
 
-	c, err := client.New(ctx, config)
+	c, err := client.NewWithClients(config, clients)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create client: %w", err)
 	}
@@ -56,9 +62,7 @@ func needsOAuthDiscovery(config *boshapi.Config) bool {
 }
 
 // discoverUAAEndpoint discovers the UAA endpoint from the Director's /info endpoint.
-func discoverUAAEndpoint(ctx context.Context, directorURL string, skipTLS bool) (string, error) {
-	httpClient := createDiscoveryHTTPClient(skipTLS)
-
+func discoverUAAEndpoint(ctx context.Context, directorURL string, httpClient *http.Client) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, directorURL+"/info", nil)
 	if err != nil {
 		return "", fmt.Errorf("creating request: %w", err)
@@ -101,21 +105,6 @@ func discoverUAAEndpoint(ctx context.Context, directorURL string, skipTLS bool) 
 	}
 
 	return uaaURL, nil
-}
-
-// createDiscoveryHTTPClient creates an HTTP client for UAA endpoint discovery.
-func createDiscoveryHTTPClient(skipTLS bool) *http.Client {
-	httpClient := &http.Client{
-		Timeout: boshapi.DefaultHTTPTimeout,
-	}
-
-	if skipTLS {
-		httpClient.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- Development use only
-		}
-	}
-
-	return httpClient
 }
 
 // NewWithToken creates a new client with a static access token.

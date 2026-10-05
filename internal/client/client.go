@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	nethttp "net/http"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
@@ -72,9 +73,9 @@ type Client struct {
 //  3. ClientID/Secret -> OAuth2 client_credentials via UAA
 //  4. Username/Password -> nil (basic auth is handled by the HTTP client)
 //  5. No credentials -> nil (unauthenticated)
-func createTokenManager(config *boshapi.Config) auth.TokenManager {
+func createTokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
 	if config.AccessToken != "" && config.ClientID != "" && config.ClientSecret != "" {
-		return createFallbackTokenManager(config)
+		return createFallbackTokenManager(config, httpClient)
 	}
 
 	if config.AccessToken != "" {
@@ -82,7 +83,7 @@ func createTokenManager(config *boshapi.Config) auth.TokenManager {
 	}
 
 	if config.ClientID != "" && config.ClientSecret != "" {
-		return createOAuth2TokenManager(config)
+		return createOAuth2TokenManager(config, httpClient)
 	}
 
 	// Username/Password uses HTTP Basic Auth directly on the HTTP client,
@@ -93,7 +94,7 @@ func createTokenManager(config *boshapi.Config) auth.TokenManager {
 
 // createFallbackTokenManager creates a token manager that tries the static
 // access token first, then falls back to OAuth2 client_credentials.
-func createFallbackTokenManager(config *boshapi.Config) auth.TokenManager {
+func createFallbackTokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
 	tokenURL := getTokenURL(config)
 
 	oauthConfig := &auth.OAuth2Config{
@@ -101,6 +102,7 @@ func createFallbackTokenManager(config *boshapi.Config) auth.TokenManager {
 		ClientID:     config.ClientID,
 		ClientSecret: config.ClientSecret,
 		Scopes:       []string{"bosh.admin"},
+		HTTPClient:   httpClient,
 	}
 
 	oauthManager := auth.NewOAuth2TokenManager(oauthConfig)
@@ -112,7 +114,7 @@ func createFallbackTokenManager(config *boshapi.Config) auth.TokenManager {
 }
 
 // createOAuth2TokenManager creates an OAuth2 client_credentials token manager for UAA.
-func createOAuth2TokenManager(config *boshapi.Config) auth.TokenManager {
+func createOAuth2TokenManager(config *boshapi.Config, httpClient *nethttp.Client) auth.TokenManager {
 	tokenURL := getTokenURL(config)
 
 	oauthConfig := &auth.OAuth2Config{
@@ -120,6 +122,7 @@ func createOAuth2TokenManager(config *boshapi.Config) auth.TokenManager {
 		ClientID:     config.ClientID,
 		ClientSecret: config.ClientSecret,
 		Scopes:       []string{"bosh.admin"},
+		HTTPClient:   httpClient,
 	}
 
 	return auth.NewOAuth2TokenManager(oauthConfig)
@@ -139,8 +142,8 @@ func getTokenURL(config *boshapi.Config) string {
 }
 
 // createHTTPClientOptions builds HTTP client options from config.
-func createHTTPClientOptions(config *boshapi.Config) []http.Option {
-	var httpOpts []http.Option
+func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []http.Option {
+	httpOpts := []http.Option{http.WithClients(clients)}
 
 	if config.Logger != nil {
 		httpOpts = append(httpOpts, http.WithLogger(&loggerAdapter{logger: config.Logger}))
@@ -187,11 +190,28 @@ func New(ctx context.Context, config *boshapi.Config) (*Client, error) {
 		return nil, ErrDirectorURLRequired
 	}
 
+	clients, err := http.NewClients(config)
+	if err != nil {
+		return nil, fmt.Errorf("building HTTP transport for director %s: %w", config.DirectorURL, err)
+	}
+
+	return NewWithClients(config, clients)
+}
+
+// NewWithClients creates a BOSH Director API client that sends every request,
+// including its token requests, through the given HTTP clients. Callers that
+// make requests before constructing the client, such as UAA discovery, pass
+// the same clients so that all requests share one transport.
+func NewWithClients(config *boshapi.Config, clients *http.Clients) (*Client, error) {
+	if config.DirectorURL == "" {
+		return nil, ErrDirectorURLRequired
+	}
+
 	// Create token manager based on available credentials.
-	tokenManager := createTokenManager(config)
+	tokenManager := createTokenManager(config, clients.JSON)
 
 	// Create HTTP client options.
-	httpOpts := createHTTPClientOptions(config)
+	httpOpts := createHTTPClientOptions(config, clients)
 
 	// Create HTTP client.
 	httpClient := http.NewClient(config.DirectorURL, tokenManager, httpOpts...)
@@ -215,8 +235,13 @@ func NewWithTokenManager(config *boshapi.Config, tokenManager auth.TokenManager)
 		return nil, ErrDirectorURLRequired
 	}
 
+	clients, err := http.NewClients(config)
+	if err != nil {
+		return nil, fmt.Errorf("building HTTP transport for director %s: %w", config.DirectorURL, err)
+	}
+
 	// Create HTTP client options.
-	httpOpts := createHTTPClientOptions(config)
+	httpOpts := createHTTPClientOptions(config, clients)
 
 	// Create HTTP client with the provided token manager.
 	httpClient := http.NewClient(config.DirectorURL, tokenManager, httpOpts...)
