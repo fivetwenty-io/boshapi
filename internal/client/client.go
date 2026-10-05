@@ -35,6 +35,7 @@ type Client struct {
 	deployments       boshapi.DeploymentsClient
 	instances         boshapi.InstancesClient
 	vms               boshapi.VMsClient
+	resources         boshapi.ResourcesClient
 	releases          boshapi.ReleasesClient
 	stemcells         boshapi.StemcellsClient
 	stemcellUploads   boshapi.StemcellUploadsClient
@@ -302,6 +303,11 @@ func (c *Client) VMs() boshapi.VMsClient {
 	return c.vms
 }
 
+// Resources implements boshapi.Client.Resources.
+func (c *Client) Resources() boshapi.ResourcesClient {
+	return c.resources
+}
+
 // Releases implements boshapi.Client.Releases.
 func (c *Client) Releases() boshapi.ReleasesClient {
 	return c.releases
@@ -442,6 +448,7 @@ func (c *Client) initializeResourceClients() {
 	c.deployments = NewDeploymentsClient(c.httpClient)
 	c.instances = NewInstancesClient(c.httpClient)
 	c.vms = NewVMsClient(c.httpClient)
+	c.resources = NewResourcesClient(c.httpClient)
 	c.releases = NewReleasesClient(c.httpClient)
 	c.stemcells = NewStemcellsClient(c.httpClient)
 	c.stemcellUploads = NewStemcellUploadsClient(c.httpClient)

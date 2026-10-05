@@ -43,8 +43,12 @@ type Client struct {
 	// never reuses a connection: net/http replays a GET that fails on a
 	// reused connection, below CheckRetry, and that replay could start a
 	// second task. It never replays a request on a fresh connection.
-	taskClient   *retryablehttp.Client
-	streamClient *http.Client
+	taskClient *retryablehttp.Client
+	// streamClient sends the downloads that return a long body. It has no
+	// whole-request timeout, so the request context bounds the body read.
+	// It retries only until the response headers arrive, because a body
+	// that has reached the caller cannot be taken back.
+	streamClient *retryablehttp.Client
 	// resolve returns the credentials a request carries. It is nil when
 	// the director takes no authentication.
 	resolve   auth.Resolver
@@ -76,8 +80,8 @@ func WithUserAgent(userAgent string) Option {
 // The client never follows a redirect, whatever CheckRedirect the given
 // clients carry, and it sends a GET that starts a director task through a
 // copy of the JSON client's transport that never reuses a connection. When
-// clients or its JSON client is nil, the client keeps the default JSON and
-// task clients that NewClient gave it.
+// clients, its JSON client, or its stream client is nil, the client keeps the
+// default JSON, task, or stream client that NewClient gave it.
 func WithClients(clients *Clients) Option {
 	return func(c *Client) {
 		if clients == nil {
@@ -90,14 +94,16 @@ func WithClients(clients *Clients) Option {
 			c.taskClient.HTTPClient = withoutConnectionReuse(jsonClient)
 		}
 
-		c.streamClient = withoutRedirects(clients.Stream)
+		if clients.Stream != nil {
+			c.streamClient.HTTPClient = withoutRedirects(clients.Stream)
+		}
 	}
 }
 
 // WithRetryConfig configures the retry behavior for transient failures.
 func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Option {
 	return func(c *Client) {
-		for _, retryClient := range []*retryablehttp.Client{c.httpClient, c.taskClient} {
+		for _, retryClient := range []*retryablehttp.Client{c.httpClient, c.taskClient, c.streamClient} {
 			retryClient.RetryMax = retryMax
 			retryClient.RetryWaitMin = retryWaitMin
 			retryClient.RetryWaitMax = retryWaitMax
@@ -113,12 +119,18 @@ func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Opt
 func NewClient(baseURL string, resolve auth.Resolver, opts ...Option) *Client {
 	jsonClient := withoutRedirects(retryablehttp.NewClient().HTTPClient)
 
+	// The default stream client shares the JSON client's transport and has
+	// no whole-request timeout.
+	downloadClient := *jsonClient
+	downloadClient.Timeout = 0
+
 	client := &Client{
-		baseURL:    baseURL,
-		httpClient: newRetryClient(jsonClient),
-		taskClient: newRetryClient(withoutConnectionReuse(jsonClient)),
-		resolve:    resolve,
-		userAgent:  "boshapi-client-go/1.0.0",
+		baseURL:      baseURL,
+		httpClient:   newRetryClient(jsonClient),
+		taskClient:   newRetryClient(withoutConnectionReuse(jsonClient)),
+		streamClient: newRetryClient(&downloadClient),
+		resolve:      resolve,
+		userAgent:    "boshapi-client-go/1.0.0",
 	}
 
 	for _, opt := range opts {
@@ -219,7 +231,7 @@ func (t reuseOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error)
 // StreamClient returns the HTTP client for long downloads. It shares the
 // transport of the request client but has no whole-request timeout.
 func (c *Client) StreamClient() *http.Client {
-	return c.streamClient
+	return c.streamClient.HTTPClient
 }
 
 // Do executes an HTTP request with authentication and retry logic.
@@ -514,17 +526,27 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 // on it, so the resend cannot repeat a change. When the refresh fails, the
 // error carries both the 401 and the reason the refresh failed.
 func (c *Client) resendWithNewToken(ctx context.Context, response *Response, req *Request, sent sentAuth) (*Response, error) {
-	apiErr := newAPIError(response.StatusCode, response.Body, req)
-
-	_, err := sent.tokens.RefreshToken(ctx, sent.token)
+	err := refreshRejectedToken(ctx, newAPIError(response.StatusCode, response.Body, req), sent)
 	if err != nil {
-		return response, fmt.Errorf("%w; the request was not resent, because refreshing the token failed: %w", apiErr, err)
+		return response, err
 	}
 
 	resend := *req
 	resend.isRetry = true
 
 	return c.Do(ctx, &resend)
+}
+
+// refreshRejectedToken asks the token manager to replace the token a 401
+// rejected. When the refresh fails, the error carries both the 401 and the
+// reason the refresh failed, and says the request was not resent.
+func refreshRejectedToken(ctx context.Context, rejected *boshapi.APIError, sent sentAuth) error {
+	_, err := sent.tokens.RefreshToken(ctx, sent.token)
+	if err != nil {
+		return fmt.Errorf("%w; the request was not resent, because refreshing the token failed: %w", rejected, err)
+	}
+
+	return nil
 }
 
 // handleRedirect reads the task ID from the Location header of a 302 answer

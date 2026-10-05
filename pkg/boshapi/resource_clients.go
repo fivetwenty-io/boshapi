@@ -1,6 +1,9 @@
 package boshapi
 
-import "context"
+import (
+	"context"
+	"io"
+)
 
 // DeploymentsClient provides access to deployment operations.
 type DeploymentsClient interface {
@@ -207,6 +210,21 @@ type ResurrectionClient interface {
 type CleanupClient interface {
 	Cleanup(ctx context.Context, req *CleanupRequest) (*Task, error)
 	DryRun(ctx context.Context, opts *CleanupDryRunOptions) (*CleanupDryRunResult, error)
+}
+
+// ResourcesClient provides access to the blobstore resources that the
+// director serves, such as the log bundle a log-fetch task produced.
+type ResourcesClient interface {
+	// Download sends GET /resources/{blobstoreID} and returns the body as it
+	// arrives, so a large resource is never held in memory. The caller must
+	// close the body. HTTPTimeout bounds the wait for the director's answer
+	// but not the transfer, so ctx bounds the body read: when ctx ends, the
+	// next Read fails. A non-2xx answer returns an *APIError that carries the
+	// director's own description. An answer that arrives before the body, such
+	// as a 503, is retried up to RetryMax times. Once the body has reached
+	// the caller nothing is retried, so a Read that fails midway returns the
+	// error and the caller starts the download again from the beginning.
+	Download(ctx context.Context, blobstoreID string) (io.ReadCloser, error)
 }
 
 // SSHClient provides access to SSH operations.

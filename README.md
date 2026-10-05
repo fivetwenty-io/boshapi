@@ -8,7 +8,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Features
 
-- Complete API coverage with 30 typed resource client interfaces (BOSH Director v283.1.8)
+- Complete API coverage with 31 typed resource client interfaces (BOSH Director v283.1.8)
 
 - Type-safe interfaces for every BOSH Director endpoint
 
@@ -29,7 +29,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 ## Overview
 
 boshapi provides a complete, type-safe Go client for all BOSH Director REST API
-endpoints, tracking BOSH Director v283.1.8. It covers 30 resource client
+endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client
 interfaces spanning deployments, releases, stemcells, configs, tasks, events,
 dynamic disks, and more. The library handles OAuth2 and Basic
 authentication, automatic UAA endpoint discovery, async task polling, retry with
@@ -47,8 +47,8 @@ The `Client` interface follows a composite hierarchy. At the top level, `Client`
 embeds `DirectorClient` (for `/info` and certificate expiry) and
 `ResourceClients`. `ResourceClients` composes seven domain-group interfaces, each
 grouping related resource clients. For example, `DeploymentOperationsClient`
-groups `DeploymentsClient`, `InstancesClient`, `VMsClient`, `ErrandsClient`,
-`CloudCheckClient`, `SnapshotsClient`, and `SSHClient`. This structure lets you
+groups `DeploymentsClient`, `InstancesClient`, `VMsClient`, `ResourcesClient`,
+`ErrandsClient`, `CloudCheckClient`, `SnapshotsClient`, and `SSHClient`. This structure lets you
 accept exactly the interface surface you need in function signatures, improving
 testability and reducing mock boilerplate.
 
@@ -145,6 +145,7 @@ graph TD
     DeploymentOps --> DeploymentsClient
     DeploymentOps --> InstancesClient
     DeploymentOps --> VMsClient
+    DeploymentOps --> ResourcesClient
     DeploymentOps --> ErrandsClient
     DeploymentOps --> CloudCheckClient
     DeploymentOps --> SnapshotsClient
@@ -459,6 +460,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `VMs()` | `VMsClient` | `List(ctx, deployment string) ([]VM, error)` |
 | | | `ListDetailed(ctx, deployment string) (*Task, error)` |
 | | | `DeleteVM(ctx, vmCID string) (*Task, error)` |
+| `Resources()` | `ResourcesClient` | `Download(ctx, blobstoreID string) (io.ReadCloser, error)` |
 | `Errands()` | `ErrandsClient` | `List(ctx, deployment string) ([]Errand, error)` |
 | | | `Run(ctx, deployment, errandName string, *RunErrandOptions) (*Task, error)` |
 | `CloudCheck()` | `CloudCheckClient` | `Scan(ctx, deployment string) (*Task, error)` |
@@ -1189,6 +1191,8 @@ the token it carried is replaced. The director rejects an unauthenticated
 request before it creates a task, so that resend is safe. The resend keeps the
 request's context ID and retry rules. A request sent with HTTP Basic or a
 static `AccessToken` is not resent.
+
+**Downloads** (`Resources().Download`) are plain reads, so an answer that arrives before the body, such as a 503, is retried like any other read. `HTTPTimeout` bounds the wait for the director's answer but not the transfer, so the context you pass bounds the body read, and when it ends the next `Read` fails. Once `Download` has returned, you hold the body and nothing is retried. A `Read` that fails midway returns the error with the number of bytes received, and you start the download again from the beginning. Close the body when you are done.
 
 **Token requests** to UAA are retried up to `RetryMax` times on dial errors,
 timeouts, and 5xx answers, because a token grant has no side effects.

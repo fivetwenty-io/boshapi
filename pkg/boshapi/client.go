@@ -109,6 +109,7 @@ type DeploymentOperationsClient interface {
 	Deployments() DeploymentsClient
 	Instances() InstancesClient
 	VMs() VMsClient
+	Resources() ResourcesClient
 	Errands() ErrandsClient
 	CloudCheck() CloudCheckClient
 	Snapshots() SnapshotsClient

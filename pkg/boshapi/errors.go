@@ -361,6 +361,9 @@ var (
 	// ErrDeploymentNameRequired is returned when Create is called with an
 	// empty deployment name.
 	ErrDeploymentNameRequired = errors.New("deployment name is required")
+	// ErrBlobstoreIDRequired is returned when Resources().Download is called
+	// with an empty blobstore ID, before any request is sent.
+	ErrBlobstoreIDRequired = errors.New("blobstore ID is required")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
