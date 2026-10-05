@@ -46,6 +46,9 @@ type Response struct {
 	baseURL string
 	// contextID is the context ID the request carried, or empty.
 	contextID string
+	// sent is the credentials the request carried, which no error or log
+	// line made from the body may repeat.
+	sent sentAuth
 }
 
 // maxTaskAnswerBody is the most of an unexpected answer's body that a
@@ -62,7 +65,9 @@ func (r *Response) RequireTask() (*boshapi.Task, error) {
 		return r.Task, nil
 	}
 
-	body := strings.TrimSpace(string(r.Body))
+	// The credentials are hidden before the cut, so one that the cut would
+	// have split is still matched in full.
+	body := r.sent.hide(strings.TrimSpace(string(r.Body)))
 	if len(body) > maxTaskAnswerBody {
 		body = strings.ToValidUTF8(body[:maxTaskAnswerBody], "")
 	}

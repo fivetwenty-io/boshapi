@@ -13,10 +13,12 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 )
 
-// maxStreamErrorBody is the most of an error answer's body that a streaming
-// request reads. A director's JSON error is far smaller, and anything larger
-// is cut to maxErrorDescription in the APIError anyway.
-const maxStreamErrorBody = 64 * 1024
+// maxErrorBody is the most of an error answer's body that the client reads
+// to build an APIError. A director's JSON error is far smaller, and the
+// description is cut to maxErrorDescription after the credentials are
+// hidden. Reading more than the description keeps matters, because a token
+// that straddles the cut would otherwise survive in part.
+const maxErrorBody = 64 * 1024
 
 // GetStream performs a GET whose body is handed back unread, for a download
 // that may be large or slow. The caller must close the returned body.
@@ -116,7 +118,7 @@ func (c *Client) streamFailure(
 		return nil, err
 	}
 
-	apiErr := newAPIError(response.StatusCode, response.Body, req)
+	apiErr := newAPIError(response.StatusCode, response.Body, req, sent)
 
 	// A 401 to a request that carried a bearer token refreshes the token and
 	// sends the request once more, as Do does.
@@ -135,12 +137,12 @@ func (c *Client) streamFailure(
 	return c.doStream(ctx, &resend)
 }
 
-// readFailure reads the answer that is not 2xx, up to maxStreamErrorBody
+// readFailure reads the answer that is not 2xx, up to maxErrorBody
 // bytes of its body, and closes the body.
 func (c *Client) readFailure(httpResp *http.Response, httpReq *retryablehttp.Request, req *Request) *Response {
 	// A body that cannot be read in full only shortens the director's
 	// description in the error, so the read error is not reported.
-	body, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxStreamErrorBody))
+	body, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))
 
 	closeErr := httpResp.Body.Close()
 	if closeErr != nil && c.logger != nil {

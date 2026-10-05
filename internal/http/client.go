@@ -16,6 +16,7 @@ import (
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
+	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/hashicorp/go-retryablehttp"
 )
@@ -263,13 +264,14 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, err
 	}
 
-	response, err := c.executeRequest(httpReq, req, state)
+	response, err := c.executeRequest(httpReq, req, state, sent)
 	if err != nil {
 		return nil, err
 	}
 
 	response.method, response.path, response.baseURL = req.Method, req.Path, c.baseURL
 	response.contextID = httpReq.Header.Get(contextIDHeader)
+	response.sent = sent
 
 	return c.handleResponse(ctx, response, req, sent)
 }
@@ -380,12 +382,25 @@ func (c *Client) prepareBody(req *Request) (io.Reader, error) {
 	return bytes.NewReader(bodyBytes), nil
 }
 
-// sentAuth records the bearer token a request carried and the manager that
-// issued it, so a 401 can ask that manager to replace exactly that token.
-// It is empty for a request sent with HTTP Basic or without credentials.
+// sentAuth records the credentials a request carried. For a bearer request
+// it holds the token and the manager that issued it, so a 401 can ask that
+// manager to replace exactly that token. For a request sent with HTTP Basic
+// it holds the username and password, which are used only to hide them in an
+// error. It is empty for a request sent without credentials.
 type sentAuth struct {
-	tokens auth.TokenManager
-	token  string
+	tokens   auth.TokenManager
+	token    string
+	username string
+	password string
+}
+
+// hide returns text with the credentials the request carried replaced by
+// redact.Hidden, because a director, or a proxy in front of it, that echoes
+// the request headers repeats them.
+func (s sentAuth) hide(text string) string {
+	text = redact.Bearer(text, s.token)
+
+	return redact.Basic(text, s.username, s.password)
 }
 
 // authenticate sets the Authorization header that req carries and returns
@@ -403,6 +418,8 @@ func (c *Client) authenticate(ctx context.Context, httpReq *retryablehttp.Reques
 	if creds.Tokens == nil {
 		if creds.Username != "" {
 			httpReq.SetBasicAuth(creds.Username, creds.Password)
+
+			return sentAuth{username: creds.Username, password: creds.Password}, nil
 		}
 
 		return sentAuth{}, nil
@@ -451,8 +468,11 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 }
 
 // executeRequest performs the actual HTTP request. A request that gets no
-// answer returns a *boshapi.TransportError.
-func (c *Client) executeRequest(httpReq *retryablehttp.Request, req *Request, state *requestState) (*Response, error) {
+// answer returns a *boshapi.TransportError. sent is what the request carried,
+// which the debug log of the answer must not repeat.
+func (c *Client) executeRequest(
+	httpReq *retryablehttp.Request, req *Request, state *requestState, sent sentAuth,
+) (*Response, error) {
 	if c.debug && c.logger != nil {
 		c.logRequest(httpReq)
 	}
@@ -490,7 +510,7 @@ func (c *Client) executeRequest(httpReq *retryablehttp.Request, req *Request, st
 	}
 
 	if c.debug && c.logger != nil {
-		c.logResponse(response)
+		c.logResponse(response, sent)
 	}
 
 	return response, nil
@@ -515,7 +535,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		return c.resendWithNewToken(ctx, response, req, sent)
 	}
 
-	return response, c.parseError(response, req)
+	return response, c.parseError(response, req, sent)
 }
 
 // resendWithNewToken answers a 401 to a request that carried a bearer token.
@@ -526,7 +546,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 // on it, so the resend cannot repeat a change. When the refresh fails, the
 // error carries both the 401 and the reason the refresh failed.
 func (c *Client) resendWithNewToken(ctx context.Context, response *Response, req *Request, sent sentAuth) (*Response, error) {
-	err := refreshRejectedToken(ctx, newAPIError(response.StatusCode, response.Body, req), sent)
+	err := refreshRejectedToken(ctx, newAPIError(response.StatusCode, response.Body, req, sent), sent)
 	if err != nil {
 		return response, err
 	}
@@ -659,14 +679,18 @@ const maxErrorDescription = 1024
 
 // parseError builds an APIError from an error response. The director's JSON
 // error shape is {"code": int, "description": string}. Any other body becomes
-// the description, trimmed and cut to maxErrorDescription bytes.
-func (c *Client) parseError(resp *Response, req *Request) error {
-	return newAPIError(resp.StatusCode, resp.Body, req)
+// the description, trimmed and cut to maxErrorDescription bytes. sent is what
+// the request carried, which the description must not repeat.
+func (c *Client) parseError(resp *Response, req *Request, sent sentAuth) error {
+	return newAPIError(resp.StatusCode, resp.Body, req, sent)
 }
 
 // newAPIError builds the APIError for an answer with the given status and
-// body, as parseError describes.
-func newAPIError(status int, respBody []byte, req *Request) *boshapi.APIError {
+// body, as parseError describes. A director, or a proxy in front of it, that
+// echoes the request headers repeats the bearer token or the Basic
+// credentials, so sent.hide replaces them in the description, before the
+// description is cut.
+func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *boshapi.APIError {
 	apiErr := &boshapi.APIError{
 		StatusCode: status,
 		Method:     req.Method,
@@ -682,12 +706,12 @@ func newAPIError(status int, respBody []byte, req *Request) *boshapi.APIError {
 	err := json.Unmarshal(respBody, &body)
 	if err == nil && (body.Code != 0 || body.Description != "") {
 		apiErr.Code = body.Code
-		apiErr.Description = body.Description
+		apiErr.Description = sent.hide(body.Description)
 
 		return apiErr
 	}
 
-	text := strings.TrimSpace(string(respBody))
+	text := sent.hide(strings.TrimSpace(string(respBody)))
 	if len(text) > maxErrorDescription {
 		text = strings.ToValidUTF8(text[:maxErrorDescription], "")
 	}
@@ -717,8 +741,9 @@ func (c *Client) logRequest(req *retryablehttp.Request) {
 	c.logger.Debug("HTTP Request", fields)
 }
 
-// logResponse logs HTTP response details.
-func (c *Client) logResponse(resp *Response) {
+// logResponse logs HTTP response details. A director that echoes the request
+// headers repeats the credentials in the body, so sent.hide replaces them.
+func (c *Client) logResponse(resp *Response, sent sentAuth) {
 	fields := map[string]interface{}{
 		"status_code": resp.StatusCode,
 		"body_size":   len(resp.Body),
@@ -731,7 +756,7 @@ func (c *Client) logResponse(resp *Response) {
 	fields["headers"] = headers
 
 	if len(resp.Body) > 0 && len(resp.Body) < 1000 {
-		fields["body"] = string(resp.Body)
+		fields["body"] = sent.hide(string(resp.Body))
 	}
 
 	c.logger.Debug("HTTP Response", fields)

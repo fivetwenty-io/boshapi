@@ -63,6 +63,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - `Configs().List` now sends `latest=true` or `latest=false` on every call, and a nil options value sends `latest=false`, which lists every version of every config. Set `ConfigListOptions.Latest` to get only the current configs.
 
+- A director error no longer repeats the credentials the request carried. A director, or a proxy in front of it, that echoes the request headers used to put the bearer token, or the `Basic` value with its base64 payload and the raw password, into the description of an `*APIError`, so the error text, a log line, or a `%+v` print could leak it. The client now replaces the token and its full `Bearer <token>` form, or the full `Basic <payload>` form, the payload, and the password, with `[REDACTED]` before it stores the description, for ordinary requests and for downloads. It also hides them in the body that `RequireTask` keeps in a `*TaskAnswerError`, and in the response body that the debug log prints.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

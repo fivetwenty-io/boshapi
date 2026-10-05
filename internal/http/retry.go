@@ -34,7 +34,7 @@ type requestState struct {
 	attempts atomic.Int32
 	// lastStatus and lastBody hold the director's answer to the last
 	// attempt that checkRetry sent again, with the body cut to
-	// maxErrorDescription bytes. checkRetry writes them and
+	// maxErrorBody bytes. checkRetry writes them and
 	// newTransportError reads them, both on the caller's goroutine.
 	lastStatus int
 	lastBody   []byte
@@ -112,13 +112,17 @@ func checkRetry(ctx context.Context, resp *http.Response, err error) (bool, erro
 	return false, nil
 }
 
-// recordAnswer keeps the status and the first maxErrorDescription bytes of
-// an answer that checkRetry is about to send again, so the error can still
-// name it if the caller's context ends during the backoff. It puts the body
-// back together, because the caller gets this response whole when the
-// retries run out.
+// recordAnswer keeps the status and the first maxErrorBody bytes of an
+// answer that checkRetry is about to send again, so the error can still name
+// it if the caller's context ends during the backoff. It keeps far more than
+// the description shows, because newAPIError hides the credentials first and
+// cuts afterwards, and a credential that the cut split would not match. It
+// puts the body back together, because the caller gets this response whole
+// when the retries run out.
 func (s *requestState) recordAnswer(resp *http.Response) {
-	prefix, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorDescription))
+	// A body that cannot be read in full only shortens the description, so
+	// the read error is not reported.
+	prefix, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 
 	resp.Body = struct {
 		io.Reader
@@ -198,7 +202,7 @@ func newTransportError(httpReq *http.Request, req *Request, state *requestState,
 
 	var lastAnswer *boshapi.APIError
 	if state.lastStatus != 0 {
-		lastAnswer = newAPIError(state.lastStatus, state.lastBody, req)
+		lastAnswer = newAPIError(state.lastStatus, state.lastBody, req, sentWith(httpReq))
 	}
 
 	return &boshapi.TransportError{
@@ -213,6 +217,22 @@ func newTransportError(httpReq *http.Request, req *Request, state *requestState,
 		LastAnswer: lastAnswer,
 		Err:        err,
 	}
+}
+
+// sentWith reads back the credentials the request carried from its
+// Authorization header, which is a bearer token, HTTP Basic, or absent.
+func sentWith(httpReq *http.Request) sentAuth {
+	token, found := strings.CutPrefix(httpReq.Header.Get("Authorization"), "Bearer ")
+	if found {
+		return sentAuth{token: token}
+	}
+
+	username, password, found := httpReq.BasicAuth()
+	if found {
+		return sentAuth{username: username, password: password}
+	}
+
+	return sentAuth{}
 }
 
 // urlErrorOp returns the Op that net/http gives a *url.Error for method,
