@@ -2,13 +2,6 @@ package constants
 
 import "time"
 
-// HTTP and network timeouts.
-const (
-	DefaultHTTPTimeout  = 30 * time.Second
-	ExtendedHTTPTimeout = 45 * time.Second
-	ShortHTTPTimeout    = 10 * time.Second
-)
-
 // Retry and concurrency limits.
 const (
 	DefaultRetryWaitMin  = 1 * time.Second
