@@ -71,6 +71,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - `Resources().Download` refuses the blobstore IDs `.` and `..`, with an error that names the ID, before it sends anything. A path of dots is read as the current or the parent path, so the request would have reached `/` instead of a resource.
 
+- Building a client with no `CACert` now fails when the operating system's certificate roots cannot be loaded, and the error says so. Before, the client carried on with an empty set of roots, and every request then failed with an unknown-authority error that gave no hint of the cause. A client built with `SkipTLSVerify` set does not need the roots, so it still builds. A client with `CACert` set also still builds, because it can trust `CACert` alone, and it logs a warning through `Config.Logger` when there is one. The error is for a client that has neither, and it suggests setting `CACert`.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

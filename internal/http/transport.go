@@ -58,8 +58,32 @@ func noRedirect(*http.Request, []*http.Request) error {
 // newTransport returns a transport cloned from http.DefaultTransport that
 // trusts the system roots plus cfg.CACert.
 func newTransport(cfg *boshapi.Config) (*http.Transport, error) {
-	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
+	return newTransportWithRoots(cfg, x509.SystemCertPool)
+}
+
+// newTransportWithRoots is newTransport with the loader of the system roots
+// given. When the loader fails and CACert is set, the transport trusts
+// CACert alone and cfg.Logger, if there is one, gets a warning, because a
+// director signed by a private CA needs nothing else. When the loader fails
+// and CACert is empty, the transport fails, so the operator sees why no
+// certificate is trusted instead of an unknown-authority error on every
+// request. The roots are not needed, and their failure is ignored, when
+// verification is switched off.
+func newTransportWithRoots(cfg *boshapi.Config, loadRoots func() (*x509.CertPool, error)) (*http.Transport, error) {
+	pool, rootsErr := loadRoots()
+	if rootsErr != nil {
+		if !cfg.SkipTLSVerify && cfg.CACert == "" {
+			return nil, fmt.Errorf("loading the system certificate roots failed (%w), so no certificate authority "+
+				"would be trusted for the director. Check the operating system's trust store, such as the "+
+				"ca-certificates package or the keychain, or set Config.CACert to the director's CA, or set "+
+				"Config.SkipTLSVerify for a test director", rootsErr)
+		}
+
+		// Nothing the loader returned alongside its error is trusted.
+		pool = nil
+	}
+
+	if pool == nil {
 		pool = x509.NewCertPool()
 	}
 
@@ -67,6 +91,13 @@ func newTransport(cfg *boshapi.Config) (*http.Transport, error) {
 		err := addCACert(pool, cfg.CACert)
 		if err != nil {
 			return nil, err
+		}
+
+		if rootsErr != nil && !cfg.SkipTLSVerify && cfg.Logger != nil {
+			cfg.Logger.Warn("loading the system certificate roots failed, so only CACert is trusted", map[string]interface{}{
+				"error": rootsErr.Error(),
+				"check": "the operating system's trust store, if the director's certificate is signed by a public CA",
+			})
 		}
 	}
 
