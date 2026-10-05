@@ -134,7 +134,9 @@ func (c *Client) streamFailure(
 	resend := *req
 	resend.isRetry = true
 
-	return c.doStream(ctx, &resend)
+	body, err := c.doStream(ctx, &resend)
+
+	return body, explainFreshTokenRejected(err)
 }
 
 // readFailure reads the answer that is not 2xx, up to maxErrorBody

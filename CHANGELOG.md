@@ -67,6 +67,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - The message of an `*APIError` no longer ends in a dangling colon. It leaves out `(code N)` when the director sent no code, and it leaves out the colon and description when the description is empty, so a bare 401 reads `BOSH director answered GET /deployments with HTTP 401`. A body that is cut to 1 KiB now ends in `…(truncated)`, so a reader can tell the director sent more.
 
+- When the director answers 401 to the single resend that follows a token refresh, the error now says that a freshly issued token was also rejected. It names the likely causes, which are that the UAA client lacks the authority the director requires, which is likelier now that the token request sends no scope, or that the director trusts a different UAA. The `*APIError` is still in the chain, so `errors.As` and `IsUnauthorized` work as before.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

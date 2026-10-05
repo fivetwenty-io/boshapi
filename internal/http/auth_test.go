@@ -328,3 +328,96 @@ func TestTokenRequestNeverFollowsARedirect(t *testing.T) {
 	assert.Equal(t, http.StatusFound, status)
 	assert.EqualValues(t, 1, hits.Load())
 }
+
+// requireFreshTokenRejected checks that err keeps its *boshapi.APIError and
+// explains a 401 that a freshly issued token drew.
+func requireFreshTokenRejected(t *testing.T, err error) {
+	t.Helper()
+
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
+	assert.True(t, boshapi.IsUnauthorized(err), "got %v", err)
+
+	msg := err.Error()
+	assert.Contains(t, msg, "HTTP 401")
+	assert.Contains(t, msg, "freshly issued token")
+	assert.Contains(t, msg, "authority")
+	assert.Contains(t, msg, "no scope")
+	assert.Contains(t, msg, "different UAA")
+}
+
+func TestASecond401AfterAFreshTokenExplainsWhy(t *testing.T) {
+	t.Parallel()
+
+	server, hits := countingServer(t, answerWith(http.StatusUnauthorized))
+	tokens := &rotatingTokens{current: rejectedToken, next: "gen-2"}
+	director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens}))
+
+	_, err := director.Get(context.Background(), "/deployments", nil)
+
+	requireFreshTokenRejected(t, err)
+	assert.EqualValues(t, 2, hits.Load(), "the 401 and one resend")
+}
+
+func TestASecond401AfterAFreshTokenExplainsWhyForADownload(t *testing.T) {
+	t.Parallel()
+
+	server, hits := countingServer(t, answerWith(http.StatusUnauthorized))
+	tokens := &rotatingTokens{current: rejectedToken, next: "gen-2"}
+	director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens}))
+
+	body, err := director.GetStream(context.Background(), "/resources/abc", nil)
+
+	require.Nil(t, body)
+	requireFreshTokenRejected(t, err)
+	assert.EqualValues(t, 2, hits.Load(), "the 401 and one resend")
+}
+
+func TestAFirst401OnlyReportsTheRejection(t *testing.T) {
+	t.Parallel()
+
+	server, _ := countingServer(t, answerWith(http.StatusUnauthorized))
+	director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Username: "admin", Password: "password"}))
+
+	_, err := director.Get(context.Background(), "/deployments", nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "freshly issued token", "no token was issued, so none was refused")
+}
+
+func TestAFailedRefreshGivesNoFreshTokenHint(t *testing.T) {
+	t.Parallel()
+
+	for name, call := range map[string]func(*boshhttp.Client) error{
+		"request": func(director *boshhttp.Client) error {
+			_, err := director.Get(context.Background(), "/deployments", nil)
+
+			return err
+		},
+		"download": func(director *boshhttp.Client) error {
+			body, err := director.GetStream(context.Background(), "/resources/abc", nil)
+			assert.Nil(t, body)
+
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server, hits := countingServer(t, answerWith(http.StatusUnauthorized))
+			tokens := &rotatingTokens{current: rejectedToken, err: errUAADown}
+			director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens}))
+
+			err := call(director)
+
+			require.ErrorIs(t, err, errUAADown)
+			assert.True(t, boshapi.IsUnauthorized(err), "the 401 stays in the chain, got %v", err)
+			assert.Contains(t, err.Error(), "refreshing the token failed")
+			assert.NotContains(t, err.Error(), "freshly issued token", "no token was issued, so none was refused")
+			assert.EqualValues(t, 1, hits.Load(), "the request was not resent")
+		})
+	}
+}

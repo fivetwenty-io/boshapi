@@ -554,7 +554,26 @@ func (c *Client) resendWithNewToken(ctx context.Context, response *Response, req
 	resend := *req
 	resend.isRetry = true
 
-	return c.Do(ctx, &resend)
+	resent, err := c.Do(ctx, &resend)
+
+	return resent, explainFreshTokenRejected(err)
+}
+
+// explainFreshTokenRejected adds the likely causes to a 401 that answers the
+// resend of a request, because the resend carried a token that was issued a
+// moment before. The *APIError stays in the chain for errors.As. Any other
+// error, and a nil error, is returned as it is.
+func explainFreshTokenRejected(err error) error {
+	var apiErr *boshapi.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnauthorized {
+		return err
+	}
+
+	return fmt.Errorf("%w; the resend carried a freshly issued token, and the director rejected that token too. "+
+		"Check that the UAA client has the authority the director requires, such as bosh.admin, which is "+
+		"likelier now that the token request asks for no scope and UAA grants only the client's own authorities. "+
+		"Also check that the director trusts the UAA that issued the token, because a director that trusts a "+
+		"different UAA rejects every token this one issues", err)
 }
 
 // refreshRejectedToken asks the token manager to replace the token a 401
