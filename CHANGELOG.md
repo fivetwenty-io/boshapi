@@ -65,6 +65,8 @@ These changes compile without edits, but the code now behaves differently, so re
 
 - A director error no longer repeats the credentials the request carried. A director, or a proxy in front of it, that echoes the request headers used to put the bearer token, or the `Basic` value with its base64 payload and the raw password, into the description of an `*APIError`, so the error text, a log line, or a `%+v` print could leak it. The client now replaces the token and its full `Bearer <token>` form, or the full `Basic <payload>` form, the payload, and the password, with `[REDACTED]` before it stores the description, for ordinary requests and for downloads. It also hides them in the body that `RequireTask` keeps in a `*TaskAnswerError`, and in the response body that the debug log prints.
 
+- The message of an `*APIError` no longer ends in a dangling colon. It leaves out `(code N)` when the director sent no code, and it leaves out the colon and description when the description is empty, so a bare 401 reads `BOSH director answered GET /deployments with HTTP 401`. A body that is cut to 1 KiB now ends in `…(truncated)`, so a reader can tell the director sent more.
+
 ### Breaking
 
 These changes fail to compile, or they change a type, so each one names its replacement.

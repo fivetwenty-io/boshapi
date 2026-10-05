@@ -224,3 +224,45 @@ func TestTaskWaitErrorDropsOnlyOneTrailingPeriodFromTheCause(t *testing.T) {
 	spaced := &boshapi.TaskWaitError{TaskID: 7, LastState: "processing", Err: errors.New("lost the director ")}
 	assert.Contains(t, spaced.Error(), "because checking the task failed: lost the director . The task was not cancelled")
 }
+
+func TestAPIErrorMessageHasNoDanglingPunctuation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		err  boshapi.APIError
+		want string
+	}{
+		"code and description": {
+			err:  boshapi.APIError{StatusCode: 409, Method: "PUT", Path: "/deployments/x", Code: 40000, Description: "jobs are locked"},
+			want: "BOSH director answered PUT /deployments/x with HTTP 409 (code 40000): jobs are locked",
+		},
+		"description without a code": {
+			err:  boshapi.APIError{StatusCode: 502, Method: "GET", Path: "/info", Description: "bad gateway"},
+			want: "BOSH director answered GET /info with HTTP 502: bad gateway",
+		},
+		"code without a description": {
+			err:  boshapi.APIError{StatusCode: 404, Method: "GET", Path: "/tasks/9", Code: 10000},
+			want: "BOSH director answered GET /tasks/9 with HTTP 404 (code 10000)",
+		},
+		"neither": {
+			err:  boshapi.APIError{StatusCode: 401, Method: "GET", Path: "/deployments"},
+			want: "BOSH director answered GET /deployments with HTTP 401",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, test.want, test.err.Error())
+		})
+	}
+}
+
+func TestAPIErrorFromAnEmptyBodyHasNoTrailingColon(t *testing.T) {
+	t.Parallel()
+
+	err := directorAnswers(t, http.StatusUnauthorized, "")
+
+	assert.Equal(t, "BOSH director answered GET /probe with HTTP 401", err.Error())
+}

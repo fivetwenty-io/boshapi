@@ -24,17 +24,30 @@ type APIError struct {
 	Code int `json:"code" yaml:"code"`
 	// Description is the director's description. When the body was not the
 	// director's JSON error shape, it holds the body, trimmed and cut to
-	// 1 KiB.
+	// 1 KiB. A body that was cut ends in "…(truncated)".
 	Description string `json:"description" yaml:"description"`
 	// Mutation is true when the request was not safe to resend: a POST,
 	// PUT, PATCH, or DELETE, or a GET that starts a director task.
 	Mutation bool `json:"-" yaml:"-"`
 }
 
-// Error implements the error interface.
+// Error implements the error interface. It leaves out the code when the
+// director sent none, and the description when it is empty, so the message
+// never ends in a dangling colon.
 func (e *APIError) Error() string {
-	return fmt.Sprintf("BOSH director answered %s %s with HTTP %d (code %d): %s",
-		e.Method, e.Path, e.StatusCode, e.Code, e.Description)
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "BOSH director answered %s %s with HTTP %d", e.Method, e.Path, e.StatusCode)
+
+	if e.Code != 0 {
+		fmt.Fprintf(&msg, " (code %d)", e.Code)
+	}
+
+	if e.Description != "" {
+		fmt.Fprintf(&msg, ": %s", e.Description)
+	}
+
+	return msg.String()
 }
 
 // TransportError reports a request that got no answer from the director:

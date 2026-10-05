@@ -677,6 +677,10 @@ func (c *Client) buildURL(path string, query map[string]string) (string, error) 
 // an HTML page.
 const maxErrorDescription = 1024
 
+// truncationMarker ends a description that was cut to maxErrorDescription
+// bytes, so a reader can tell the page was longer.
+const truncationMarker = "…(truncated)"
+
 // parseError builds an APIError from an error response. The director's JSON
 // error shape is {"code": int, "description": string}. Any other body becomes
 // the description, trimmed and cut to maxErrorDescription bytes. sent is what
@@ -713,7 +717,7 @@ func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *bosh
 
 	text := sent.hide(strings.TrimSpace(string(respBody)))
 	if len(text) > maxErrorDescription {
-		text = strings.ToValidUTF8(text[:maxErrorDescription], "")
+		text = strings.ToValidUTF8(text[:maxErrorDescription], "") + truncationMarker
 	}
 
 	apiErr.Description = text

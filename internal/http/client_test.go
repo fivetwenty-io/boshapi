@@ -375,8 +375,49 @@ func TestAPIErrorTruncatesAHugeNonJSONBody(t *testing.T) {
 	var apiErr *boshapi.APIError
 	require.True(t, errors.As(err, &apiErr))
 	assert.Equal(t, 0, apiErr.Code)
-	assert.Len(t, apiErr.Description, 1024)
+	assert.Equal(t, strings.Repeat("x", 1024)+"…(truncated)", apiErr.Description)
+	assert.Contains(t, err.Error(), "…(truncated)")
+}
+
+func TestAPIErrorKeepsABodyThatFitsWithoutAMarker(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadGateway)
+		writeString(t, writer, strings.Repeat("x", 1024))
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+
+	_, err := client.Get(context.Background(), "/info", nil)
+
+	var apiErr *boshapi.APIError
+	require.True(t, errors.As(err, &apiErr))
 	assert.Equal(t, strings.Repeat("x", 1024), apiErr.Description)
+}
+
+func TestLastAnswerOfATransportErrorMarksATruncatedBody(t *testing.T) {
+	t.Parallel()
+
+	server, _ := countingServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusServiceUnavailable)
+		writeString(t, writer, strings.Repeat("y", 5000))
+	})
+
+	director := boshhttp.NewClient(server.URL, nil,
+		boshhttp.WithRetryConfig(retriesForTests, 5*time.Second, 10*time.Second))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	_, err := director.Get(ctx, "/info", nil)
+
+	var transportErr *boshapi.TransportError
+
+	require.ErrorAs(t, err, &transportErr)
+	require.NotNil(t, transportErr.LastAnswer)
+	assert.Equal(t, strings.Repeat("y", 1024)+"…(truncated)", transportErr.LastAnswer.Description)
 }
 
 func TestExhaustedRetriesStillReturnAPIError(t *testing.T) {
