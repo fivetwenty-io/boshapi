@@ -1160,7 +1160,6 @@ if err != nil {
 |----------|---------|
 | `ErrConfigRequired` | Config struct was nil |
 | `ErrDirectorURLRequired` | DirectorURL field was empty |
-| `ErrTaskFailed` | Task completed with error state |
 | `ErrNoUAAEndpoint` | The director's `/info` names UAA but gives no URL for it |
 | `ErrInvalidAuthConfig` | `Config.Auth` is unknown, or `AuthDiscover` lacks client credentials or has other credentials set |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |

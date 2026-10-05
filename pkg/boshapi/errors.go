@@ -320,7 +320,6 @@ var (
 
 	ErrConfigRequired           = errors.New("config is required")
 	ErrDirectorURLRequired      = errors.New("director URL is required")
-	ErrTaskFailed               = errors.New("task failed")
 	ErrStaticTokenCannotRefresh = errors.New("static token cannot be refreshed")
 	ErrSkipTLSOnlyInDev         = errors.New("skipTLS is only allowed in development environments")
 	ErrNoUAAEndpoint            = errors.New("no UAA endpoint found in director info")

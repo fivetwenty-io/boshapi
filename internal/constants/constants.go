@@ -35,7 +35,6 @@ const (
 // Task polling.
 const (
 	DefaultTaskPollInterval = 2 * time.Second
-	QuickPollInterval       = 500 * time.Millisecond
 )
 
 // Task states.
