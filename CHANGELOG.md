@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.283.5] - 2026-10-06
+
 ### Behaviour changes
 
 These changes compile without edits, but the code now behaves differently, so read them before you upgrade.
