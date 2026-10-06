@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.283.6] - 2026-10-06
+
 ### Breaking
 
 - `Info.Features` now decodes the shape a real director sends, a map from the feature name to an object with a boolean `status` and an optional `extras` object. `Features` is now `map[string]Feature`, and `Feature` holds `Status` and `Extras`. Before, every feature read false against a real director.
