@@ -51,6 +51,12 @@ func TestGetInfo_Success(t *testing.T) {
 				"url": "https://uaa.example.com",
 			},
 		},
+		"features": map[string]interface{}{
+			"local_dns":     map[string]interface{}{"status": true, "extras": map[string]interface{}{"domain_name": "bosh"}},
+			"power_dns":     map[string]interface{}{"status": false, "extras": map[string]interface{}{"domain_name": "bosh"}},
+			"snapshots":     map[string]interface{}{"status": false},
+			"config_server": map[string]interface{}{"status": true, "extras": map[string]interface{}{"urls": []string{"https://10.0.0.6:8844"}}},
+		},
 	}
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
@@ -73,6 +79,13 @@ func TestGetInfo_Success(t *testing.T) {
 	assert.Equal(t, "warden_cpi", info.CPI)
 	assert.Equal(t, "uaa", info.UserAuthentication.Type)
 	assert.Equal(t, "https://uaa.example.com", info.UserAuthentication.Options.URL)
+
+	assert.True(t, info.Features.Enabled("local_dns"))
+	assert.True(t, info.Features.Enabled("config_server"))
+	assert.False(t, info.Features.Enabled("power_dns"))
+	assert.False(t, info.Features.Enabled("snapshots"))
+	assert.False(t, info.Features.Enabled("missing"))
+	assert.Equal(t, []any{"https://10.0.0.6:8844"}, info.Features["config_server"].Extras["urls"])
 }
 
 func TestGetCertificateExpiry_Success(t *testing.T) {

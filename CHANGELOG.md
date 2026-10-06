@@ -9,6 +9,12 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Breaking
+
+- `Info.Features` now decodes the shape a real director sends, a map from the feature name to an object with a boolean `status` and an optional `extras` object. `Features` is now `map[string]Feature`, and `Feature` holds `Status` and `Extras`. Before, every feature read false against a real director.
+
+- The `Features` struct fields `DNSEnabled`, `ConfigServer`, `LocalDNS`, `SNATEnabled`, and `CompiledPackageCache` are removed, along with the `ConfigServerStatus`, `LocalDNSStatus`, and `CPCStatus` types. Call `Features.Enabled(name)` with a name such as `local_dns`, `power_dns`, `snapshots`, `config_server`, `dns`, or `compiled_package_cache`, and read details from `Features[name].Extras`.
+
 ## [0.283.5] - 2026-10-06
 
 ### Behaviour changes

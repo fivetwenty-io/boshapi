@@ -24,30 +24,25 @@ type AuthOption struct {
 	URL string `json:"url"`
 }
 
-// Features represents enabled Director features.
-type Features struct {
-	DNSEnabled           bool               `json:"dns_enabled"`
-	ConfigServer         ConfigServerStatus `json:"config_server"`
-	LocalDNS             LocalDNSStatus     `json:"local_dns"`
-	SNATEnabled          bool               `json:"snapshots_enabled"`
-	CompiledPackageCache CPCStatus          `json:"compiled_package_cache"`
+// Features maps a Director feature name, such as "local_dns", "power_dns",
+// "snapshots", or "config_server", to its state. Older Directors also send
+// "dns" and "compiled_package_cache".
+type Features map[string]Feature
+
+// Feature is the state of one Director feature as /info reports it.
+type Feature struct {
+	// Status is true when the Director has the feature turned on.
+	Status bool `json:"status"`
+	// Extras holds feature-specific details, such as the "domain_name" of
+	// local_dns or the "urls" of config_server. It is nil when the Director
+	// sends none.
+	Extras map[string]any `json:"extras,omitempty"`
 }
 
-// ConfigServerStatus represents config server feature status.
-type ConfigServerStatus struct {
-	Enabled bool `json:"enabled"`
-}
-
-// LocalDNSStatus represents local DNS feature status.
-type LocalDNSStatus struct {
-	Enabled  bool `json:"enabled"`
-	Includes bool `json:"includes"`
-}
-
-// CPCStatus represents compiled package cache status.
-type CPCStatus struct {
-	Enabled  bool   `json:"enabled"`
-	Provider string `json:"provider"`
+// Enabled reports whether the named feature is present and has a true status.
+// It returns false for a name the Director did not send.
+func (f Features) Enabled(name string) bool {
+	return f[name].Status
 }
 
 // CertificateExpiry represents a certificate expiry entry from the Director.
