@@ -9,6 +9,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Fixed
+
+- `Configs().Get` now reads one config with `GET /configs/<id>`, escapes the ID in the path, decodes the single object the director answers with, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `GET /configs?id=<id>`, which the director's list route ignores, so the call failed or returned the wrong config.
+
 ## [0.283.6] - 2026-10-06
 
 ### Breaking

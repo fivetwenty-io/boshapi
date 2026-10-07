@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -48,17 +47,15 @@ func TestConfigsClient_Get(t *testing.T) {
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
-		assert.Equal(t, "/configs", req.URL.Path)
-		assert.Equal(t, "1", req.URL.Query().Get("id"))
+		assert.Equal(t, "/configs/1", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.ConfigEntry{
-			{
-				ID:      "1",
-				Name:    testConfigDefault,
-				Type:    testConfigTypeCloud,
-				Content: testConfigContentValue,
-			},
+		writeJSON(t, writer, boshapi.ConfigEntry{
+			ID:      "1",
+			Name:    testConfigDefault,
+			Type:    testConfigTypeCloud,
+			Content: testConfigContentValue,
 		})
 	})
 	defer cleanup()
@@ -71,6 +68,65 @@ func TestConfigsClient_Get(t *testing.T) {
 	assert.Equal(t, testConfigDefault, config.Name)
 	assert.Equal(t, testConfigTypeCloud, config.Type)
 	assert.Equal(t, testConfigContentValue, config.Content)
+}
+
+func TestConfigsClient_Get_EscapesID(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.ConfigEntry{ID: "a/b c?d"})
+	})
+	defer cleanup()
+
+	config, err := client.Configs().Get(context.Background(), "a/b c?d")
+	require.NoError(t, err)
+
+	assert.Equal(t, "/configs/a%2Fb%20c%3Fd", gotURI)
+	assert.Equal(t, "a/b c?d", config.ID)
+}
+
+func TestConfigsClient_Get_NotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/configs/7", req.URL.Path)
+
+		writer.WriteHeader(http.StatusNotFound)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Get(context.Background(), "7")
+	require.Error(t, err)
+
+	var notFound *boshapi.ConfigNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "7", notFound.ID)
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+}
+
+func TestConfigsClient_Get_OtherErrorIsNotConfigNotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Get(context.Background(), "7")
+	require.Error(t, err)
+
+	var notFound *boshapi.ConfigNotFoundError
+	assert.NotErrorAs(t, err, &notFound)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
 func TestConfigsClient_Create(t *testing.T) {
@@ -326,32 +382,6 @@ func TestCPIConfigsClient_Update(t *testing.T) {
 	ctx := context.Background()
 	err := client.CPIConfigs().Update(ctx, "cpi-config-yaml-content")
 	require.NoError(t, err)
-}
-
-func TestConfigsClient_Get_EmptyListIsConfigNotFound(t *testing.T) {
-	t.Parallel()
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, "/configs", req.URL.Path)
-
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.ConfigEntry{})
-	})
-	defer cleanup()
-
-	_, err := client.Configs().Get(context.Background(), "7")
-	require.Error(t, err)
-
-	var notFound *boshapi.ConfigNotFoundError
-	require.ErrorAs(t, err, &notFound)
-	assert.Equal(t, "7", notFound.ID)
-	assert.True(t, boshapi.IsNotFound(err))
-	assert.ErrorIs(t, err, boshapi.ErrNotFound)
-
-	var apiErr *boshapi.APIError
-	assert.False(t, errors.As(err, &apiErr), "the director sent no error status")
-	assert.Contains(t, err.Error(), "answered GET /configs with no config of ID")
-	assert.Contains(t, err.Error(), "Check")
 }
 
 // captureConfigListQuery lists configs with opts and returns the raw query
