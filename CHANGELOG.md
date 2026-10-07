@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.283.7] - 2026-10-07
+
 ### Breaking
 
 - `ConfigEntry.Teams` and `ConfigVersion.Teams` are replaced by `Team`, a string that is empty when the config belongs to no team. Before, the field was a `[]string` tagged `teams`, but the director sends a single `team` that is a string or null, so the team never decoded.
