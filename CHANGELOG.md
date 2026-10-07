@@ -9,6 +9,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Breaking
+
+- `ConfigEntry.Teams` and `ConfigVersion.Teams` are replaced by `Team`, a string that is empty when the config belongs to no team. Before, the field was a `[]string` tagged `teams`, but the director sends a single `team` that is a string or null, so the team never decoded.
+
 ### Fixed
 
 - `Configs().Get` now reads one config with `GET /configs/<id>`, escapes the ID in the path, decodes the single object the director answers with, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `GET /configs?id=<id>`, which the director's list route ignores, so the call failed or returned the wrong config.

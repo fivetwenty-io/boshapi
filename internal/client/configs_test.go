@@ -448,3 +448,64 @@ func TestConfigListOmitsNonPositiveLimit(t *testing.T) {
 
 	assert.NotContains(t, got, "limit")
 }
+
+func TestConfigEntry_DecodesTeam(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"a team", `{"id":"1","name":"default","type":"cloud","content":"x","team":"dev"}`, "dev"},
+		{"a null team", `{"id":"1","name":"default","type":"cloud","content":"x","team":null}`, ""},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Content-Type", "application/json")
+				_, err := io.WriteString(writer, testCase.body)
+				assert.NoError(t, err)
+			})
+			defer cleanup()
+
+			config, err := client.Configs().Get(context.Background(), "1")
+			require.NoError(t, err)
+			assert.Equal(t, testCase.want, config.Team)
+		})
+	}
+}
+
+func TestConfigVersion_DecodesTeam(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"a team", `[{"id":"1","type":"cloud","content":"x","team":"dev"}]`, "dev"},
+		{"a null team", `[{"id":"1","type":"cloud","content":"x","team":null}]`, ""},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Content-Type", "application/json")
+				_, err := io.WriteString(writer, testCase.body)
+				assert.NoError(t, err)
+			})
+			defer cleanup()
+
+			configs, err := client.CloudConfigs().Get(context.Background(), nil)
+			require.NoError(t, err)
+			require.Len(t, configs, 1)
+			assert.Equal(t, testCase.want, configs[0].Team)
+		})
+	}
+}
