@@ -19,11 +19,21 @@ type DeployedVariableEntry struct {
 	Version string `json:"version"`
 }
 
-// DeploymentConfig represents a config associated with a deployment.
+// DeploymentConfig links a deployment to a config that it uses. ID is the
+// deployment's ID, and Deployment is its name.
 type DeploymentConfig struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID         int                  `json:"id"`
+	Deployment string               `json:"deployment"`
+	Config     DeploymentConfigInfo `json:"config"`
+}
+
+// DeploymentConfigInfo identifies the config that a deployment uses. The
+// director sends the numeric ID of the config here, where Configs() reports
+// it as a string.
+type DeploymentConfigInfo struct {
+	ID   int    `json:"id"`
 	Type string `json:"type"`
+	Name string `json:"name"`
 }
 
 // DeploymentConfigListOptions represents options for listing deployment configs.

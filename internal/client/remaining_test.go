@@ -350,23 +350,24 @@ func TestDeploymentConfigsClient_List(t *testing.T) {
 		assert.Equal(t, "/deployment_configs", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.DeploymentConfig{
-			{
-				ID:   "1",
-				Name: testConfigDefault,
-				Type: testConfigTypeCloud,
-			},
-		})
+		_, _ = writer.Write([]byte(`[
+			{"id": 4, "deployment": "cf", "config": {"id": 12, "type": "cloud", "name": "default"}},
+			{"id": 5, "deployment": "diego", "config": {"id": 13, "type": "runtime", "name": "dns"}}
+		]`))
 	})
 	defer cleanup()
 
 	ctx := context.Background()
 	configs, err := client.DeploymentConfigs().List(ctx, nil)
 	require.NoError(t, err)
-	require.Len(t, configs, 1)
-	assert.Equal(t, "1", configs[0].ID)
-	assert.Equal(t, testConfigDefault, configs[0].Name)
-	assert.Equal(t, testConfigTypeCloud, configs[0].Type)
+	require.Len(t, configs, 2)
+	assert.Equal(t, 4, configs[0].ID)
+	assert.Equal(t, "cf", configs[0].Deployment)
+	assert.Equal(t, 12, configs[0].Config.ID)
+	assert.Equal(t, testConfigDefault, configs[0].Config.Name)
+	assert.Equal(t, testConfigTypeCloud, configs[0].Config.Type)
+	assert.Equal(t, "diego", configs[1].Deployment)
+	assert.Equal(t, 13, configs[1].Config.ID)
 }
 
 func TestDeploymentConfigsClient_List_SendsDeploymentNameInQuery(t *testing.T) {
