@@ -721,10 +721,6 @@ func (c *Client) buildURL(path string, query url.Values) (string, error) {
 	if len(query) > 0 {
 		q := parsedURL.Query()
 		for key, values := range query {
-			if len(values) == 0 {
-				continue
-			}
-
 			q[key] = append([]string(nil), values...)
 		}
 		parsedURL.RawQuery = q.Encode()
