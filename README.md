@@ -707,10 +707,14 @@ for _, p := range problems {
 }
 
 // Resolve all problems with chosen resolutions
-resolutions := make(map[string]string)
+// A nil value asks the director for the automatic resolution of that problem
+resolutions := make(map[string]*string)
 for _, p := range problems {
 	if len(p.Resolutions) > 0 {
-		resolutions[fmt.Sprintf("%d", p.ID)] = p.Resolutions[0].Name
+		name := p.Resolutions[0].Name
+		resolutions[fmt.Sprintf("%d", p.ID)] = &name
+	} else {
+		resolutions[fmt.Sprintf("%d", p.ID)] = nil
 	}
 }
 

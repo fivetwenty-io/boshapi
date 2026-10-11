@@ -99,7 +99,7 @@ func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 
 	ctx := context.Background()
 	task, err := client.CloudCheck().ResolveProblems(ctx, "cf", &boshapi.ResolveProblemsRequest{
-		Resolutions: map[string]string{"1": "recreate_vm"},
+		Resolutions: map[string]*string{"1": strPtr("recreate_vm")},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 102, task.ID)
@@ -131,14 +131,42 @@ func TestCloudCheckClient_ResolveWithTheNameOfAListedResolution(t *testing.T) {
 	problems, err := client.CloudCheck().ListProblems(context.Background(), "cf")
 	require.NoError(t, err)
 
-	answers := map[string]string{}
+	answers := map[string]*string{}
 	for _, problem := range problems {
-		answers[strconv.Itoa(problem.ID)] = problem.Resolutions[0].Name
+		answers[strconv.Itoa(problem.ID)] = &problem.Resolutions[0].Name
 	}
 
 	_, err = client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{Resolutions: answers})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"resolutions": map[string]any{"3": "recreate_vm"}}, body)
+}
+
+func strPtr(value string) *string {
+	return &value
+}
+
+// A nil answer goes out as JSON null, which the director reads as "use the
+// automatic resolution of the problem", the way bosh cck --auto does.
+func TestCloudCheckClient_ResolveProblemsSendsNullForTheAutomaticResolution(t *testing.T) {
+	t.Parallel()
+
+	var raw string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		raw = string(body)
+
+		writeTaskRedirect(writer, 121)
+	})
+	defer cleanup()
+
+	_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{
+		Resolutions: map[string]*string{"1": nil, "2": strPtr("ignore")},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"resolutions":{"1":null,"2":"ignore"}}`, raw)
 }
 
 func TestCloudCheckClient_ResolveProblemsSendsMaxInFlightOverrides(t *testing.T) {
@@ -154,7 +182,7 @@ func TestCloudCheckClient_ResolveProblemsSendsMaxInFlightOverrides(t *testing.T)
 	defer cleanup()
 
 	_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{
-		Resolutions:          map[string]string{"1": "recreate_vm"},
+		Resolutions:          map[string]*string{"1": strPtr("recreate_vm")},
 		MaxInFlightOverrides: map[string]string{"diego-cell": "2", "router": "50%"},
 	})
 	require.NoError(t, err)
@@ -177,7 +205,7 @@ func TestCloudCheckClient_ResolveProblemsOmitsEmptyOverrides(t *testing.T) {
 	defer cleanup()
 
 	_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{
-		Resolutions: map[string]string{"1": "ignore"},
+		Resolutions: map[string]*string{"1": strPtr("ignore")},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"resolutions": map[string]any{"1": "ignore"}}, body)

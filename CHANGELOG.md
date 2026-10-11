@@ -63,6 +63,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ScanAndFixRequest` and `ScanAndFixJob` no longer carry JSON tags, because `CloudCheck().ScanAndFix` builds its own body and nothing encodes them. Before, the tags `jobs`, `name`, and `indices` described a body that is never sent.
 
+- `ResolveProblemsRequest.Resolutions` is now a `map[string]*string`, where a nil value is sent as JSON null and asks the director to apply the automatic resolution of that problem, as `bosh cck --auto` does. Before, it was a `map[string]string`, so a caller could not ask for the automatic resolution, and an empty string made the director fail with "Cannot find '' resolution".
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

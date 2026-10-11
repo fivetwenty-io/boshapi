@@ -26,7 +26,11 @@ type Resolution struct {
 
 // ResolveProblemsRequest represents a request to resolve cloud check problems.
 type ResolveProblemsRequest struct {
-	Resolutions map[string]string `json:"resolutions"`
+	// Resolutions maps a problem ID, such as "4", to the name of the
+	// resolution to apply, such as "recreate_vm". A nil value is sent as JSON
+	// null, and the director then applies the automatic resolution of that
+	// problem.
+	Resolutions map[string]*string `json:"resolutions"`
 	// MaxInFlightOverrides maps an instance group name to the max_in_flight
 	// value, such as "2" or "50%", to use while resolving its problems.
 	MaxInFlightOverrides map[string]string `json:"max_in_flight_overrides,omitempty"`
