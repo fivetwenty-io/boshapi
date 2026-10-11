@@ -47,7 +47,6 @@ func TestParseVMDetailsReadsEveryKeyTheDirectorWrites(t *testing.T) {
 	assert.Equal(t, "vol-0f1e2d3c4b5a69788", first.DiskCID)
 	assert.Equal(t, []string{"vol-0f1e2d3c4b5a69788"}, first.DiskCIDs)
 	assert.False(t, first.Ignore)
-	assert.False(t, first.ResurrectionPaused)
 	assert.Equal(t, "2026-09-30T14:03:22Z", first.VMCreatedAt)
 	require.NotNil(t, first.Active)
 	assert.True(t, *first.Active)
@@ -92,7 +91,6 @@ func TestParseVMDetailsCopiesDiskCIDWhenDiskCIDsIsEmpty(t *testing.T) {
 	require.NotNil(t, vms[1].Active)
 	assert.False(t, *vms[1].Active)
 	assert.True(t, vms[1].Ignore)
-	assert.True(t, vms[1].ResurrectionPaused)
 }
 
 func TestParseVMDetailsLeavesDiskCIDsEmptyWhenThereIsNoDisk(t *testing.T) {

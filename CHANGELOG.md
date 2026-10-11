@@ -65,6 +65,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ScanAndFixJob.Indices`, an `[]int`, is replaced by `Instances`, a `[]string` that names each instance by index, such as `"0"`, or by instance ID. Before, the field could hold only numbers, but the director also accepts an instance ID there and its resurrector sends IDs, so a caller could not scan an instance by ID.
 
+- `Instance.ResurrectionPaused` and `VMDetails.ResurrectionPaused` are removed. Before, they were tagged `resurrection_paused`, but the director dropped that column from its instances table and sends no such key for an instance or a VM, so both fields were always false and invited a per-instance reading the director no longer has. Use `Resurrection().Get` for the global state.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
