@@ -842,6 +842,11 @@ func TestConfigDiffsReturnTheErrorTheDirectorReports(t *testing.T) {
 			require.Error(t, err)
 			assert.Nil(t, diff)
 			assert.Contains(t, err.Error(), "Unable to diff config: boom")
+
+			var diffErr *boshapi.DiffError
+			require.ErrorAs(t, err, &diffErr)
+			assert.Equal(t, "Unable to diff config: boom", diffErr.Message)
+			assert.Equal(t, testCase.name+" config", strings.ToLower(diffErr.Target))
 		})
 	}
 }

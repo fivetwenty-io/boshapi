@@ -597,6 +597,13 @@ azs:
 ...`
 
 diff, err := cli.CloudConfigs().Diff(ctx, newConfig, nil)
+
+// A diff the director cannot compute comes back as a *DiffError. Its text is
+// the first line of the director's message, and Message holds all of it.
+var diffErr *boshapi.DiffError
+if errors.As(err, &diffErr) {
+	log.Fatalf("the director rejected the config: %s", diffErr.Message)
+}
 if err != nil {
 	log.Fatal(err)
 }

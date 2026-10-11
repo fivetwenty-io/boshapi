@@ -31,8 +31,6 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.
 
-- `DeploymentDiff` has a new `Error` field that holds the message the director sends when it cannot compute a diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
-
 - `ResolveProblemsRequest.MaxInFlight`, a string, is replaced by `MaxInFlightOverrides`, a `map[string]string` from an instance group name to its `max_in_flight` value, such as `"2"` or `"50%"`. Before, the field held one value for the whole deployment, which the director never read.
 
 - `CreateLinkRequest.LinkConsumerID` is replaced by `ConsumerName`, the name of the external consumer, and the struct no longer carries JSON tags because it encodes itself. `LinkProviderID` is still a string. Before, the request named the consumer by an ID, which the director has no field for.
@@ -57,8 +55,6 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CreateEventRequest` no longer has the `User` and `TaskID` fields. Before, they were sent as `user` and `task`, but the director ignores both, taking the user from the caller's token and never reading a task, so a value set there was lost.
 
-- `ConfigDiff` has a new `Error` field that holds the message the director sends when it cannot compute a config diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
-
 - `CloudConfigListOptions.Latest`, `RuntimeConfigListOptions.Latest`, `CPIConfigListOptions.Latest`, and `CPIConfigListOptions.Name` are removed. Before, they were sent as `latest` and `name` query parameters, but the director reads no `latest` on these routes and no `name` on the CPI route, so setting them changed nothing. Use `Limit: 1` for the current config.
 
 - `ScanAndFixRequest` and `ScanAndFixJob` no longer carry JSON tags, because `CloudCheck().ScanAndFix` builds its own body and nothing encodes them. Before, the tags `jobs`, `name`, and `indices` described a body that is never sent.
@@ -75,7 +71,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.NoRedact` is true. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
 
-- `Deployments().Diff` now returns an error that carries the director's message when the answer holds an `error` field, and returns no diff. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
+- `Deployments().Diff` now returns a `*DiffError` when the answer holds an `error` field, and returns no diff. `Error()` gives the first line of the director's message, and the `Message` field keeps the full text, including the Ruby backtrace the director appends, so a caller can test for the failure with `errors.As`. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 - `CloudCheck().ResolveProblems` now sends the per-group limits as `max_in_flight_overrides`, an object from instance group name to value, and sends nothing when the map is empty. Before, it sent a single `max_in_flight` string, which the director ignores, so the limit never applied.
 
@@ -117,7 +113,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Diff` and `RuntimeConfigs().Diff` now send `DiffOptions.Name` as the `name` query parameter, so the diff compares against the config of that name. Before, `DiffOptions` had no name and the director compared every diff against the config named `default`. The CPI and deployment diffs ignore the name, as the director reads none there.
 
-- `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return an error that carries the director's message when the answer holds an `error` field, and return no diff. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
+- `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return a `*DiffError` when the answer holds an `error` field, and return no diff. `Error()` gives the first line of the director's message and the `Message` field holds the full text. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 - `Releases().Get` now decodes everything the director sends for a version. A `ReleaseJob` has `BlobstoreID`, `Consumes`, and `Provides`, and a `ReleasePackage` has `BlobstoreID` and `CompiledPackages`, a list of the new `CompiledPackage` type with the stemcell, SHA1, and blobstore ID of each compiled package. A `ReleaseJob` also has `Packages`, the names of the packages a job uses, which the director sends when no version is given. Before, the types dropped these fields, so a caller could not find a blobstore ID or a compiled package.
 

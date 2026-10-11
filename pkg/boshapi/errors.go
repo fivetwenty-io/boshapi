@@ -456,6 +456,27 @@ func (e *InstanceNotFoundError) Is(target error) bool {
 	return target == ErrNotFound
 }
 
+// DiffError reports a diff that the director could not compute. The director
+// answers such a diff with HTTP 200 and a body that holds an empty diff and an
+// error message, which for a deployment ends with the Ruby backtrace of the
+// failure. Deployments().Diff and the Diff methods of CloudConfigs(),
+// RuntimeConfigs(), and CPIConfigs() return it, and callers test for it with
+// errors.As.
+type DiffError struct {
+	// Target names what was diffed, such as "deployment cf" or "cloud config".
+	Target string
+	// Message is the whole text the director sent, backtrace included.
+	Message string
+}
+
+// Error implements the error interface. It gives the first line of the
+// director's message and leaves the backtrace in Message.
+func (e *DiffError) Error() string {
+	first, _, _ := strings.Cut(strings.TrimSpace(e.Message), "\n")
+
+	return fmt.Sprintf("diffing %s: the director could not compute the diff: %s", e.Target, strings.TrimSpace(first))
+}
+
 // ReleaseJobNotFoundError reports that the director answered GET /jobs with
 // HTTP 404, which means it has no release with that name, or the release has
 // no job with that name and fingerprint. The director sends an empty body for

@@ -260,17 +260,23 @@ func diffConfig(
 		return nil, fmt.Errorf("diffing %s: %w", label, err)
 	}
 
-	var diff boshapi.ConfigDiff
+	// The director reports a diff it cannot compute with a 200 whose body
+	// holds an error message, so the message is read here and never reaches
+	// the caller as part of a diff.
+	var answer struct {
+		boshapi.ConfigDiff
+		Error string `json:"error"`
+	}
 
-	if err := json.Unmarshal(resp.Body, &diff); err != nil {
+	if err := json.Unmarshal(resp.Body, &answer); err != nil {
 		return nil, fmt.Errorf("parsing %s diff: %w", label, err)
 	}
 
-	if diff.Error != "" {
-		return nil, fmt.Errorf("diffing %s: %w: %s", label, errDirectorDiff, diff.Error)
+	if answer.Error != "" {
+		return nil, &boshapi.DiffError{Target: label, Message: answer.Error}
 	}
 
-	return &diff, nil
+	return &answer.ConfigDiff, nil
 }
 
 // diffQuery returns the query of a config diff. The director redacts unless

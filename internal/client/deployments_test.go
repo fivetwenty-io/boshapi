@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -335,6 +336,29 @@ func TestDeploymentsClient_DiffReturnsTheDirectorsError(t *testing.T) {
 	assert.Nil(t, diff)
 	assert.Contains(t, err.Error(), "Unable to diff manifest: bad yaml")
 	assert.Contains(t, err.Error(), "cf")
+}
+
+func TestDeploymentsClient_DiffErrorIsTypedAndKeepsTheBacktraceOutOfItsText(t *testing.T) {
+	t.Parallel()
+
+	const message = "Unable to diff manifest: #<Psych::SyntaxError: bad yaml>\n/var/vcap/packages/director/lib/x.rb:12:in `parse'\n/var/vcap/y.rb:3"
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(writer).Encode(map[string]any{"diff": []any{}, "error": message})
+	})
+	defer cleanup()
+
+	diff, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", nil)
+	assert.Nil(t, diff)
+
+	var diffErr *boshapi.DiffError
+	require.ErrorAs(t, err, &diffErr)
+	assert.Equal(t, message, diffErr.Message)
+	assert.Equal(t, "deployment cf", diffErr.Target)
+	assert.NotContains(t, err.Error(), "\n")
+	assert.NotContains(t, err.Error(), "x.rb")
+	assert.Contains(t, err.Error(), "Unable to diff manifest: #<Psych::SyntaxError: bad yaml>")
 }
 
 func TestDeploymentsClient_Diff(t *testing.T) {
