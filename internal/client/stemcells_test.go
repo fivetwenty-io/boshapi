@@ -289,7 +289,9 @@ func TestStemcellsClient_UploadFileRefusesAnUnusableBody(t *testing.T) {
 }
 
 // TestStemcellsClient_UploadFileIsSentOnceWhateverFails pins the client's
-// retry layer for a streamed body, with retries switched on.
+// retry layer for a streamed body, with retries switched on. The answered
+// statuses pin the rule that a mutation the director saw is never resent,
+// and the refused dial pins the rule that a streamed body is never retried.
 func TestStemcellsClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
 	t.Parallel()
 
@@ -317,6 +319,14 @@ func TestStemcellsClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
 		assert.True(t, apiErr.Mutation)
 		assert.EqualValues(t, 1, hits.Load(), "status %d: the upload was sent more than once", status)
 	}
+
+	source := &countingReader{reader: strings.NewReader("tarball")}
+
+	_, err := unreachableRetryingClient(t).Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+		Body: source,
+		Size: int64(len("tarball")),
+	})
+	assertUploadWasOneUnsentAttempt(t, err, source)
 }
 
 func TestStemcellsClient_UploadFileDirectorErrorNamesTheUpload(t *testing.T) {

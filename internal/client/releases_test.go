@@ -474,7 +474,9 @@ func TestReleasesClient_UploadFileRefusesAnUnusableBody(t *testing.T) {
 }
 
 // TestReleasesClient_UploadFileIsSentOnceWhateverFails pins the client's
-// retry layer for a streamed body, with retries switched on.
+// retry layer for a streamed body, with retries switched on. The answered
+// statuses pin the rule that a mutation the director saw is never resent,
+// and the refused dial pins the rule that a streamed body is never retried.
 func TestReleasesClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
 	t.Parallel()
 
@@ -502,6 +504,14 @@ func TestReleasesClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
 		assert.True(t, apiErr.Mutation)
 		assert.EqualValues(t, 1, hits.Load(), "status %d: the upload was sent more than once", status)
 	}
+
+	source := &countingReader{reader: strings.NewReader("tarball")}
+
+	_, err := unreachableRetryingClient(t).Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+		Body: source,
+		Size: int64(len("tarball")),
+	})
+	assertUploadWasOneUnsentAttempt(t, err, source)
 }
 
 func TestReleasesClient_UploadFileDirectorErrorNamesTheUpload(t *testing.T) {

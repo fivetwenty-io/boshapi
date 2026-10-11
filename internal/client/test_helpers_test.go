@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -104,4 +107,60 @@ func setupRetryingTestClient(t *testing.T, handler http.HandlerFunc) (*Client, f
 	require.NoError(t, err)
 
 	return client, server.Close
+}
+
+// countingReader counts the bytes read from it and the calls to Read.
+type countingReader struct {
+	reader io.Reader
+	read   atomic.Int64
+	calls  atomic.Int32
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	c.calls.Add(1)
+
+	n, err := c.reader.Read(p)
+	c.read.Add(int64(n))
+
+	return n, err //nolint:wrapcheck // a test reader passes the error through
+}
+
+// unreachableRetryingClient returns a client with retries switched on whose
+// director URL nothing listens on, so every dial is refused.
+func unreachableRetryingClient(t *testing.T) *Client {
+	t.Helper()
+
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	addr := listener.Addr().String()
+	require.NoError(t, listener.Close())
+
+	client, err := New(context.Background(), &boshapi.Config{
+		DirectorURL:  "http://" + addr,
+		AccessToken:  "test-token",
+		RetryMax:     3,
+		RetryWaitMin: time.Millisecond,
+		RetryWaitMax: time.Millisecond,
+	})
+	require.NoError(t, err)
+
+	return client
+}
+
+// assertUploadWasOneUnsentAttempt checks the error of an upload whose dial
+// was refused. A refused dial is the one failure after which a plain
+// mutation may be sent again, because the director never saw it, so only
+// the rule for a streamed body holds the upload to one attempt, and the
+// reader must not have been read.
+func assertUploadWasOneUnsentAttempt(t *testing.T, err error, source *countingReader) {
+	t.Helper()
+
+	var transport *boshapi.TransportError
+
+	require.ErrorAs(t, err, &transport)
+	assert.Equal(t, 1, transport.Attempts, "the upload was retried")
+	assert.False(t, transport.Sent)
+	assert.Zero(t, source.read.Load(), "the reader was read although nothing was sent")
+	assert.Zero(t, source.calls.Load(), "Read was called although nothing was sent")
 }

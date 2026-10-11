@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -289,43 +291,112 @@ func TestPostStreamStopsReadingWhenTheDirectorAnswersEarly(t *testing.T) {
 	assert.Equal(t, callsAtReturn, source.calls)
 }
 
+// refusingFirstDial returns a stream client whose first dial is refused, as
+// when the director is restarting, and whose later dials connect. A mutation
+// whose first dial fails may be retried, because the director never saw it,
+// so only the stream's own no-retry rule keeps a second attempt from
+// reading the caller's reader.
+func refusingFirstDial() *http.Client {
+	var (
+		dials  atomic.Int32
+		dialer net.Dialer
+	)
+
+	return &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if dials.Add(1) == 1 {
+				return nil, &net.OpError{Op: "dial", Net: network, Err: syscall.ECONNREFUSED}
+			}
+
+			return dialer.DialContext(ctx, network, addr)
+		},
+	}}
+}
+
 // TestPostStreamIsNeverResent pins that a stream is sent at most once,
-// whatever fails and however many retries the client allows.
+// whatever fails and however many retries the client allows. The cases that
+// fail after the director saw the request also pin the rule that a mutation
+// is never resent once it was sent. The refused first dial is the case only
+// the stream's no-retry rule covers, and it leaves the reader untouched.
 func TestPostStreamIsNeverResent(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte(strings.Repeat("z", 4096))
 
-	tests := map[string]func(http.ResponseWriter, *http.Request){
-		"503 after the body": func(writer http.ResponseWriter, req *http.Request) {
-			_, _ = io.Copy(io.Discard, req.Body)
-			writer.WriteHeader(http.StatusServiceUnavailable)
+	tests := map[string]struct {
+		handler         func(http.ResponseWriter, *http.Request)
+		refuseFirstDial bool
+		wantHits        int32
+		wantRead        int64
+	}{
+		"503 after the body": {
+			handler: func(writer http.ResponseWriter, req *http.Request) {
+				_, _ = io.Copy(io.Discard, req.Body)
+				writer.WriteHeader(http.StatusServiceUnavailable)
+			},
+			wantHits: 1,
+			wantRead: int64(len(payload)),
 		},
-		"429 after the body": func(writer http.ResponseWriter, req *http.Request) {
-			_, _ = io.Copy(io.Discard, req.Body)
-			writer.WriteHeader(http.StatusTooManyRequests)
+		"429 after the body": {
+			handler: func(writer http.ResponseWriter, req *http.Request) {
+				_, _ = io.Copy(io.Discard, req.Body)
+				writer.WriteHeader(http.StatusTooManyRequests)
+			},
+			wantHits: 1,
+			wantRead: int64(len(payload)),
 		},
-		"connection dropped mid-body": func(writer http.ResponseWriter, req *http.Request) {
-			_, _ = io.ReadFull(req.Body, make([]byte, 100))
+		"connection dropped mid-body": {
+			handler: func(writer http.ResponseWriter, req *http.Request) {
+				_, _ = io.ReadFull(req.Body, make([]byte, 100))
 
-			conn, _, err := writer.(http.Hijacker).Hijack() //nolint:forcetypeassert // httptest servers hijack
-			if err == nil {
-				_ = conn.Close()
-			}
+				conn, _, err := writer.(http.Hijacker).Hijack() //nolint:forcetypeassert // httptest servers hijack
+				if err == nil {
+					_ = conn.Close()
+				}
+			},
+			wantHits: 1,
+			wantRead: -1,
+		},
+		"first dial refused": {
+			handler:         answerWithTask,
+			refuseFirstDial: true,
+			wantHits:        0,
+			wantRead:        0,
 		},
 	}
 
-	for name, handler := range tests {
+	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			server, hits := countingServer(t, handler)
+			server, hits := countingServer(t, tt.handler)
 			source := &countingReader{reader: bytes.NewReader(payload)}
 
-			_, err := fastRetries(server.URL).PostStream(context.Background(), "/stemcells", nil,
+			var opts []boshhttp.Option
+			if tt.refuseFirstDial {
+				opts = append(opts, boshhttp.WithClients(&boshhttp.Clients{Stream: refusingFirstDial()}))
+			}
+
+			_, err := fastRetries(server.URL, opts...).PostStream(context.Background(), "/stemcells", nil,
 				tarballType, source, int64(len(payload)))
 			require.Error(t, err)
-			assert.EqualValues(t, 1, hits.Load(), "the director saw the upload more than once")
+			assert.Equal(t, tt.wantHits, hits.Load(), "the director saw the upload more than once")
+
+			switch {
+			case tt.wantRead == 0:
+				assert.Zero(t, source.read.Load(), "the reader was read for a request that was never sent")
+				assert.Zero(t, source.opens.Load(), "Read was called for a request that was never sent")
+			case tt.wantRead > 0:
+				assert.Equal(t, tt.wantRead, source.read.Load(), "the reader was not read exactly once")
+				assert.Positive(t, source.opens.Load())
+			default:
+				assert.LessOrEqual(t, source.read.Load(), int64(len(payload)))
+			}
+
+			var transport *boshapi.TransportError
+			if errors.As(err, &transport) {
+				assert.Equal(t, 1, transport.Attempts)
+			}
 		})
 	}
 }
@@ -348,6 +419,8 @@ func TestPostStreamIsNotRetriedAfterADialFailure(t *testing.T) {
 	assert.Equal(t, 1, transport.Attempts)
 	assert.False(t, transport.Sent)
 	assert.True(t, transport.Mutation)
+	assert.Zero(t, source.read.Load(), "the reader was read although nothing was sent")
+	assert.Zero(t, source.opens.Load(), "Read was called although nothing was sent")
 }
 
 // TestPostStreamIsNotResentAfterA401 pins that a 401 to a stream replaces
