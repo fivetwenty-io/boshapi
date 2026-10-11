@@ -61,7 +61,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ScanAndFixRequest` and `ScanAndFixJob` no longer carry JSON tags, because `CloudCheck().ScanAndFix` builds its own body and nothing encodes them. Before, the tags `jobs`, `name`, and `indices` described a body that is never sent.
 
-- `ResolveProblemsRequest.Resolutions` is now a `map[string]*string`, where a nil value is sent as JSON null and asks the director to apply the automatic resolution of that problem, as `bosh cck --auto` does. Before, it was a `map[string]string`, so a caller could not ask for the automatic resolution, and an empty string made the director fail with "Cannot find '' resolution".
+- `ResolveProblemsRequest.Resolutions` is now a `map[string]*string`, where a nil value is sent as JSON null and asks the director to apply the automatic resolution of that problem, as `bosh cck --auto` does. Before, it was a `map[string]string`, so a caller could not ask for the automatic resolution, and an empty string made the director fail with "Cannot find '' resolution". `CloudCheck().ResolveProblems` also returns `ErrResolutionsRequired` before sending when the request is nil or `Resolutions` is nil or empty, because the director calls `keys` on the resolutions and fails the task when it gets null.
 
 - `ScanAndFixJob.Indices`, an `[]int`, is replaced by `Instances`, a `[]string` that names each instance by index, such as `"0"`, or by instance ID. Before, the field could hold only numbers, but the director also accepts an instance ID there and its resurrector sends IDs, so a caller could not scan an instance by ID.
 

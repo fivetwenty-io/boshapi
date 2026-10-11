@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -167,6 +168,32 @@ func TestCloudCheckClient_ResolveProblemsSendsNullForTheAutomaticResolution(t *t
 	})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"resolutions":{"1":null,"2":"ignore"}}`, raw)
+}
+
+func TestCloudCheckClient_ResolveProblemsRefusesNoResolutions(t *testing.T) {
+	t.Parallel()
+
+	for name, req := range map[string]*boshapi.ResolveProblemsRequest{
+		"nil request":      nil,
+		"nil resolutions":  {},
+		"empty resolution": {Resolutions: map[string]*string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var sent atomic.Bool
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				sent.Store(true)
+				writeTaskRedirect(writer, 122)
+			})
+			defer cleanup()
+
+			_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", req)
+			require.ErrorIs(t, err, boshapi.ErrResolutionsRequired)
+			assert.False(t, sent.Load(), "nothing is sent")
+		})
+	}
 }
 
 func TestCloudCheckClient_ResolveProblemsSendsMaxInFlightOverrides(t *testing.T) {

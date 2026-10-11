@@ -398,6 +398,11 @@ var (
 	// called with nil options, or with an empty DiskCID, Deployment, Job, or
 	// InstanceID, before any request is sent.
 	ErrAttachDiskOptionsInvalid = errors.New("attach disk needs a disk CID, a deployment, a job, and an instance ID")
+	// ErrResolutionsRequired is returned when CloudCheck().ResolveProblems is
+	// called with a nil request, or one whose Resolutions is nil or empty,
+	// before any request is sent. The director reads the resolutions with
+	// keys, so a null value fails the task.
+	ErrResolutionsRequired = errors.New("resolve problems needs at least one resolution")
 	// ErrUploadFileInvalid is returned when Releases().UploadFile or
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.

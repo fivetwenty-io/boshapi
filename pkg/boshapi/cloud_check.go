@@ -29,7 +29,8 @@ type ResolveProblemsRequest struct {
 	// Resolutions maps a problem ID, such as "4", to the name of the
 	// resolution to apply, such as "recreate_vm". A nil value is sent as JSON
 	// null, and the director then applies the automatic resolution of that
-	// problem.
+	// problem. It must name at least one problem, or ResolveProblems returns
+	// ErrResolutionsRequired before sending.
 	Resolutions map[string]*string `json:"resolutions"`
 	// MaxInFlightOverrides maps an instance group name to the max_in_flight
 	// value, such as "2" or "50%", to use while resolving its problems.

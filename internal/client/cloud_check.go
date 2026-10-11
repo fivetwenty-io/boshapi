@@ -53,6 +53,11 @@ func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) 
 }
 
 func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment string, req *boshapi.ResolveProblemsRequest) (*boshapi.Task, error) {
+	if req == nil || len(req.Resolutions) == 0 {
+		return nil, fmt.Errorf("resolving problems for %s: %w; nothing was sent. Map each problem ID to a "+
+			"resolution name, or to nil for the automatic resolution", deployment, boshapi.ErrResolutionsRequired)
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Put(ctx, path, req)
