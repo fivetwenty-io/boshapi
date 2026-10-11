@@ -311,18 +311,19 @@ func IsOutcomeUnknown(err error) bool {
 	return false
 }
 
-// Common BOSH Director error codes.
+// Director error codes that the library reads. The director defines each code
+// in its error table and pairs it with an HTTP status, and a code means
+// nothing apart from that table. For instance, 10000 is TaskNotFound and 60000
+// is PackageInvalidArchive.
 const (
-	ErrorCodeNotAuthenticated   = 10000
-	ErrorCodeNotAuthorized      = 10001
-	ErrorCodeDirectorNotFound   = 20000
-	ErrorCodeBadRequest         = 40000
-	ErrorCodeServerError        = 50000
-	ErrorCodeTaskNotFound       = 60000
+	ErrorCodeTaskNotFound       = 10000
+	ErrorCodeUserNotFound       = 20000
 	ErrorCodeDeploymentNotFound = 70000
 	ErrorCodeInstanceNotFound   = 70001
-	ErrorCodeConfigTypeRequired = 190011
-	ErrorCodeConfigNameRequired = 190012
+
+	// ErrorCodeBadConfigRequest is the answer to a config request that
+	// leaves out a required field, such as its type or its name.
+	ErrorCodeBadConfigRequest = 440010
 )
 
 // Sentinel errors for common client-side conditions.
@@ -457,8 +458,9 @@ func (e *ReleaseJobNotFoundError) Is(target error) bool {
 }
 
 // IsNotFound reports whether the director said a resource does not exist. It
-// is true only for a JSON error body whose code is DirectorNotFound (20000),
-// TaskNotFound (60000), or DeploymentNotFound (70000). The director answers an
+// is true for a JSON error body that answers 404 with a code, such as
+// TaskNotFound (10000), UserNotFound (20000), or DeploymentNotFound (70000),
+// and for those three codes whatever the status. The director answers an
 // unknown route with a plain 404, which IsRouteNotFound reports instead. It
 // is also true for a ConfigNotFoundError, and for any error that matches
 // ErrNotFound.
@@ -470,11 +472,13 @@ func IsNotFound(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.Code {
-		case ErrorCodeDirectorNotFound,
-			ErrorCodeTaskNotFound,
+		case ErrorCodeTaskNotFound,
+			ErrorCodeUserNotFound,
 			ErrorCodeDeploymentNotFound:
 			return true
 		}
+
+		return apiErr.StatusCode == http.StatusNotFound && apiErr.Code != 0
 	}
 
 	return false
@@ -492,28 +496,20 @@ func IsRouteNotFound(err error) bool {
 		apiErr.Code == 0
 }
 
-// IsUnauthorized reports an authentication error: the director's code 10000,
-// or HTTP 401 when the body carries no JSON code.
+// IsUnauthorized reports an authentication error, which is an HTTP 401. The
+// director has no single code for it, so the status decides.
 func IsUnauthorized(err error) bool {
 	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.Code == ErrorCodeNotAuthenticated ||
-			(apiErr.Code == 0 && apiErr.StatusCode == http.StatusUnauthorized)
-	}
 
-	return false
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnauthorized
 }
 
-// IsForbidden reports an authorization error: the director's code 10001, or
-// HTTP 403 when the body carries no JSON code.
+// IsForbidden reports an authorization error, which is an HTTP 403. The
+// director has no single code for it, so the status decides.
 func IsForbidden(err error) bool {
 	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.Code == ErrorCodeNotAuthorized ||
-			(apiErr.Code == 0 && apiErr.StatusCode == http.StatusForbidden)
-	}
 
-	return false
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden
 }
 
 // ParseAPIError parses a BOSH Director error response from JSON.

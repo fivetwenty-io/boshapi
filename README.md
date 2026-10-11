@@ -1107,15 +1107,11 @@ if err != nil {
 
 | Constant | Code | Description |
 |----------|------|-------------|
-| `ErrorCodeNotAuthenticated` | 10000 | Not authenticated |
-| `ErrorCodeNotAuthorized` | 10001 | Not authorized |
-| `ErrorCodeDirectorNotFound` | 20000 | Director not found |
-| `ErrorCodeBadRequest` | 40000 | Bad request |
-| `ErrorCodeServerError` | 50000 | Server error |
-| `ErrorCodeTaskNotFound` | 60000 | Task not found |
+| `ErrorCodeTaskNotFound` | 10000 | Task not found |
+| `ErrorCodeUserNotFound` | 20000 | User not found |
 | `ErrorCodeDeploymentNotFound` | 70000 | Deployment not found |
-| `ErrorCodeConfigTypeRequired` | 190011 | Config type is required |
-| `ErrorCodeConfigNameRequired` | 190012 | Config name is required |
+| `ErrorCodeInstanceNotFound` | 70001 | Instance not found |
+| `ErrorCodeBadConfigRequest` | 440010 | A required config field is missing |
 
 ### Client-Side Errors
 

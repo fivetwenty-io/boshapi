@@ -49,6 +49,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Stemcell.IsInUse` is now a method that reports whether `Deployments` holds any deployment, and `Stemcell` has a new `ID` field. Before, `IsInUse` was a `bool` field tagged `is_in_use`, but the director never sends it, so it was always false, and the stemcell ID was dropped.
 
+- The error code constants now match the director's error table. `ErrorCodeTaskNotFound` is 10000, `ErrorCodeDirectorNotFound` is replaced by `ErrorCodeUserNotFound` (20000), and `ErrorCodeConfigTypeRequired` and `ErrorCodeConfigNameRequired` are replaced by `ErrorCodeBadConfigRequest` (440010). `ErrorCodeNotAuthenticated`, `ErrorCodeNotAuthorized`, `ErrorCodeBadRequest`, and `ErrorCodeServerError` are removed. Before, the constants held 60000 for a missing task, which is the code of an invalid package archive, and 10000 and 10001 for authentication, which are the codes of a missing task and a cancelled task. The director has no generic code for a bad request or a server error, and 190011 and 190012 are the codes of an unknown template and an invalid disk specification.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -92,6 +94,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Cleanup().DryRun` now sends `keep_orphaned_disks=true` when the new `CleanupDryRunOptions.KeepOrphanedDisks` is set, so the preview leaves orphaned disks out as a cleanup that keeps them would. Before, the options had no such field, so a caller could not preview a cleanup that keeps its disks and was shown every orphaned disk.
 
 - `DeploymentConfigs().List` now sends the deployment name as `deployment[]`, so the director filters the configs by that deployment. Before, it sent `deployment_name`, which the director never reads, so it looked for no deployment at all.
+
+- `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised, and `IsUnauthorized` and `IsForbidden` now read only the HTTP status, 401 and 403. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
 
 ## [0.283.7] - 2026-10-07
 

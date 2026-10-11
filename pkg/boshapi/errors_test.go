@@ -76,13 +76,61 @@ func TestIsUnauthorizedAndForbiddenMatchABareStatus(t *testing.T) {
 	assert.False(t, boshapi.IsUnauthorized(bare403))
 }
 
-func TestIsUnauthorizedAndForbiddenStillMatchTheJSONCode(t *testing.T) {
+func TestIsUnauthorizedAndForbiddenReadTheStatusOfACodedAnswer(t *testing.T) {
 	t.Parallel()
 
-	assert.True(t, boshapi.IsUnauthorized(directorAnswers(t, http.StatusUnauthorized,
-		`{"code":10000,"description":"Not authenticated"}`)))
-	assert.True(t, boshapi.IsForbidden(directorAnswers(t, http.StatusForbidden,
-		`{"code":10001,"description":"Not authorized"}`)))
+	// 600000 and 810009 are the codes the director attaches to a 401 and a
+	// 403.
+	unauthorized := directorAnswers(t, http.StatusUnauthorized,
+		`{"code":600000,"description":"Not authorized to access deployment"}`)
+	forbidden := directorAnswers(t, http.StatusForbidden,
+		`{"code":810009,"description":"Link provider is not shared"}`)
+
+	assert.True(t, boshapi.IsUnauthorized(unauthorized))
+	assert.False(t, boshapi.IsForbidden(unauthorized))
+	assert.True(t, boshapi.IsForbidden(forbidden))
+	assert.False(t, boshapi.IsUnauthorized(forbidden))
+}
+
+func TestACodedNotFoundIsNeitherUnauthorizedNorForbidden(t *testing.T) {
+	t.Parallel()
+
+	// Code 10000 is TaskNotFound and 10001 is TaskCancelled.
+	err := directorAnswers(t, http.StatusNotFound, `{"code":10000,"description":"Task 9 not found"}`)
+
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.False(t, boshapi.IsUnauthorized(err))
+	assert.False(t, boshapi.IsForbidden(err))
+}
+
+func TestIsNotFoundMatchesEveryCodedNotFound(t *testing.T) {
+	t.Parallel()
+
+	// Codes the director answers with 404, from its error table.
+	for _, code := range []int{10000, 20000, 30005, 30006, 50003, 70000, 70001, 70009, 100002, 110003, 440012, 810000} {
+		body := fmt.Sprintf(`{"code":%d,"description":"gone"}`, code)
+
+		assert.True(t, boshapi.IsNotFound(directorAnswers(t, http.StatusNotFound, body)), "code %d", code)
+	}
+}
+
+func TestIsNotFoundIgnoresACodedAnswerThatIsNot404(t *testing.T) {
+	t.Parallel()
+
+	// 60000 is PackageInvalidArchive, a 400.
+	err := directorAnswers(t, http.StatusBadRequest, `{"code":60000,"description":"Invalid package archive"}`)
+
+	assert.False(t, boshapi.IsNotFound(err))
+}
+
+func TestErrorCodesMatchTheDirectorTable(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 10000, boshapi.ErrorCodeTaskNotFound)
+	assert.Equal(t, 20000, boshapi.ErrorCodeUserNotFound)
+	assert.Equal(t, 70000, boshapi.ErrorCodeDeploymentNotFound)
+	assert.Equal(t, 70001, boshapi.ErrorCodeInstanceNotFound)
+	assert.Equal(t, 440010, boshapi.ErrorCodeBadConfigRequest)
 }
 
 func TestConfigNotFoundErrorIsNotFound(t *testing.T) {
