@@ -43,6 +43,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudCheck().ResolveProblems` now sends the per-group limits as `max_in_flight_overrides`, an object from instance group name to value, and sends nothing when the map is empty. Before, it sent a single `max_in_flight` string, which the director ignores, so the limit never applied.
 
+- `CloudCheck().ScanAndFix` now sends `jobs` as an object from instance group name to an array of indices, and merges two entries that name the same group. Before, it sent an array of `name` and `indices` objects, which makes the director fail with a 500.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

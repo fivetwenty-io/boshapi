@@ -71,7 +71,22 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, req *boshapi.ScanAndFixRequest) (*boshapi.Task, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/scan_and_fix"
 
-	resp, err := c.httpClient.Put(ctx, path, req)
+	// The director expects an object from job name to indices, and rejects
+	// the array of name and indices pairs that the request struct encodes to.
+	jobs := map[string][]int{}
+
+	if req != nil {
+		for _, job := range req.Jobs {
+			indices := append(jobs[job.Name], job.Indices...)
+			if indices == nil {
+				indices = []int{}
+			}
+
+			jobs[job.Name] = indices
+		}
+	}
+
+	resp, err := c.httpClient.Put(ctx, path, map[string]any{"jobs": jobs})
 	if err != nil {
 		return nil, fmt.Errorf("scan and fix for %s: %w", deployment, err)
 	}

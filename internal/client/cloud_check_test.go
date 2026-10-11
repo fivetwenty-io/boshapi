@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 
@@ -125,6 +126,53 @@ func TestCloudCheckClient_ResolveProblemsOmitsEmptyOverrides(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"resolutions": map[string]any{"1": "ignore"}}, body)
+}
+
+func TestCloudCheckClient_ScanAndFixSendsJobsAsAnObject(t *testing.T) {
+	t.Parallel()
+
+	var raw []byte
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		var err error
+
+		raw, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writeTaskRedirect(writer, 106)
+	})
+	defer cleanup()
+
+	_, err := client.CloudCheck().ScanAndFix(context.Background(), "cf", &boshapi.ScanAndFixRequest{
+		Jobs: []boshapi.ScanAndFixJob{
+			{Name: testJobWeb, Indices: []int{0, 2}},
+			{Name: "worker", Indices: []int{1}},
+			{Name: testJobWeb, Indices: []int{5}},
+			{Name: "empty"},
+		},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"jobs":{"web":[0,2,5],"worker":[1],"empty":[]}}`, string(raw))
+}
+
+func TestCloudCheckClient_ScanAndFixWithNoJobsSendsAnEmptyObject(t *testing.T) {
+	t.Parallel()
+
+	var raw []byte
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		var err error
+
+		raw, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writeTaskRedirect(writer, 107)
+	})
+	defer cleanup()
+
+	_, err := client.CloudCheck().ScanAndFix(context.Background(), "cf", &boshapi.ScanAndFixRequest{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"jobs":{}}`, string(raw))
 }
 
 func TestCloudCheckClient_ScanAndFix(t *testing.T) {
