@@ -2,7 +2,9 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -61,6 +63,53 @@ func TestStemcellsClient_Upload(t *testing.T) {
 
 	assert.Equal(t, 50, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+// TestStemcellsClient_UploadReadsFixFromTheQuery mimics the director, which
+// reads fix only from the query and location and sha1 only from the body.
+func TestStemcellsClient_UploadReadsFixFromTheQuery(t *testing.T) {
+	t.Parallel()
+
+	var gotBody map[string]any
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/stemcells", req.URL.Path)
+
+		gotQuery = req.URL.Query()
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
+
+		writeTaskRedirect(writer, 52)
+	})
+	defer cleanup()
+
+	_, err := client.Stemcells().Upload(context.Background(), &boshapi.UploadStemcellOptions{
+		URL:  "https://example.com/stemcell.tgz",
+		SHA1: "abc123",
+		Fix:  true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "true", gotQuery.Get("fix"))
+	assert.Equal(t, map[string]any{"location": "https://example.com/stemcell.tgz", "sha1": "abc123"}, gotBody)
+}
+
+func TestStemcellsClient_UploadSendsNoFixByDefault(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotQuery = req.URL.Query()
+
+		writeTaskRedirect(writer, 53)
+	})
+	defer cleanup()
+
+	_, err := client.Stemcells().Upload(context.Background(), &boshapi.UploadStemcellOptions{URL: "https://example.com/s.tgz"})
+	require.NoError(t, err)
+	assert.NotContains(t, gotQuery, "fix")
 }
 
 func TestStemcellsClient_Delete(t *testing.T) {

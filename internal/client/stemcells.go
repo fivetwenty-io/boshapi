@@ -35,7 +35,26 @@ func (c *stemcellsClient) List(ctx context.Context) ([]boshapi.Stemcell, error) 
 }
 
 func (c *stemcellsClient) Upload(ctx context.Context, opts *boshapi.UploadStemcellOptions) (*boshapi.Task, error) {
-	resp, err := c.httpClient.Post(ctx, "/stemcells", opts)
+	// The director reads fix from the query and location and sha1 from
+	// the JSON body.
+	body := map[string]string{}
+	query := url.Values{}
+
+	if opts != nil {
+		if opts.URL != "" {
+			body["location"] = opts.URL
+		}
+
+		if opts.SHA1 != "" {
+			body["sha1"] = opts.SHA1
+		}
+
+		if opts.Fix {
+			query.Set("fix", "true")
+		}
+	}
+
+	resp, err := c.httpClient.PostWithQuery(ctx, "/stemcells", body, query)
 	if err != nil {
 		return nil, fmt.Errorf("uploading stemcell: %w", err)
 	}

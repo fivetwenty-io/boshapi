@@ -17,11 +17,13 @@ type StemcellDeployment struct {
 	Name string `json:"name"`
 }
 
-// UploadStemcellOptions represents options for uploading a stemcell.
+// UploadStemcellOptions represents options for uploading a stemcell. URL and
+// SHA1 go in the request body, and Fix goes in the query, which is the only
+// place the director reads it.
 type UploadStemcellOptions struct {
 	URL  string `json:"location,omitempty"`
 	SHA1 string `json:"sha1,omitempty"`
-	Fix  bool   `json:"fix,omitempty"`
+	Fix  bool   `json:"-"`
 }
 
 // DeleteStemcellOptions represents options for deleting a stemcell.

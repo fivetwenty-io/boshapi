@@ -59,6 +59,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Releases().Upload` now sends `rebase=true` and `fix=true` as query parameters and keeps `location` and `sha1` in the JSON body. Before, it put all four in the body, but the director reads `rebase` and `fix` only from the query, so both options were silently ignored.
 
+- `Stemcells().Upload` now sends `fix=true` as a query parameter and keeps `location` and `sha1` in the JSON body. Before, it put `fix` in the body, but the director reads it only from the query, so the option was silently ignored.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
