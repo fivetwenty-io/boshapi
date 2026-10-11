@@ -3,6 +3,7 @@ package boshapi
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 )
 
 // Stemcell represents a BOSH stemcell. Deployments lists the deployments that
@@ -36,6 +37,17 @@ type UploadStemcellOptions struct {
 	URL  string `json:"location,omitempty"`
 	SHA1 string `json:"sha1,omitempty"`
 	Fix  bool   `json:"-"`
+}
+
+// UploadStemcellFileOptions represents options for uploading a stemcell
+// tarball from the caller's own disk. Body is read as it is sent, never held
+// in memory, and Size is its length in bytes, which goes out as the request's
+// Content-Length. The caller keeps ownership of Body and closes it. Fix goes
+// in the query.
+type UploadStemcellFileOptions struct {
+	Body io.Reader
+	Size int64
+	Fix  bool
 }
 
 // DeleteStemcellOptions represents options for deleting a stemcell.

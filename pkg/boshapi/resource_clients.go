@@ -103,6 +103,12 @@ type ReleasesClient interface {
 type StemcellsClient interface {
 	List(ctx context.Context) ([]Stemcell, error)
 	Upload(ctx context.Context, opts *UploadStemcellOptions) (*Task, error)
+	// UploadFile uploads a stemcell tarball from opts.Body with POST
+	// /stemcells. It follows the rules of Releases().UploadFile: the body
+	// streams from the reader, the request is sent at most once, and a missing
+	// option, reader, or size returns ErrUploadFileInvalid before anything is
+	// sent.
+	UploadFile(ctx context.Context, opts *UploadStemcellFileOptions) (*Task, error)
 	Delete(ctx context.Context, name, version string, opts *DeleteStemcellOptions) (*Task, error)
 }
 

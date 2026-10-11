@@ -67,6 +67,34 @@ func (c *stemcellsClient) Upload(ctx context.Context, opts *boshapi.UploadStemce
 	return task, nil
 }
 
+func (c *stemcellsClient) UploadFile(ctx context.Context, opts *boshapi.UploadStemcellFileOptions) (*boshapi.Task, error) {
+	if opts == nil || opts.Body == nil || opts.Size <= 0 {
+		return nil, fmt.Errorf("uploading stemcell file: %w; nothing was sent. Pass the tarball as Body "+
+			"and its length in bytes as Size", boshapi.ErrUploadFileInvalid)
+	}
+
+	// The director reads fix from the query. Its nginx takes the tarball as
+	// a raw body with this type and hands it on as a file, so there is no
+	// JSON body.
+	query := url.Values{}
+
+	if opts.Fix {
+		query.Set("fix", "true")
+	}
+
+	resp, err := c.httpClient.PostStream(ctx, "/stemcells", query, tarballContentType, opts.Body, opts.Size)
+	if err != nil {
+		return nil, fmt.Errorf("uploading stemcell file: %w", err)
+	}
+
+	task, err := resp.RequireTask()
+	if err != nil {
+		return nil, fmt.Errorf("parsing upload task: %w", err)
+	}
+
+	return task, nil
+}
+
 func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts *boshapi.DeleteStemcellOptions) (*boshapi.Task, error) {
 	path := "/stemcells/" + url.PathEscape(name) + "/" + url.PathEscape(version)
 

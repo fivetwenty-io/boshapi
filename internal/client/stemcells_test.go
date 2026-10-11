@@ -1,10 +1,14 @@
 package client_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -189,4 +193,172 @@ func TestStemcellUploadsClient_CheckUploadNeeded(t *testing.T) {
 			"version": "1.100",
 		},
 	}, gotBody)
+}
+
+// TestStemcellsClient_UploadFile mimics what bosh-cli sends and the director's
+// nginx accepts: a raw tarball with the application/x-compressed type and the
+// size in Content-Length, with fix in the query.
+func TestStemcellsClient_UploadFile(t *testing.T) {
+	t.Parallel()
+
+	tarball := bytes.Repeat([]byte("stemcell"), 500)
+
+	var (
+		got     []byte
+		headers http.Header
+		query   url.Values
+		length  int64
+	)
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/stemcells", req.URL.Path)
+
+		headers, query, length = req.Header, req.URL.Query(), req.ContentLength
+
+		var err error
+
+		got, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writeTaskRedirect(writer, 220)
+	})
+	defer cleanup()
+
+	task, err := client.Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+		Body: bytes.NewReader(tarball),
+		Size: int64(len(tarball)),
+		Fix:  true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 220, task.ID)
+	assert.Equal(t, taskStateQueued, task.State)
+
+	assert.Equal(t, "application/x-compressed", headers.Get("Content-Type"))
+	assert.EqualValues(t, len(tarball), length)
+	assert.Equal(t, tarball, got)
+	assert.Equal(t, "true", query.Get("fix"))
+}
+
+func TestStemcellsClient_UploadFileSendsNoFixByDefault(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotQuery = req.URL.Query()
+
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writeTaskRedirect(writer, 221)
+	})
+	defer cleanup()
+
+	_, err := client.Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+	require.NoError(t, err)
+	assert.Empty(t, gotQuery)
+}
+
+func TestStemcellsClient_UploadFileRefusesAnUnusableBody(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writeTaskRedirect(writer, 222)
+	})
+	defer cleanup()
+
+	tests := map[string]*boshapi.UploadStemcellFileOptions{
+		"no options":    nil,
+		"no reader":     {Size: 10},
+		"zero size":     {Body: strings.NewReader("x")},
+		"negative size": {Body: strings.NewReader("x"), Size: -5},
+	}
+
+	for name, opts := range tests {
+		_, err := client.Stemcells().UploadFile(context.Background(), opts)
+		require.ErrorIs(t, err, boshapi.ErrUploadFileInvalid, name)
+	}
+
+	assert.Zero(t, hits.Load(), "nothing should have been sent")
+}
+
+// TestStemcellsClient_UploadFileIsSentOnceWhateverFails pins the client's
+// retry layer for a streamed body, with retries switched on.
+func TestStemcellsClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusTooManyRequests} {
+		var hits atomic.Int32
+
+		client, cleanup := setupRetryingTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+			hits.Add(1)
+
+			_, _ = io.Copy(io.Discard, req.Body)
+
+			writer.WriteHeader(status)
+		})
+
+		_, err := client.Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+			Body: strings.NewReader("tarball"),
+			Size: int64(len("tarball")),
+		})
+		cleanup()
+
+		var apiErr *boshapi.APIError
+
+		require.ErrorAs(t, err, &apiErr, "status %d", status)
+		assert.Equal(t, status, apiErr.StatusCode)
+		assert.True(t, apiErr.Mutation)
+		assert.EqualValues(t, 1, hits.Load(), "status %d: the upload was sent more than once", status)
+	}
+}
+
+func TestStemcellsClient_UploadFileDirectorErrorNamesTheUpload(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"code": 50002, "description": "Stemcell is invalid"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+	require.ErrorContains(t, err, "uploading stemcell file")
+
+	var apiErr *boshapi.APIError
+
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, 50002, apiErr.Code)
+}
+
+func TestStemcellsClient_UploadFileWithoutATaskRedirectIsATaskAnswerError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writer.WriteHeader(http.StatusOK)
+	})
+	defer cleanup()
+
+	_, err := client.Stemcells().UploadFile(context.Background(), &boshapi.UploadStemcellFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+
+	var answerErr *boshapi.TaskAnswerError
+
+	require.ErrorAs(t, err, &answerErr)
+	assert.Equal(t, "/stemcells", answerErr.Path)
 }
