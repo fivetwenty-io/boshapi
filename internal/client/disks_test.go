@@ -2,7 +2,9 @@ package client_test
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -62,15 +64,73 @@ func TestDisksClient_AttachDisk(t *testing.T) {
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPut, req.Method)
-		assert.Equal(t, "/disks", req.URL.Path)
+		assert.Equal(t, "/disks/disk-123/attachments", req.URL.Path)
+
+		query := req.URL.Query()
+		assert.Equal(t, "cf", query.Get("deployment"))
+		assert.Equal(t, "diego-cell", query.Get("job"))
+		assert.Equal(t, "abc-def", query.Get("instance_id"))
+		assert.Equal(t, "copy", query.Get("disk_properties"))
+
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.Empty(t, body)
 
 		writeTaskRedirect(writer, 202)
 	})
 	defer cleanup()
 
 	ctx := context.Background()
-	task, err := client.Disks().AttachDisk(ctx, &boshapi.AttachDiskOptions{})
+	task, err := client.Disks().AttachDisk(ctx, &boshapi.AttachDiskOptions{
+		Deployment:     "cf",
+		Job:            "diego-cell",
+		InstanceID:     "abc-def",
+		DiskCID:        "disk-123",
+		DiskProperties: "copy",
+	})
 	require.NoError(t, err)
 	assert.Equal(t, 202, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+func TestDisksClient_AttachDisk_OmitsEmptyDiskProperties(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/disks/disk-123/attachments", req.URL.Path)
+		assert.False(t, req.URL.Query().Has("disk_properties"))
+
+		writeTaskRedirect(writer, 203)
+	})
+	defer cleanup()
+
+	_, err := client.Disks().AttachDisk(context.Background(), &boshapi.AttachDiskOptions{
+		Deployment: "cf",
+		Job:        "diego-cell",
+		InstanceID: "abc-def",
+		DiskCID:    "disk-123",
+	})
+	require.NoError(t, err)
+}
+
+func TestDisksClient_AttachDisk_EscapesDiskCID(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writeTaskRedirect(writer, 204)
+	})
+	defer cleanup()
+
+	_, err := client.Disks().AttachDisk(context.Background(), &boshapi.AttachDiskOptions{
+		Deployment: "cf",
+		Job:        "diego-cell",
+		InstanceID: "abc-def",
+		DiskCID:    "a/b c?d",
+	})
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(gotURI, "/disks/a%2Fb%20c%3Fd/attachments?"), gotURI)
 }
