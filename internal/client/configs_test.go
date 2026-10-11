@@ -915,3 +915,22 @@ func TestConfigDiffsReturnTheErrorTheDirectorReports(t *testing.T) {
 		})
 	}
 }
+
+func TestIsRouteNotFound_FalseForAMissingConfig(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusNotFound)
+	})
+	defer cleanup()
+
+	_, getErr := client.Configs().Get(context.Background(), "7")
+	deleteErr := client.Configs().Delete(context.Background(), "7")
+
+	for name, err := range map[string]error{"get": getErr, "delete": deleteErr} {
+		var notFound *boshapi.ConfigNotFoundError
+		require.ErrorAs(t, err, &notFound, name)
+		assert.False(t, boshapi.IsRouteNotFound(err), "%s: a missing config is not a missing route", name)
+		assert.True(t, boshapi.IsNotFound(err), name)
+	}
+}

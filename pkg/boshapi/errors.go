@@ -571,8 +571,15 @@ func IsNotFound(err error) bool {
 // IsRouteNotFound reports whether the director answered 404 with a body that
 // is not its JSON error shape, which is how it answers a route it does not
 // serve, such as "Endpoint '/tasks/42' not found.". That is a routing error,
-// not a missing resource, so IsNotFound is false for it.
+// not a missing resource, so IsNotFound is false for it. It is also false for
+// any error that matches ErrNotFound, such as a ConfigNotFoundError, whose
+// wrapped APIError is a plain 404 but which says the config is missing and
+// not that the route is.
 func IsRouteNotFound(err error) bool {
+	if errors.Is(err, ErrNotFound) {
+		return false
+	}
+
 	var apiErr *APIError
 
 	return errors.As(err, &apiErr) &&

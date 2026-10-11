@@ -141,7 +141,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - A 401 with code 600000 no longer makes the client replace its token and send the request again. The director sends that code when a valid token lacks the scope a route needs, and a new token for the same UAA client carries the same scopes, so the resend always failed the same way. A 401 without the code still replaces the token and resends the request once, as before.
 
-- `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
+- `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` is false for a missing config, so it can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
 
 - `Configs().Delete` now returns `ErrConfigIDRequired` before sending when the ID is empty. Before, an empty ID sent `DELETE /configs/`, which is the director's delete-by-type-and-name route, so the caller got a 400 about a missing `type`.
 
