@@ -577,7 +577,7 @@ fmt.Printf("Task #%d completed: %s\n", completed.ID, completed.State)
 ```go
 // Get the current cloud config
 configs, err := cli.CloudConfigs().Get(ctx, &boshapi.CloudConfigListOptions{
-	Latest: true,
+	Limit: 1,
 })
 if err != nil {
 	log.Fatal(err)

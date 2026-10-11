@@ -55,6 +55,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ConfigDiff` has a new `Error` field that holds the message the director sends when it cannot compute a config diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
 
+- `CloudConfigListOptions.Latest`, `RuntimeConfigListOptions.Latest`, `CPIConfigListOptions.Latest`, and `CPIConfigListOptions.Name` are removed. Before, they were sent as `latest` and `name` query parameters, but the director reads no `latest` on these routes and no `name` on the CPI route, so setting them changed nothing. Use `Limit: 1` for the current config.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

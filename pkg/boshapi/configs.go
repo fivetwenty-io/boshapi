@@ -101,8 +101,7 @@ type ConfigDiffRequest struct {
 
 // CloudConfigListOptions represents options for listing cloud configs.
 type CloudConfigListOptions struct {
-	Name   string
-	Latest bool
+	Name string
 	// Limit is the number of versions to return, newest first. Zero or a
 	// negative value sends 1, the limit bosh-cli sends, because the
 	// director rejects a list request that has none.
@@ -123,17 +122,12 @@ func (o *CloudConfigListOptions) ToValues() url.Values {
 		values.Set("name", o.Name)
 	}
 
-	if o.Latest {
-		values.Set("latest", "true")
-	}
-
 	return values
 }
 
 // RuntimeConfigListOptions represents options for listing runtime configs.
 type RuntimeConfigListOptions struct {
-	Name   string
-	Latest bool
+	Name string
 	// Limit is the number of versions to return, newest first. Zero or a
 	// negative value sends 1, the limit bosh-cli sends, because the
 	// director rejects a list request that has none.
@@ -154,17 +148,12 @@ func (o *RuntimeConfigListOptions) ToValues() url.Values {
 		values.Set("name", o.Name)
 	}
 
-	if o.Latest {
-		values.Set("latest", "true")
-	}
-
 	return values
 }
 
-// CPIConfigListOptions represents options for listing CPI configs.
+// CPIConfigListOptions represents options for listing CPI configs. The
+// director reads only the limit.
 type CPIConfigListOptions struct {
-	Name   string
-	Latest bool
 	// Limit is the number of versions to return, newest first. Zero or a
 	// negative value sends 1, the limit bosh-cli sends, because the
 	// director rejects a list request that has none.
@@ -180,14 +169,6 @@ func (o *CPIConfigListOptions) ToValues() url.Values {
 	}
 
 	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
-
-	if o.Name != "" {
-		values.Set("name", o.Name)
-	}
-
-	if o.Latest {
-		values.Set("latest", "true")
-	}
 
 	return values
 }
