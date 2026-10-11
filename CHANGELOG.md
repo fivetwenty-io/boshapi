@@ -29,6 +29,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `DeploymentDiff` has a new `Error` field that holds the message the director sends when it cannot compute a diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
 
+- `ResolveProblemsRequest.MaxInFlight`, a string, is replaced by `MaxInFlightOverrides`, a `map[string]string` from an instance group name to its `max_in_flight` value, such as `"2"` or `"50%"`. Before, the field held one value for the whole deployment, which the director never read.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -38,6 +40,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.Redact` is false. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
 
 - `Deployments().Diff` now returns an error that carries the director's message when the answer holds an `error` field, and returns no diff. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
+
+- `CloudCheck().ResolveProblems` now sends the per-group limits as `max_in_flight_overrides`, an object from instance group name to value, and sends nothing when the map is empty. Before, it sent a single `max_in_flight` string, which the director ignores, so the limit never applied.
 
 ## [0.283.7] - 2026-10-07
 

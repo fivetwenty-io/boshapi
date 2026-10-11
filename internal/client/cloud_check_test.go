@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -82,6 +83,48 @@ func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 102, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+func TestCloudCheckClient_ResolveProblemsSendsMaxInFlightOverrides(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeTaskRedirect(writer, 104)
+	})
+	defer cleanup()
+
+	_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{
+		Resolutions:          map[string]string{"1": "recreate_vm"},
+		MaxInFlightOverrides: map[string]string{"diego-cell": "2", "router": "50%"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"resolutions":             map[string]any{"1": "recreate_vm"},
+		"max_in_flight_overrides": map[string]any{"diego-cell": "2", "router": "50%"},
+	}, body)
+}
+
+func TestCloudCheckClient_ResolveProblemsOmitsEmptyOverrides(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeTaskRedirect(writer, 105)
+	})
+	defer cleanup()
+
+	_, err := client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{
+		Resolutions: map[string]string{"1": "ignore"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"resolutions": map[string]any{"1": "ignore"}}, body)
 }
 
 func TestCloudCheckClient_ScanAndFix(t *testing.T) {

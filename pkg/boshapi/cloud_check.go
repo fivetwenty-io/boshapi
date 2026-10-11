@@ -18,7 +18,9 @@ type Resolution struct {
 // ResolveProblemsRequest represents a request to resolve cloud check problems.
 type ResolveProblemsRequest struct {
 	Resolutions map[string]string `json:"resolutions"`
-	MaxInFlight string            `json:"max_in_flight,omitempty"`
+	// MaxInFlightOverrides maps an instance group name to the max_in_flight
+	// value, such as "2" or "50%", to use while resolving its problems.
+	MaxInFlightOverrides map[string]string `json:"max_in_flight_overrides,omitempty"`
 }
 
 // ScanAndFixRequest represents a request to scan and fix deployment problems.
