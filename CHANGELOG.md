@@ -143,7 +143,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` is false for a missing config, so it can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
 
-- `Configs().Delete` now returns `ErrConfigIDRequired` before sending when the ID is empty. Before, an empty ID sent `DELETE /configs/`, which is the director's delete-by-type-and-name route, so the caller got a 400 about a missing `type`.
+- `Configs().Get` and `Configs().Delete` now return `ErrConfigIDInvalid` before sending when the ID is not a decimal integer, such as an empty ID, `.`, `..`, or one with a slash. Before, an empty ID sent `GET /configs/`, the list route, or `DELETE /configs/`, which is the director's delete-by-type-and-name route and answered a 400 about a missing `type`, and an ID of dots or slashes could reach a different route.
 
 - `Releases().Upload` and `Stemcells().Upload` now return `ErrUploadLocationRequired` before sending when the options are nil or `URL` is empty. Before, they sent an empty JSON object, and the director queued a task that failed later because it reads the tarball location from the body. To send a tarball from disk, use `UploadFile`.
 

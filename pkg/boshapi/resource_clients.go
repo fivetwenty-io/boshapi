@@ -159,13 +159,14 @@ type EventsClient interface {
 // ConfigsClient provides access to generic config operations.
 type ConfigsClient interface {
 	List(ctx context.Context, opts *ConfigListOptions) ([]ConfigEntry, error)
-	// Get reads one config by ID with GET /configs/<id>. A director 404
-	// returns a *ConfigNotFoundError.
+	// Get reads one config by ID with GET /configs/<id>. An ID that is not a
+	// decimal integer returns ErrConfigIDInvalid before anything is sent, and
+	// a director 404 returns a *ConfigNotFoundError.
 	Get(ctx context.Context, id string) (*ConfigEntry, error)
 	Create(ctx context.Context, req *CreateConfigRequest) (*ConfigEntry, error)
-	// Delete removes one config by ID with DELETE /configs/<id>. An empty ID
-	// returns ErrConfigIDRequired before anything is sent, and a director 404
-	// returns a *ConfigNotFoundError.
+	// Delete removes one config by ID with DELETE /configs/<id>. An ID that
+	// is not a decimal integer returns ErrConfigIDInvalid before anything is
+	// sent, and a director 404 returns a *ConfigNotFoundError.
 	Delete(ctx context.Context, id string) error
 	DeleteByTypeAndName(ctx context.Context, configType, name string) error
 	Diff(ctx context.Context, req *ConfigDiffRequest) (*ConfigDiff, error)

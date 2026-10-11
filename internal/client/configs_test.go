@@ -74,26 +74,6 @@ func TestConfigsClient_Get(t *testing.T) {
 	assert.Equal(t, testConfigContentValue, config.Content)
 }
 
-func TestConfigsClient_Get_EscapesID(t *testing.T) {
-	t.Parallel()
-
-	var gotURI string
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		gotURI = req.RequestURI
-
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.ConfigEntry{ID: "a/b c?d"})
-	})
-	defer cleanup()
-
-	config, err := client.Configs().Get(context.Background(), "a/b c?d")
-	require.NoError(t, err)
-
-	assert.Equal(t, "/configs/a%2Fb%20c%3Fd", gotURI)
-	assert.Equal(t, "a/b c?d", config.ID)
-}
-
 func TestConfigsClient_Get_NotFound(t *testing.T) {
 	t.Parallel()
 
@@ -181,24 +161,7 @@ func TestConfigsClient_Delete(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestConfigsClient_Delete_EscapesID(t *testing.T) {
-	t.Parallel()
-
-	var gotURI string
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		gotURI = req.RequestURI
-
-		writer.WriteHeader(http.StatusNoContent)
-	})
-	defer cleanup()
-
-	err := client.Configs().Delete(context.Background(), "a/b c?d")
-	require.NoError(t, err)
-	assert.Equal(t, "/configs/a%2Fb%20c%3Fd", gotURI)
-}
-
-func TestConfigsClient_Delete_RefusesAnEmptyID(t *testing.T) {
+func TestConfigsClient_RefusesAnIDThatIsNotAnInteger(t *testing.T) {
 	t.Parallel()
 
 	var requests atomic.Int32
@@ -206,16 +169,21 @@ func TestConfigsClient_Delete_RefusesAnEmptyID(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 
-		writer.WriteHeader(http.StatusNoContent)
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writeString(t, writer, "[]")
 	})
 	defer cleanup()
 
-	for _, id := range []string{"", "  "} {
-		err := client.Configs().Delete(context.Background(), id)
-		require.ErrorIs(t, err, boshapi.ErrConfigIDRequired, "id %q", id)
+	for _, id := range []string{"", "  ", ".", "..", "a/b", "a/b c?d", "abc", "-1", "+1", "1.5", "1 ", "\u0663"} {
+		_, getErr := client.Configs().Get(context.Background(), id)
+		require.ErrorIs(t, getErr, boshapi.ErrConfigIDInvalid, "get %q", id)
+
+		deleteErr := client.Configs().Delete(context.Background(), id)
+		require.ErrorIs(t, deleteErr, boshapi.ErrConfigIDInvalid, "delete %q", id)
 	}
 
-	assert.Zero(t, requests.Load(), "DELETE /configs/ is another route, so nothing may be sent")
+	assert.Zero(t, requests.Load(), "a bad ID must reach another route or none, so nothing may be sent")
 }
 
 func TestConfigsClient_Delete_NotFound(t *testing.T) {

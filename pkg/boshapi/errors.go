@@ -417,11 +417,13 @@ var (
 	// is sent. The director answers an empty list when it is given no
 	// deployment name, so the call could only mislead.
 	ErrDeploymentsRequired = errors.New("deployment configs need at least one deployment name")
-	// ErrConfigIDRequired is returned when Configs().Delete is called with an
-	// empty config ID, before any request is sent. DELETE /configs/ with no
-	// ID reaches the director's delete-by-type-and-name route, which answers
-	// a confusing 400 about a missing type.
-	ErrConfigIDRequired = errors.New("config ID is required")
+	// ErrConfigIDInvalid is returned when Configs().Get or Configs().Delete is
+	// called with an ID that is not a decimal integer, such as "", ".", "..",
+	// or one with a slash, before any request is sent. The director's config
+	// IDs are integers, and such an ID would reach another route: an empty one
+	// reaches the list route on Get and the delete-by-type-and-name route on
+	// Delete.
+	ErrConfigIDInvalid = errors.New("config ID is not a decimal integer")
 	// ErrUploadLocationRequired is returned when Releases().Upload or
 	// Stemcells().Upload is called without options, or with an empty URL,
 	// before any request is sent. The director reads the location of the

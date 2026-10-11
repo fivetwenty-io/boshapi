@@ -7,7 +7,6 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
-	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -37,8 +36,32 @@ func (c *configsClient) List(ctx context.Context, opts *boshapi.ConfigListOption
 	return configs, nil
 }
 
+// checkConfigID refuses an ID that is not a decimal integer before anything
+// is sent. The director's config IDs are integers, and an ID such as "" or
+// ".." would change the route the request reaches, since "/configs/" is the
+// list route and an unescaped dot segment climbs out of "/configs".
+func checkConfigID(action, id string) error {
+	if id == "" {
+		return fmt.Errorf("%s: %w; the ID is empty and nothing was sent. Pass the ID of the config",
+			action, boshapi.ErrConfigIDInvalid)
+	}
+
+	for _, char := range id {
+		if char < '0' || char > '9' {
+			return fmt.Errorf("%s: %w; %q is not a decimal integer and nothing was sent. "+
+				"Pass the ID that List reports for the config", action, boshapi.ErrConfigIDInvalid, id)
+		}
+	}
+
+	return nil
+}
+
 func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.ConfigEntry, error) {
-	resp, err := c.httpClient.Get(ctx, "/configs/"+url.PathEscape(configID), nil)
+	if err := checkConfigID("getting a config", configID); err != nil {
+		return nil, err
+	}
+
+	resp, err := c.httpClient.Get(ctx, "/configs/"+configID, nil)
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
@@ -73,12 +96,11 @@ func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigReq
 }
 
 func (c *configsClient) Delete(ctx context.Context, id string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("deleting a config: %w; nothing was sent. Pass the ID of the config to delete",
-			boshapi.ErrConfigIDRequired)
+	if err := checkConfigID("deleting a config", id); err != nil {
+		return err
 	}
 
-	_, err := c.httpClient.Delete(ctx, "/configs/"+url.PathEscape(id))
+	_, err := c.httpClient.Delete(ctx, "/configs/"+id)
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
