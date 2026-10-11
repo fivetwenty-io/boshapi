@@ -78,7 +78,12 @@ type ReleasesClient interface {
 	// retried, and a 401 returns to the caller without a token refresh and
 	// resend. A missing option, reader, or size returns ErrUploadFileInvalid
 	// before anything is sent. HTTPTimeout bounds only the wait for the
-	// director's answer after the body is written, and ctx bounds the upload.
+	// director's answer after the body is written, and ctx bounds the upload,
+	// even while a Read on Body blocks. When UploadFile returns, nothing
+	// reads Body any more, with one exception: if ctx ended while a Read on
+	// Body was blocked, that Read may still be running, and no further Read
+	// follows it. A reader that does not return from a blocked Read when it
+	// is closed keeps that one goroutine parked until the Read returns.
 	UploadFile(ctx context.Context, opts *UploadReleaseFileOptions) (*Task, error)
 	Delete(ctx context.Context, name string, opts *DeleteReleaseOptions) (*Task, error)
 	ExportRelease(ctx context.Context, req *ExportReleaseRequest) (*Task, error)
@@ -101,9 +106,11 @@ type StemcellsClient interface {
 	Upload(ctx context.Context, opts *UploadStemcellOptions) (*Task, error)
 	// UploadFile uploads a stemcell tarball from opts.Body with POST
 	// /stemcells. It follows the rules of Releases().UploadFile: the body
-	// streams from the reader, the request is sent at most once, and a missing
-	// option, reader, or size returns ErrUploadFileInvalid before anything is
-	// sent.
+	// streams from the reader, the request is sent at most once, ctx ends the
+	// upload even while a Read on Body blocks, nothing reads Body once the
+	// call returns except a Read that was blocked when ctx ended, and a
+	// missing option, reader, or size returns ErrUploadFileInvalid before
+	// anything is sent.
 	UploadFile(ctx context.Context, opts *UploadStemcellFileOptions) (*Task, error)
 	Delete(ctx context.Context, name, version string, opts *DeleteStemcellOptions) (*Task, error)
 }

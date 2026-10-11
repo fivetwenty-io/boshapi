@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 )
 
 // ErrStreamBodyInvalid is returned, before anything is sent, for a streamed
@@ -16,8 +17,8 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // PostStream performs a POST whose body is read from body as it is sent, for
 // an upload that may be gigabytes long. The body is never held in memory, and
 // it goes out with the given content type and a Content-Length of size, as
-// bosh-cli sends a local tarball. The caller keeps ownership
-// of body and closes it.
+// bosh-cli sends a local tarball. The caller keeps ownership of body and
+// closes it. PostStream never closes it.
 //
 // The request goes through the stream client, so HTTPTimeout bounds only the
 // wait for the response headers after the body is written, and ctx bounds
@@ -26,6 +27,19 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // trigger the token refresh and resend that other requests get. The failure
 // is returned for the caller to act on. A zero or negative size, or a nil
 // body, returns an error wrapping ErrStreamBodyInvalid.
+//
+// PostStream reads body on a goroutine of its own, so the end of ctx ends the
+// call even while a Read on body is blocked. When PostStream returns, nothing
+// reads body any more, with one exception. If ctx ended while a Read on body
+// was blocked, that one Read may still be running, and no further Read is
+// made once it returns. Closing body makes most readers, such as an *os.File
+// or an *io.PipeReader, return from a blocked Read, but a reader that ignores
+// Close keeps that goroutine parked in Read until it returns, and the caller
+// must not reuse such a reader before then. When the director answers before
+// it has read the whole body, as its nginx does with a 413, PostStream stops
+// sending and waits for a Read in progress to return before it returns, so a
+// reader that blocks at that moment holds the call until the Read returns or
+// ctx ends.
 func (c *Client) PostStream(
 	ctx context.Context, path string, query url.Values, contentType string, body io.Reader, size int64,
 ) (*Response, error) {
@@ -42,4 +56,93 @@ func (c *Client) PostStream(
 		Stream:      body,
 		StreamSize:  size,
 	})
+}
+
+// errStreamBodyClosed and errStreamFinished end the pipe of a uploadBody.
+// Only the goroutine that copies the caller's reader into the pipe sees
+// them, after the transport has stopped reading.
+var (
+	errStreamBodyClosed = errors.New("the transport closed the streamed body")
+	errStreamFinished   = errors.New("the streamed request was answered or abandoned")
+)
+
+// uploadBody is the body the transport reads for a streamed request. The
+// transport never reads the caller's reader itself, because net/http cannot
+// end a Read that blocks, and it waits for its write loop before it returns
+// from a cancelled request. A goroutine of the body's own copies the caller's
+// reader into a pipe, and the transport reads the other end, so the pipe can
+// be closed under the transport at any time. That goroutine starts on the
+// first Read, so a request that never writes its body leaves the reader
+// untouched.
+type uploadBody struct {
+	source io.Reader
+	pipeR  *io.PipeReader
+	pipeW  *io.PipeWriter
+	// start runs exactly once, either to start the copy on the first Read
+	// or, in finish, to mark a copy that never started as done.
+	start sync.Once
+	// done is closed once nothing reads source any more.
+	done chan struct{}
+	// stopAfterFunc unhooks the close that the end of the context triggers.
+	stopAfterFunc func() bool
+}
+
+// newUploadBody returns the body for a stream read from source. When ctx
+// ends, the pipe closes with the context's error, so a transport Read that
+// waits on a blocked source returns at once.
+func newUploadBody(ctx context.Context, source io.Reader) *uploadBody {
+	pipeR, pipeW := io.Pipe()
+
+	body := &uploadBody{source: source, pipeR: pipeR, pipeW: pipeW, done: make(chan struct{})}
+	body.stopAfterFunc = context.AfterFunc(ctx, func() {
+		_ = pipeW.CloseWithError(ctx.Err())
+	})
+
+	return body
+}
+
+// Read hands the transport the next bytes of the caller's reader.
+func (b *uploadBody) Read(p []byte) (int, error) {
+	b.start.Do(func() { go b.copySource() })
+
+	return b.pipeR.Read(p) //nolint:wrapcheck // the transport reports the reader's own error
+}
+
+// Close is called by the transport once it stops reading the body. It ends
+// the copy at its next write to the pipe, and it never waits for the copy,
+// because the transport calls it from the write loop that a cancelled request
+// waits for.
+func (b *uploadBody) Close() error {
+	_ = b.pipeW.CloseWithError(errStreamBodyClosed)
+
+	return nil
+}
+
+// copySource copies the caller's reader into the pipe until the reader ends
+// or the pipe is closed, and passes the reader's error on to the transport.
+func (b *uploadBody) copySource() {
+	defer close(b.done)
+
+	_, err := io.Copy(b.pipeW, b.source)
+	_ = b.pipeW.CloseWithError(err)
+}
+
+// finish ends the stream once the transport has returned, whether with an
+// answer or an error. It closes the pipe, so the copy stops at its next
+// write, and it returns once nothing reads the caller's reader any more, or
+// once ctx ends while a Read on that reader is blocked. A nil body does
+// nothing.
+func (b *uploadBody) finish(ctx context.Context) {
+	if b == nil {
+		return
+	}
+
+	b.stopAfterFunc()
+	_ = b.pipeW.CloseWithError(errStreamFinished)
+	b.start.Do(func() { close(b.done) })
+
+	select {
+	case <-b.done:
+	case <-ctx.Done():
+	}
 }

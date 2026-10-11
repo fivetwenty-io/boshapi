@@ -259,19 +259,28 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 
-	if req.Stream != nil {
-		// The caller closes the reader, so the transport gets a body whose
-		// Close does nothing.
-		httpReq.Body = io.NopCloser(req.Stream)
-		httpReq.ContentLength = req.StreamSize
-	}
-
 	sent, err := c.setupHeaders(ctx, httpReq, req)
 	if err != nil {
 		return nil, err
 	}
 
+	var stream *uploadBody
+
+	if req.Stream != nil {
+		// The transport reads the caller's reader through a pipe that the
+		// context and finish can close under it, and the caller closes the
+		// reader itself.
+		stream = newUploadBody(reqCtx, req.Stream)
+		httpReq.Body = stream
+		httpReq.ContentLength = req.StreamSize
+	}
+
 	response, err := c.executeRequest(httpReq, req, state, sent)
+
+	// Nothing reads the caller's reader once Do returns, unless the context
+	// ended while a Read on it was blocked.
+	stream.finish(reqCtx)
+
 	if err != nil {
 		return nil, err
 	}

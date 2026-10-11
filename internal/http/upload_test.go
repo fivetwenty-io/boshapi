@@ -163,23 +163,128 @@ func TestPostStreamIsNotCutOffByTheHTTPTimeout(t *testing.T) {
 	require.NotNil(t, resp.Task)
 }
 
+// blockingReader hands out head and then blocks until release is closed, as
+// a pipe from a stalled download does.
+type blockingReader struct {
+	head    []byte
+	release chan struct{}
+}
+
+func (b *blockingReader) Read(p []byte) (int, error) {
+	if len(b.head) > 0 {
+		n := copy(p, b.head)
+		b.head = b.head[n:]
+
+		return n, nil
+	}
+
+	<-b.release
+
+	return 0, io.EOF
+}
+
+// TestPostStreamCancelsWithItsContext ends the context while the transport
+// waits in a Read that only the test can release. The call must return with
+// the context's error, not wait for the reader.
 func TestPostStreamCancelsWithItsContext(t *testing.T) {
 	t.Parallel()
 
-	server, _ := countingServer(t, func(_ http.ResponseWriter, req *http.Request) {
+	server, hits := countingServer(t, func(_ http.ResponseWriter, req *http.Request) {
 		_, _ = io.Copy(io.Discard, req.Body)
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
-	stalled := readerFunc(func([]byte) (int, error) {
-		cancel()
-		<-ctx.Done()
+	stalled := &blockingReader{head: bytes.Repeat([]byte("t"), 4096), release: make(chan struct{})}
+	t.Cleanup(func() { close(stalled.release) })
 
-		return 0, ctx.Err()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	result := make(chan error, 1)
+
+	go func() {
+		_, err := boshhttp.NewClient(server.URL, nil).PostStream(ctx, "/releases", nil, tarballType, stalled, 1<<20)
+		result <- err
+	}()
+
+	var err error
+
+	select {
+	case err = <-result:
+	case <-time.After(5 * time.Second):
+		t.Fatal("PostStream did not return after its context ended while the reader was blocked")
+	}
+
+	var transport *boshapi.TransportError
+
+	require.ErrorAs(t, err, &transport)
+	assert.ErrorIs(t, transport.ContextErr, context.DeadlineExceeded)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.True(t, transport.Sent)
+	assert.EqualValues(t, 1, hits.Load())
+}
+
+// producingReader hands out data for as long as it is read, and counts each
+// Read made after the test marked the call as returned. calls is a plain
+// field, so the race detector reports a Read that runs after PostStream
+// returned without the return waiting for it.
+type producingReader struct {
+	calls    int
+	returned atomic.Bool
+	late     atomic.Int32
+}
+
+func (r *producingReader) Read(p []byte) (int, error) {
+	r.calls++
+
+	if r.returned.Load() {
+		r.late.Add(1)
+	}
+
+	return len(p), nil
+}
+
+// TestPostStreamStopsReadingWhenTheDirectorAnswersEarly answers 413 after
+// part of the body, as nginx does for a Content-Length above its limit, and
+// goes on draining the body, as nginx does while it lingers on close. Once
+// PostStream returns, nothing may read the caller's reader any more, because
+// the caller may seek it back for a retry.
+func TestPostStreamStopsReadingWhenTheDirectorAnswersEarly(t *testing.T) {
+	t.Parallel()
+
+	const readBeforeAnswer = 64 * 1024
+
+	server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+		controller := http.NewResponseController(writer)
+		assert.NoError(t, controller.EnableFullDuplex())
+
+		_, err := io.ReadFull(req.Body, make([]byte, readBeforeAnswer))
+		assert.NoError(t, err)
+
+		writer.Header().Set("Content-Length", "0")
+		writer.WriteHeader(http.StatusRequestEntityTooLarge)
+		assert.NoError(t, controller.Flush())
+
+		_, _ = io.Copy(io.Discard, req.Body)
 	})
 
-	_, err := boshhttp.NewClient(server.URL, nil).PostStream(ctx, "/releases", nil, tarballType, stalled, 10)
-	require.Error(t, err)
+	source := &producingReader{}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	_, err := boshhttp.NewClient(server.URL, nil).PostStream(ctx, "/releases", nil, tarballType, source, 1<<40)
+	source.returned.Store(true)
+	callsAtReturn := source.calls
+
+	var apiErr *boshapi.APIError
+
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, apiErr.StatusCode)
+	assert.EqualValues(t, 1, hits.Load())
+
+	time.Sleep(200 * time.Millisecond)
+	assert.Zero(t, source.late.Load(), "the reader was read after PostStream returned")
+	assert.Equal(t, callsAtReturn, source.calls)
 }
 
 // TestPostStreamIsNeverResent pins that a stream is sent at most once,
