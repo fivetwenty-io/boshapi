@@ -15,7 +15,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Releases().UploadFile` uploads a release tarball from an `io.Reader` with `POST /releases`, the way `bosh upload-release` sends a local file. It sends the raw tarball as `application/x-compressed` with the size from `UploadReleaseFileOptions.Size` as the Content-Length, and `Rebase` and `Fix` go in the query. Exactly `Size` bytes are read from the reader and sent, so a longer reader still gets its task, and a reader that ends or fails before `Size` bytes fails the upload before the director has all of it. That error is a `*TransportError` with `BodyCutShort` set, whose message says the upload was cut short and the director cannot have accepted it, and it wraps `io.ErrUnexpectedEOF` or the reader's own error, so `errors.Is` finds it. The body streams from the reader and is never held in memory, `HTTPTimeout` bounds only the wait for the director's answer after the last byte, and the context bounds the upload, even while a `Read` on the reader blocks. When the call returns, nothing reads the reader any more, except a `Read` that was already blocked when the context ended, and no further `Read` follows that one. When the director answers before it has read the whole body, as its nginx does with a 413, the call stops sending and waits for a `Read` in progress to return before it returns. A stream cannot be replayed, so the upload is sent at most once. It is never retried, and a 401 is never resent, but the rejected token is replaced, so a caller who sends the upload again carries a new token. A missing reader or a size that is not above zero returns `ErrUploadFileInvalid` before anything is sent.
 
-- `Instances().Get` reads one instance with `GET /deployments/<deployment>/jobs/<job>/<index_or_id>`, escapes each path segment, and decodes the short record the director answers with into an `InstanceSummary`, which holds the deployment, job, index, ID, state, and persistent disk CIDs. A 404 with code 70001 returns an `*InstanceNotFoundError`, and a missing deployment stays an `*APIError`.
+- `Instances().Get` reads one instance with `GET /deployments/<deployment>/jobs/<job>/<index_or_id>`, escapes each path segment, and decodes the short record the director answers with into an `InstanceSummary`, which holds the deployment, job, index, ID, state, and persistent disk CIDs. A 404 with code 70001, which is the new constant `ErrorCodeInstanceNotFound`, returns an `*InstanceNotFoundError`, and a missing deployment stays an `*APIError`.
 
 - `Deployments().CertificateExpiry` reads `GET /deployments/<deployment>/certificate_expiry` and escapes the name in the path. It returns a `DeploymentCertificateExpiry` for each certificate variable from the deployment's last successful deploy, with the variable's name and ID, the expiry date, and the days left, which is negative once the certificate has expired.
 
@@ -61,13 +61,13 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigListOptions.Latest`, `RuntimeConfigListOptions.Latest`, `CPIConfigListOptions.Latest`, and `CPIConfigListOptions.Name` are removed. Before, they were sent as `latest` and `name` query parameters, but the director reads no `latest` on these routes and no `name` on the CPI route, so setting them changed nothing. Use `Limit: 1` for the current config.
 
-- `ScanAndFixRequest` and `ScanAndFixJob` no longer carry JSON tags, because `CloudCheck().ScanAndFix` builds its own body and nothing encodes them. Before, the tags `jobs`, `name`, and `indices` described a body that is never sent.
+- `ScanAndFixRequest` and `ScanAndFixJob` no longer carry JSON tags, because `CloudCheck().ScanAndFix` builds its own body and nothing encodes them. Before, the tags `jobs`, `name`, and `indices` described a body that is never sent, so a caller that marshals these types itself now gets the Go field names `Jobs`, `Name`, and `Instances`.
 
 - `ResolveProblemsRequest.Resolutions` is now a `map[string]*string`, where a nil value is sent as JSON null and asks the director to apply the automatic resolution of that problem, as `bosh cck --auto` does. Before, it was a `map[string]string`, so a caller could not ask for the automatic resolution, and an empty string made the director fail with "Cannot find '' resolution". `CloudCheck().ResolveProblems` also returns `ErrResolutionsRequired` before sending when the request is nil or `Resolutions` is nil or empty, because the director calls `keys` on the resolutions and fails the task when it gets null.
 
 - `ScanAndFixJob.Indices`, an `[]int`, is replaced by `Instances`, a `[]string` that names each instance by index, such as `"0"`, or by instance ID. Before, the field could hold only numbers, but the director also accepts an instance ID there and its resurrector sends IDs, so a caller could not scan an instance by ID.
 
-- `Instance.ResurrectionPaused` and `VMDetails.ResurrectionPaused` are removed. Before, they were tagged `resurrection_paused`, but the director dropped that column from its instances table and sends no such key for an instance or a VM, so both fields were always false and invited a per-instance reading the director no longer has. Use `Resurrection().Get` for the global state.
+- `Instance.ResurrectionPaused`, which `InstanceDetail` embeds, and `VMDetails.ResurrectionPaused` are removed. Before, they were tagged `resurrection_paused`, but the director dropped that column from its instances table and sends no such key for an instance or a VM, so both fields were always false and invited a per-instance reading the director no longer has. Use `Resurrection().Get` for the global state.
 
 - `DeploymentConfigListOptions.DeploymentName`, a string, is replaced by `Deployments`, a `[]string` that `DeploymentConfigs().List` sends as one `deployment[]` value for each name. Nil options or an empty list now return `ErrDeploymentsRequired` before anything is sent. Before, the call accepted one name and sent nothing for nil options, and the director answers an empty list when it gets no deployment name, so a caller who expected every deployment config was told there were none.
 
@@ -81,6 +81,16 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CleanupDryRunOptions` now hides both fields from `encoding/json`, because both options go in the query string and nothing is sent as a body. Before, `RemoveAll` and `KeepOrphanedDisks` were tagged `remove_all` and `keep_orphaned_disks`, so a caller who marshalled the options got a document the director never reads.
 
+- `DeploymentsClient`, `InstancesClient`, `PackagesClient`, `ReleasesClient`, `StemcellsClient`, and `TasksClient` gained methods, so a mock or wrapper that implements any of them stops compiling until it adds them. The new methods are `DeploymentsClient.CertificateExpiry`, `InstancesClient.Get`, `PackagesClient.DownloadBlob`, `ReleasesClient.GetJob`, `ReleasesClient.UploadFile`, `StemcellsClient.UploadFile`, and `TasksClient.CancelMatching`.
+
+- `ReleaseJob`, `CleanupDryRunResult`, and `DeploymentConfigListOptions` are no longer comparable, because each gained a slice field, so `==` on them or their use as a map key no longer compiles. Compare the fields you need, or use `reflect.DeepEqual`.
+
+- `ReleaseJob`, `ReleasePackage`, `Problem`, `Stemcell`, `DiffOptions`, `CloudConfigListOptions`, `RuntimeConfigListOptions`, `CPIConfigListOptions`, `CleanupDryRunOptions`, `ConfigNotFoundError`, and `TransportError` gained fields, so a literal of one of them that lists its values without field names stops compiling. Write the literal with field names.
+
+- `UploadReleaseOptions.Rebase`, `UploadReleaseOptions.Fix`, and `UploadStemcellOptions.Fix` are now tagged `json:"-"`, because they go in the query string, and `StemcellUploadCheck` loses its tags and encodes itself as `{"stemcell": {"name": ..., "version": ...}}` with no decoder. Before, `encoding/json` wrote `rebase`, `fix`, `stemcell_name`, and `stemcell_version`, so a caller that stores or logs these types as JSON gets a different document, and a stored `StemcellUploadCheck` cannot be read back.
+
+- `CreateEventRequest` now encodes `Timestamp` as a string of epoch seconds and always encodes `object_name`, so `encoding/json` writes the same document the client sends, and a request survives a round trip. Before, the timestamp was a JSON number and an empty `ObjectName` was left out, so a caller that marshals the request itself gets a different document.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -88,8 +98,6 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Configs().Delete` now sends `DELETE /configs/<id>`, escapes the ID in the path, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `DELETE /configs?id=<id>`, which the director rejects because that route requires `type` and `name`.
 
 - `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.NoRedact` is true. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
-
-- `Deployments().Diff` now returns a `*DiffError` when the answer holds an `error` field, and returns no diff. `Error()` gives the first line of the director's message, and the `Message` field keeps the full text, including the Ruby backtrace the director appends, so a caller can test for the failure with `errors.As`. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 - `CloudCheck().ResolveProblems` now sends the per-group limits as `max_in_flight_overrides`, an object from instance group name to value, and sends nothing when the map is empty. Before, it sent a single `max_in_flight` string, which the director ignores, so the limit never applied.
 
@@ -101,7 +109,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().FetchLogs` now sends `LogOptions.Filters` as a `filters` query parameter, joined with commas, and sends nothing when no filter is set. Before, it dropped the filters, so every call fetched the whole log bundle.
 
-- `Events().Create` now sends `CreateEventRequest.Timestamp` as a string of epoch seconds, such as `"1234567890"`, and leaves it out when it is zero. The tag on the field says so, so `encoding/json` encodes and decodes the request the same way and a request survives a round trip. Before, it sent a JSON number, which the director cannot parse, so the call failed with a 500 whenever a timestamp was set.
+- `Events().Create` now sends `CreateEventRequest.Timestamp` as a string of epoch seconds, such as `"1234567890"`, and leaves it out when it is zero. The tag on the field says so, so `encoding/json` encodes and decodes the request the same way and a request survives a round trip. Before, it sent a JSON number, but the director parses only strings, because it matches the value against a regex and then falls back to `Time.parse`, so the call failed with a 500 whenever a timestamp was set.
 
 - `Releases().Upload` now sends `rebase=true` and `fix=true` as query parameters and keeps `location` and `sha1` in the JSON body. Before, it put all four in the body, but the director reads `rebase` and `fix` only from the query, so both options were silently ignored.
 
@@ -125,19 +133,19 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `DeploymentConfigs().List` now sends the deployment name as `deployment[]`, so the director filters the configs by that deployment. Before, it sent `deployment_name`, which the director never reads, so it looked for no deployment at all.
 
-- `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised, and `IsUnauthorized` and `IsForbidden` now follow the director's split between authentication and scope. `IsUnauthorized` is true for a 401 that does not carry code 600000, which is how the director answers a token or credentials it did not accept. `IsForbidden` is true for a 403, such as code 810009 for a link provider that is not shared, and for a 401 with code 600000, which the director sends when a valid token lacks the scope a route needs. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
-
-- `Events().Create` now returns `ErrEventFieldRequired` before sending when the request is nil or `Action`, `ObjectType`, or `ObjectName` is empty, and sends `object_name` whenever it is set. Before, it left an empty name out and the director answered 400 `Action, object_type, object_name are required`, and the director keeps an empty value but drops it when it reads the event back, so a missing name was never reported.
-
 - `CloudConfigs().Diff` and `RuntimeConfigs().Diff` now send `DiffOptions.Name` as the `name` query parameter, so the diff compares against the config of that name. Before, `DiffOptions` had no name and the director compared every diff against the config named `default`. The CPI and deployment diffs ignore the name, as the director reads none there.
-
-- `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return a `*DiffError` when the answer holds an `error` field, and return no diff. `Error()` gives the first line of the director's message and the `Message` field holds the full text. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 - `Releases().Get` now decodes everything the director sends for a version. A `ReleaseJob` has `BlobstoreID`, `Consumes`, and `Provides`, and a `ReleasePackage` has `BlobstoreID` and `CompiledPackages`, a list of the new `CompiledPackage` type with the stemcell, SHA1, and blobstore ID of each compiled package. A `ReleaseJob` also has `Packages`, the names of the packages a job uses, which the director sends when no version is given. Before, the types dropped these fields, so a caller could not find a blobstore ID or a compiled package.
 
 - `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
 
-- `Instances().FetchLogs` now returns `ErrLogFilterInvalid` before sending when a `LogOptions.Filters` entry holds whitespace or a comma. Before, it sent the entry as it was, and the director split it on those characters, so a filter such as `my logs/*.log` arrived as the two filters `my` and `logs/*.log`.
+### Behaviour changes
+
+These changes compile without edits, but the code now behaves differently, so read them before you upgrade.
+
+- `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised. `IsUnauthorized` is now true for a 401 that does not carry code 600000, which is how the director answers a token or credentials it did not accept. `IsForbidden` is now true for a 403, such as code 810009 for a link provider that is not shared, and for a 401 with code 600000, which the director sends when a valid token lacks the scope a route needs, so a 401 with that code is no longer a reason to log in again. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
+
+- `Deployments().Diff`, `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return a `*DiffError` when the answer holds an `error` field, and return no diff. `Error()` gives the first line of the director's message, and the `Message` field keeps the full text, including the Ruby backtrace the director appends, so a caller can test for the failure with `errors.As`. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 - A 401 with code 600000 no longer makes the client replace its token and send the request again. The director sends that code when a valid token lacks the scope a route needs, and a new token for the same UAA client carries the same scopes, so the resend always failed the same way. A 401 without the code still replaces the token and resends the request once, as before.
 
@@ -146,6 +154,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Configs().Get` and `Configs().Delete` now return `ErrConfigIDInvalid` before sending when the ID is not a decimal integer, such as an empty ID, `.`, `..`, or one with a slash. Before, an empty ID sent `GET /configs/`, the list route, or `DELETE /configs/`, which is the director's delete-by-type-and-name route and answered a 400 about a missing `type`, and an ID of dots or slashes could reach a different route.
 
 - `Releases().Upload` and `Stemcells().Upload` now return `ErrUploadLocationRequired` before sending when the options are nil or `URL` is empty. Before, they sent an empty JSON object, and the director queued a task that failed later because it reads the tarball location from the body. To send a tarball from disk, use `UploadFile`.
+
+- `Instances().FetchLogs` now returns `ErrLogFilterInvalid` before sending when a `LogOptions.Filters` entry holds whitespace or a comma. Before, it sent the entry as it was, and the director split it on those characters, so a filter such as `my logs/*.log` arrived as the two filters `my` and `logs/*.log`.
+
+- `Events().Create` now returns `ErrEventFieldRequired` before sending when the request is nil or `Action`, `ObjectType`, or `ObjectName` is empty, and sends `object_name` whenever it is set. Before, it left an empty name out and the director answered 400 `Action, object_type, object_name are required`, and the director keeps an empty value but drops it when it reads the event back, so a missing name was never reported.
 
 ## [0.283.7] - 2026-10-07
 
