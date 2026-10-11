@@ -139,6 +139,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
 
+- `Configs().Delete` now returns `ErrConfigIDRequired` before sending when the ID is empty. Before, an empty ID sent `DELETE /configs/`, which is the director's delete-by-type-and-name route, so the caller got a 400 about a missing `type`.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

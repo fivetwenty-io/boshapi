@@ -149,6 +149,9 @@ type ConfigsClient interface {
 	// returns a *ConfigNotFoundError.
 	Get(ctx context.Context, id string) (*ConfigEntry, error)
 	Create(ctx context.Context, req *CreateConfigRequest) (*ConfigEntry, error)
+	// Delete removes one config by ID with DELETE /configs/<id>. An empty ID
+	// returns ErrConfigIDRequired before anything is sent, and a director 404
+	// returns a *ConfigNotFoundError.
 	Delete(ctx context.Context, id string) error
 	DeleteByTypeAndName(ctx context.Context, configType, name string) error
 	Diff(ctx context.Context, req *ConfigDiffRequest) (*ConfigDiff, error)

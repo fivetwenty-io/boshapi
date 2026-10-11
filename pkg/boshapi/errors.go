@@ -412,6 +412,11 @@ var (
 	// is sent. The director answers an empty list when it is given no
 	// deployment name, so the call could only mislead.
 	ErrDeploymentsRequired = errors.New("deployment configs need at least one deployment name")
+	// ErrConfigIDRequired is returned when Configs().Delete is called with an
+	// empty config ID, before any request is sent. DELETE /configs/ with no
+	// ID reaches the director's delete-by-type-and-name route, which answers
+	// a confusing 400 about a missing type.
+	ErrConfigIDRequired = errors.New("config ID is required")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

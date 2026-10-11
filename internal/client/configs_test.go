@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/internal/client"
@@ -195,6 +196,26 @@ func TestConfigsClient_Delete_EscapesID(t *testing.T) {
 	err := client.Configs().Delete(context.Background(), "a/b c?d")
 	require.NoError(t, err)
 	assert.Equal(t, "/configs/a%2Fb%20c%3Fd", gotURI)
+}
+
+func TestConfigsClient_Delete_RefusesAnEmptyID(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+
+		writer.WriteHeader(http.StatusNoContent)
+	})
+	defer cleanup()
+
+	for _, id := range []string{"", "  "} {
+		err := client.Configs().Delete(context.Background(), id)
+		require.ErrorIs(t, err, boshapi.ErrConfigIDRequired, "id %q", id)
+	}
+
+	assert.Zero(t, requests.Load(), "DELETE /configs/ is another route, so nothing may be sent")
 }
 
 func TestConfigsClient_Delete_NotFound(t *testing.T) {

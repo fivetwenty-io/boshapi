@@ -7,6 +7,7 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
+	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -72,6 +73,11 @@ func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigReq
 }
 
 func (c *configsClient) Delete(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("deleting a config: %w; nothing was sent. Pass the ID of the config to delete",
+			boshapi.ErrConfigIDRequired)
+	}
+
 	_, err := c.httpClient.Delete(ctx, "/configs/"+url.PathEscape(id))
 	if err != nil {
 		var apiErr *boshapi.APIError
