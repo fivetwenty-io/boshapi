@@ -6,16 +6,17 @@ type Variable struct {
 	Name string `json:"name"`
 }
 
-// DeployedVariableUsage represents deployed variable usage information.
+// DeployedVariableUsage represents the deployments that use a variable.
 type DeployedVariableUsage struct {
-	VariableName string                  `json:"variable_name"`
-	Deployments  []DeployedVariableEntry `json:"deployments"`
+	Deployments []DeployedVariableEntry `json:"deployments"`
 }
 
-// DeployedVariableEntry represents a deployment using a variable.
+// DeployedVariableEntry represents a deployment using a variable. Version is
+// the ID of the variable version that the deployment's last successful deploy
+// uses.
 type DeployedVariableEntry struct {
-	DeploymentName string `json:"deployment_name"`
-	VariableID     string `json:"variable_id"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 // DeploymentConfig represents a config associated with a deployment.

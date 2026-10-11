@@ -246,25 +246,30 @@ func TestDeployedVariablesClient_Get(t *testing.T) {
 		assert.Equal(t, "/deployed_variables/admin_password", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.DeployedVariableUsage{
-			VariableName: "admin_password",
-			Deployments: []boshapi.DeployedVariableEntry{
-				{
-					DeploymentName: "cf",
-					VariableID:     "1",
-				},
-			},
-		})
+		writeString(t, writer, `{"deployments":[{"name":"cf","version":"abc-123"},{"name":"mysql","version":"def-456"}]}`)
 	})
 	defer cleanup()
 
-	ctx := context.Background()
-	dv, err := client.DeployedVariables().Get(ctx, "admin_password")
+	dv, err := client.DeployedVariables().Get(context.Background(), "admin_password")
 	require.NoError(t, err)
-	assert.Equal(t, "admin_password", dv.VariableName)
-	require.Len(t, dv.Deployments, 1)
-	assert.Equal(t, "cf", dv.Deployments[0].DeploymentName)
-	assert.Equal(t, "1", dv.Deployments[0].VariableID)
+	assert.Equal(t, []boshapi.DeployedVariableEntry{
+		{Name: "cf", Version: "abc-123"},
+		{Name: "mysql", Version: "def-456"},
+	}, dv.Deployments)
+}
+
+func TestDeployedVariablesClient_GetWithNoDeployments(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"deployments":[]}`)
+	})
+	defer cleanup()
+
+	dv, err := client.DeployedVariables().Get(context.Background(), "unused")
+	require.NoError(t, err)
+	assert.Empty(t, dv.Deployments)
 }
 
 func TestDeploymentConfigsClient_List(t *testing.T) {

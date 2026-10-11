@@ -33,6 +33,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CreateLinkRequest.LinkConsumerID` is replaced by `ConsumerName`, the name of the external consumer, and the struct no longer carries JSON tags because it encodes itself. `LinkProviderID` is still a string. Before, the request named the consumer by an ID, which the director has no field for.
 
+- `DeployedVariableEntry` now holds `Name` and `Version`, which replace `DeploymentName` and `VariableID`, and `DeployedVariableUsage.VariableName` is removed. Before, the fields were tagged `deployment_name`, `variable_id`, and `variable_name`, but the director sends only a `name` and a `version` for each deployment, so every field read empty.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
