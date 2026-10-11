@@ -33,6 +33,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ErrExportRequestRequired` is returned by `Releases().ExportRelease` for a nil request, before anything is sent. Before, a nil request went out as the JSON `null` and the director failed on it.
 
+- `ErrPathSegmentInvalid` is returned, before anything is sent, when a name or ID that goes into a request path is empty, `.`, or `..`.
+
 ### Breaking
 
 - `ErrandResult.ExitCode` is now an `*int`. A nil value means the director reported no exit code, because the `exit_code` key was missing or null, and callers must stop reading 0 as success when the code is missing. Before, it was an `int`, so a missing or null code decoded as 0, which looks like a passing errand.
@@ -146,6 +148,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `EventListOptions.AfterTime` is now sent as `after_time` when `After` is empty. Before, the field was never read, so a caller who set it got an unfiltered event list with no error. `After` wins when both are set, and `AfterTime` is marked deprecated in favour of `After`.
 
 - `Cleanup().Cleanup` now treats a nil request as the zero `CleanupRequest`, which is `remove_all` false. Before, it sent the JSON `null`, and the director read its options from nothing.
+
+- `Releases().Get` and `Delete`, `Stemcells().Delete`, `Networks().DeleteOrphaned`, and every other method that puts a caller's name or ID into a request path now return `ErrPathSegmentInvalid` for an empty, `.`, or `..` segment instead of sending it. Before, `Releases().Delete("")` sent `DELETE /releases/` and `..` climbed out of the collection, because the director's router and nginx normalise dot segments. A method that already had its own empty-value error, such as `ErrDiskNameRequired`, still returns that for an empty value.
 
 ### Behaviour changes
 

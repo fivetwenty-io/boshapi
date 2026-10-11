@@ -45,6 +45,10 @@ func (c *releasesClient) List(ctx context.Context) ([]boshapi.Release, error) {
 }
 
 func (c *releasesClient) Get(ctx context.Context, name string, opts *boshapi.ReleaseGetOptions) (*boshapi.ReleaseDetail, error) {
+	if err := checkPathSegments("Releases().Get", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/releases/" + url.PathEscape(name)
 
 	var query url.Values
@@ -171,6 +175,10 @@ func (c *releasesClient) UploadFile(ctx context.Context, opts *boshapi.UploadRel
 }
 
 func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteReleaseOptions) (*boshapi.Task, error) {
+	if err := checkPathSegments("Releases().Delete", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/releases/" + url.PathEscape(name)
 
 	query := url.Values{}

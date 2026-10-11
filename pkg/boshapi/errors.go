@@ -449,6 +449,11 @@ var (
 	// nil request, before anything is sent. The director reads the release and
 	// stemcell from the request body and has nothing to export without them.
 	ErrExportRequestRequired = errors.New("export release request is required")
+	// ErrPathSegmentInvalid is returned, before anything is sent, when a name
+	// or ID that goes into a request path is empty, ".", or "..". The director's
+	// router and nginx normalise those, so the request would reach a different
+	// route than the caller meant.
+	ErrPathSegmentInvalid = errors.New("path segment is empty or a dot segment")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

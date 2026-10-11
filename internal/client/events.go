@@ -41,6 +41,10 @@ func (c *eventsClient) List(ctx context.Context, opts *boshapi.EventListOptions)
 }
 
 func (c *eventsClient) Get(ctx context.Context, id string) (*boshapi.Event, error) {
+	if err := checkPathSegments("Events().Get", "id", id); err != nil {
+		return nil, err
+	}
+
 	path := "/events/" + url.PathEscape(id)
 
 	resp, err := c.httpClient.Get(ctx, path, nil)

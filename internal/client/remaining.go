@@ -65,6 +65,10 @@ func (c *networksClient) ListOrphaned(ctx context.Context) ([]boshapi.OrphanedNe
 }
 
 func (c *networksClient) DeleteOrphaned(ctx context.Context, name string) (*boshapi.Task, error) {
+	if err := checkPathSegments("Networks().DeleteOrphaned", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/networks/" + url.PathEscape(name)
 
 	resp, err := c.httpClient.Delete(ctx, path)
@@ -269,6 +273,10 @@ func NewVariablesClient(httpClient *http.Client) boshapi.VariablesClient {
 }
 
 func (c *variablesClient) List(ctx context.Context, deployment string) ([]boshapi.Variable, error) {
+	if err := checkPathSegments("Variables().List", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/variables"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
@@ -296,6 +304,10 @@ func NewDeployedVariablesClient(httpClient *http.Client) boshapi.DeployedVariabl
 }
 
 func (c *deployedVariablesClient) Get(ctx context.Context, variableName string) (*boshapi.DeployedVariableUsage, error) {
+	if err := checkPathSegments("DeployedVariables().Get", "variableName", variableName); err != nil {
+		return nil, err
+	}
+
 	path := "/deployed_variables/" + url.PathEscape(variableName)
 
 	resp, err := c.httpClient.Get(ctx, path, nil)

@@ -52,6 +52,10 @@ func jobPathSegment(segment string) string {
 }
 
 func (c *instancesClient) Get(ctx context.Context, deployment, job, indexOrID string) (*boshapi.InstanceSummary, error) {
+	if err := checkPathSegments("Instances().Get", "deployment", deployment, "job", job, "indexOrID", indexOrID); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID)
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
@@ -75,6 +79,10 @@ func (c *instancesClient) Get(ctx context.Context, deployment, job, indexOrID st
 }
 
 func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshapi.Instance, error) {
+	if err := checkPathSegments("Instances().List", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
@@ -92,6 +100,10 @@ func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshap
 }
 
 func (c *instancesClient) ListDetailed(ctx context.Context, deployment string) (*boshapi.Task, error) {
+	if err := checkPathSegments("Instances().ListDetailed", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/instances"
 	query := url.Values{"format": {"full"}}
 
@@ -121,6 +133,10 @@ func (c *instancesClient) UpdateState(ctx context.Context, deployment, job, inde
 		query = opts.ToValues()
 	}
 
+	if err := checkPathSegments("Instances().UpdateState", "deployment", deployment, "job", job, "indexOrID", indexOrID); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID)
 
 	// State changes send options as query parameters with an empty YAML
@@ -147,6 +163,10 @@ func (c *instancesClient) UpdateJobState(ctx context.Context, deployment, job st
 
 	if opts != nil {
 		query = opts.ToValues()
+	}
+
+	if err := checkPathSegments("Instances().UpdateJobState", "deployment", deployment, "job", job); err != nil {
+		return nil, err
 	}
 
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job)
@@ -208,6 +228,10 @@ func (c *instancesClient) Recreate(ctx context.Context, deployment, job, indexOr
 // (/deployments/{d}/instance_groups/{ig}/{id}/actions/{action}) and parses
 // the task ID from the 302 redirect.
 func (c *instancesClient) postInstanceAction(ctx context.Context, deployment, instanceGroup, indexOrID, action string, query url.Values) (*boshapi.Task, error) {
+	if err := checkPathSegments("Instances().postInstanceAction", "deployment", deployment, "instanceGroup", instanceGroup, "indexOrID", indexOrID); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/instance_groups/" + url.PathEscape(instanceGroup) + "/" + url.PathEscape(indexOrID) + "/actions/" + url.PathEscape(action)
 
 	resp, err := c.httpClient.PostWithQuery(ctx, path, nil, query)
@@ -258,6 +282,10 @@ func (c *instancesClient) RecreateInstance(ctx context.Context, deployment, inst
 }
 
 func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error {
+	if err := checkPathSegments("Instances().Ignore", "deployment", deployment, "instanceGroup", instanceGroup, "indexOrID", indexOrID); err != nil {
+		return err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/instance_groups/" + url.PathEscape(instanceGroup) + "/" + url.PathEscape(indexOrID) + "/ignore"
 
 	body := map[string]bool{"ignore": ignore}
@@ -271,6 +299,10 @@ func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup,
 }
 
 func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.LogOptions) (*boshapi.Task, error) {
+	if err := checkPathSegments("Instances().FetchLogs", "deployment", deployment, "job", job, "indexOrID", indexOrID); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID) + "/logs"
 
 	// The director passes a missing type on as an empty string, which the

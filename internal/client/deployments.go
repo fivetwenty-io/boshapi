@@ -61,6 +61,10 @@ func (c *deploymentsClient) List(ctx context.Context, opts *boshapi.DeploymentLi
 }
 
 func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.DeploymentManifest, error) {
+	if err := checkPathSegments("Deployments().Get", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(name)
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
@@ -75,6 +79,10 @@ func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.Depl
 }
 
 func (c *deploymentsClient) CertificateExpiry(ctx context.Context, name string) ([]boshapi.DeploymentCertificateExpiry, error) {
+	if err := checkPathSegments("Deployments().CertificateExpiry", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(name) + "/certificate_expiry"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
@@ -116,6 +124,10 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 }
 
 func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteDeploymentOptions) (*boshapi.Task, error) {
+	if err := checkPathSegments("Deployments().Delete", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(name)
 	var query url.Values
 	if opts != nil && opts.Force {
@@ -134,6 +146,10 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 }
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {
+	if err := checkPathSegments("Deployments().Diff", "name", name); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(name) + "/diff"
 
 	// The director reads the raw manifest from the body of a text/yaml

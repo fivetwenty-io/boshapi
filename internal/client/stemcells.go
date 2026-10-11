@@ -95,6 +95,10 @@ func (c *stemcellsClient) UploadFile(ctx context.Context, opts *boshapi.UploadSt
 }
 
 func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts *boshapi.DeleteStemcellOptions) (*boshapi.Task, error) {
+	if err := checkPathSegments("Stemcells().Delete", "name", name, "version", version); err != nil {
+		return nil, err
+	}
+
 	path := "/stemcells/" + url.PathEscape(name) + "/" + url.PathEscape(version)
 
 	query := url.Values{}

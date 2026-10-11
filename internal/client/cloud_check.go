@@ -20,6 +20,10 @@ func NewCloudCheckClient(httpClient *http.Client) boshapi.CloudCheckClient {
 }
 
 func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshapi.Task, error) {
+	if err := checkPathSegments("CloudCheck().Scan", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/scans"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
@@ -36,6 +40,10 @@ func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshap
 }
 
 func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) ([]boshapi.Problem, error) {
+	if err := checkPathSegments("CloudCheck().ListProblems", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
@@ -58,6 +66,10 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 			"resolution name, or to nil for the automatic resolution", deployment, boshapi.ErrResolutionsRequired)
 	}
 
+	if err := checkPathSegments("CloudCheck().ResolveProblems", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Put(ctx, path, req)
@@ -74,6 +86,10 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 }
 
 func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, req *boshapi.ScanAndFixRequest) (*boshapi.Task, error) {
+	if err := checkPathSegments("CloudCheck().ScanAndFix", "deployment", deployment); err != nil {
+		return nil, err
+	}
+
 	path := "/deployments/" + url.PathEscape(deployment) + "/scan_and_fix"
 
 	// The director expects an object from job name to instance indices or
