@@ -595,9 +595,7 @@ azs:
     availability_zone: us-east-1a
 ...`
 
-diff, err := cli.CloudConfigs().Diff(ctx, newConfig, &boshapi.DiffOptions{
-	Redact: false,
-})
+diff, err := cli.CloudConfigs().Diff(ctx, newConfig, nil)
 if err != nil {
 	log.Fatal(err)
 }

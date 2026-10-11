@@ -39,13 +39,15 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Get`, `RuntimeConfigs().Get`, and `CPIConfigs().Get` now return `[]ConfigRevision`, whose fields are `Properties`, the config content, and `CreatedAt`. The `ConfigVersion` type is removed. Before, the calls decoded into `ConfigVersion`, but the director sends only `properties` and `created_at`, so the ID, name, type, content, team, and current fields were always empty and the content could not be read.
 
+- `DiffOptions.Redact` is replaced by `NoRedact`, a `bool` that turns redaction off, and the struct no longer carries JSON tags because nothing is sent as a body. Before, the field was `Redact`, whose zero value meant no redaction, so a caller who wrote `&DiffOptions{}` got an unredacted diff.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
 
 - `Configs().Delete` now sends `DELETE /configs/<id>`, escapes the ID in the path, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `DELETE /configs?id=<id>`, which the director rejects because that route requires `type` and `name`.
 
-- `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.Redact` is false. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
+- `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.NoRedact` is true. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
 
 - `Deployments().Diff` now returns an error that carries the director's message when the answer holds an `error` field, and returns no diff. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
@@ -71,7 +73,9 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now send `POST /<kind>_configs/diff` with the raw config as a `text/yaml` body. Before, they sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only routes do not match, so every call got a 404.
 
-- `RuntimeConfigs().Diff` and `CPIConfigs().Diff` now send `redact=false` as a query parameter only when `DiffOptions.Redact` is false, and `CloudConfigs().Diff` ignores the options because the director has no redact option for cloud configs. Before, the three calls put a `redact` field in the body, which the director never reads, so the runtime and CPI diffs were always redacted.
+- `RuntimeConfigs().Diff` and `CPIConfigs().Diff` now send `redact=false` as a query parameter only when `DiffOptions.NoRedact` is true, and `CloudConfigs().Diff` ignores the options because the director has no redact option for cloud configs. Before, the three calls put a `redact` field in the body, which the director never reads, so the runtime and CPI diffs were always redacted.
+
+- `Deployments().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now redact secrets in the diff for a zero-value `DiffOptions` as well as for nil options, and send `redact=false` only when `NoRedact` is true. Before, `&DiffOptions{}` sent `redact=false`, so the diff came back unredacted and could carry secrets into logs.
 
 ## [0.283.7] - 2026-10-07
 

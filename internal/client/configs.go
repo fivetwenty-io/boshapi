@@ -270,10 +270,10 @@ func diffConfig(
 }
 
 // redactQuery returns the query for a diff that redacts unless the options
-// turn redaction off, since the director redacts unless the redact parameter
-// is the string false.
+// turn redaction off. The director redacts unless the redact parameter is the
+// string false, so the parameter is sent only when the caller opts out.
 func redactQuery(opts *boshapi.DiffOptions) url.Values {
-	if opts != nil && !opts.Redact {
+	if opts != nil && opts.NoRedact {
 		return url.Values{"redact": {"false"}}
 	}
 

@@ -48,9 +48,13 @@ type DeploymentDiff struct {
 	Error string `json:"error,omitempty"`
 }
 
-// DiffOptions represents options for a diff request.
+// DiffOptions represents options for a diff request. The zero value redacts
+// secrets in the diff, since an unredacted diff can carry them into logs.
+// CloudConfigs().Diff ignores the options because the director has no redact
+// option there.
 type DiffOptions struct {
-	Redact bool `json:"redact,omitempty"`
+	// NoRedact turns redaction off, so the diff shows secret values.
+	NoRedact bool
 }
 
 // DeploymentListOptions and its ToValues method are defined in query.go.

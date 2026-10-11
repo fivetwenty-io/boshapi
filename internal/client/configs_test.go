@@ -728,7 +728,7 @@ func TestConfigDiffRedactIsAQueryParameter(t *testing.T) {
 			client, cleanup := setupTestClient(t, yamlDiffDirector(t, testCase.route, &gotBody, &gotQuery))
 			defer cleanup()
 
-			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{Redact: false}))
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{NoRedact: true}))
 
 			if testCase.sendsFalse {
 				assert.Equal(t, "false", gotQuery.Get("redact"))
@@ -736,8 +736,8 @@ func TestConfigDiffRedactIsAQueryParameter(t *testing.T) {
 				assert.NotContains(t, gotQuery, "redact")
 			}
 
-			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{Redact: true}))
-			assert.NotContains(t, gotQuery, "redact")
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{}))
+			assert.NotContains(t, gotQuery, "redact", "the zero value of the options must leave redaction on")
 
 			require.NoError(t, testCase.diff(client, nil))
 			assert.NotContains(t, gotQuery, "redact")

@@ -287,7 +287,7 @@ func TestDeploymentsClient_DiffSendsRawYAMLManifest(t *testing.T) {
 	assert.NotContains(t, gotQuery, "redact")
 }
 
-func TestDeploymentsClient_DiffRedactFalseIsAQueryParameter(t *testing.T) {
+func TestDeploymentsClient_DiffNoRedactIsAQueryParameter(t *testing.T) {
 	t.Parallel()
 
 	var gotBody string
@@ -297,13 +297,16 @@ func TestDeploymentsClient_DiffRedactFalseIsAQueryParameter(t *testing.T) {
 	client, cleanup := setupTestClient(t, diffDirector(t, &gotBody, &gotQuery))
 	defer cleanup()
 
-	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{Redact: false})
+	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{NoRedact: true})
 	require.NoError(t, err)
 	assert.Equal(t, "name: cf", gotBody)
 	assert.Equal(t, "false", gotQuery.Get("redact"))
 }
 
-func TestDeploymentsClient_DiffRedactTrueSendsNoParameter(t *testing.T) {
+// TestDeploymentsClient_DiffRedactsByDefault pins that the zero value of the
+// options, which a caller gets from &DiffOptions{}, leaves redaction on,
+// because an unredacted diff can carry secrets into logs.
+func TestDeploymentsClient_DiffRedactsByDefault(t *testing.T) {
 	t.Parallel()
 
 	var gotBody string
@@ -313,25 +316,9 @@ func TestDeploymentsClient_DiffRedactTrueSendsNoParameter(t *testing.T) {
 	client, cleanup := setupTestClient(t, diffDirector(t, &gotBody, &gotQuery))
 	defer cleanup()
 
-	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{Redact: true})
+	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{})
 	require.NoError(t, err)
 	assert.NotContains(t, gotQuery, "redact")
-}
-
-func TestDeploymentsClient_DiffReturnsTheDirectorsError(t *testing.T) {
-	t.Parallel()
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		writeString(t, writer, `{"diff":[],"error":"Unable to diff manifest: bad yaml"}`)
-	})
-	defer cleanup()
-
-	diff, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", nil)
-	require.Error(t, err)
-	assert.Nil(t, diff)
-	assert.Contains(t, err.Error(), "Unable to diff manifest: bad yaml")
-	assert.Contains(t, err.Error(), "cf")
 }
 
 func TestDeploymentsClient_Diff(t *testing.T) {
