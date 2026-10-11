@@ -60,8 +60,11 @@ type TransportError struct {
 	Path string
 	// ContextID is the X-Bosh-Context-Id the request carried, if any.
 	ContextID string
-	// Sent is true when the request headers were written to the connection
-	// on some attempt, so the director may have received the request.
+	// Sent is true when the request headers were handed to the connection
+	// on some attempt, so the director may have received the request. It is
+	// set before the headers are flushed, so it is also true when the flush
+	// failed and nothing reached the director. False means the director
+	// cannot have received the request.
 	Sent bool
 	// BodyCutShort is true when a streamed body, such as a tarball upload,
 	// stopped because its reader ended or failed before the size the caller
@@ -125,7 +128,8 @@ func (e *TransportError) Error() string {
 			"before it gave all the bytes of the size, so the director cannot have accepted it, and it was " +
 			"not resent. Check the file or stream you are uploading, and send the upload again.")
 	case e.Sent && e.Mutation:
-		msg.WriteString("The request was sent, so the director may have accepted it, and it was not resent. ")
+		msg.WriteString("The request may have reached the director, so the director may have accepted it, " +
+			"and it was not resent. ")
 
 		if e.ContextID != "" {
 			fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again.", e.ContextID)
@@ -142,8 +146,9 @@ func (e *TransportError) Error() string {
 		msg.WriteString("The request never reached the director. Check the director URL, that the " +
 			"director is running, and the network path and TLS trust between this client and the director.")
 	default:
-		msg.WriteString("The connection broke after the request was sent. Check that the director is " +
-			"running, and check the network path between this client and the director.")
+		msg.WriteString("The connection broke after the request was handed to it, so the director may have " +
+			"received the request. Check that the director is running, and check the network path " +
+			"between this client and the director.")
 	}
 
 	return msg.String()
@@ -291,7 +296,7 @@ func (e *TaskAnswerError) Error() string {
 // IsOutcomeUnknown reports whether a request that is not safe to resend may
 // have reached the director even though no usable answer came back, so the
 // director may have acted on it. That is the case for a TransportError on a
-// mutation whose request was sent, and for an APIError with status 502 or
+// mutation whose request may have reached the director, and for an APIError with status 502 or
 // 504 on a mutation, because a gateway answered and the director may already
 // have accepted the request. A RedirectError on a mutation and a
 // TaskAnswerError are also outcome-unknown, because the director answered a

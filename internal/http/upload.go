@@ -38,11 +38,12 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // made once it returns. Closing body makes most readers, such as an *os.File
 // or an *io.PipeReader, return from a blocked Read, but a reader that ignores
 // Close keeps that goroutine parked in Read until it returns, and the caller
-// must not reuse such a reader before then. When the director answers before
-// it has read the whole body, as its nginx does with a 413, PostStream stops
-// sending and waits for a Read in progress to return before it returns, so a
-// reader that blocks at that moment holds the call until the Read returns or
-// ctx ends.
+// must not reuse such a reader before then. When the request ends before the
+// whole body is sent, because the director answers early, as its nginx does
+// with a 413, or because the connection drops with no answer, PostStream
+// stops sending and waits for a Read in progress to return before it
+// returns. A reader that blocks at that moment holds the call until the Read
+// returns or ctx ends, so give ctx a deadline when the reader can stall.
 func (c *Client) PostStream(
 	ctx context.Context, path string, query url.Values, contentType string, body io.Reader, size int64,
 ) (*Response, error) {

@@ -29,7 +29,8 @@ type requestState struct {
 	// noRetry is true when the caller asked for one attempt only, or the
 	// body is a stream that cannot be replayed.
 	noRetry bool
-	// sent is set once the request headers were written on any attempt.
+	// sent is set once the request headers were handed to the connection
+	// on any attempt, which is before they are flushed.
 	sent atomic.Bool
 	// attempts counts the attempts made so far.
 	attempts atomic.Int32
@@ -53,7 +54,8 @@ func isMutation(req *Request) bool {
 }
 
 // withRequestState attaches a fresh requestState to ctx, along with an
-// httptrace hook that records when the request headers were written.
+// httptrace hook that records when the request headers were handed to the
+// connection.
 func withRequestState(ctx context.Context, req *Request) (context.Context, *requestState) {
 	state := &requestState{
 		mutation: isMutation(req),

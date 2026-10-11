@@ -203,7 +203,7 @@ func TestTransportErrorSaysWhatToCheck(t *testing.T) {
 		Mutation: true, Sent: true, Attempts: 1, Err: io.EOF,
 	}
 	assert.Equal(t, "POST /deployments to the BOSH director got no answer (context ID ctx-9): EOF. "+
-		"The request was sent, so the director may have accepted it, and it was not resent. "+
+		"The request may have reached the director, so the director may have accepted it, and it was not resent. "+
 		"Look for a director task with context ID ctx-9 before you send it again.", sent.Error())
 
 	unsent := &boshapi.TransportError{

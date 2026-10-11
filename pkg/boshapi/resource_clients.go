@@ -84,7 +84,12 @@ type ReleasesClient interface {
 	// if ctx ended while a Read on Body was blocked, that Read may still be
 	// running, and no further Read follows it. A reader that does not return
 	// from a blocked Read when it is closed keeps that one goroutine parked
-	// until the Read returns.
+	// until the Read returns. When the request ends before the whole body is
+	// sent, because the director answers early, as its nginx does with a 413,
+	// or because the connection drops with no answer, UploadFile stops
+	// sending and waits for a Read in progress to return before it returns.
+	// A reader that blocks at that moment holds the call until the Read
+	// returns or ctx ends, so give ctx a deadline when the reader can stall.
 	UploadFile(ctx context.Context, opts *UploadReleaseFileOptions) (*Task, error)
 	Delete(ctx context.Context, name string, opts *DeleteReleaseOptions) (*Task, error)
 	ExportRelease(ctx context.Context, req *ExportReleaseRequest) (*Task, error)
@@ -109,9 +114,11 @@ type StemcellsClient interface {
 	// /stemcells. It follows the rules of Releases().UploadFile: the body
 	// streams from the reader, the request is sent at most once, ctx ends the
 	// upload even while a Read on Body blocks, nothing reads Body once the
-	// call returns except a Read that was blocked when ctx ended, and a
-	// missing option, reader, or size returns ErrUploadFileInvalid before
-	// anything is sent.
+	// call returns except a Read that was blocked when ctx ended, a request
+	// that ends before the whole body is sent, by an early answer or a
+	// dropped connection, waits for a Read in progress to return or for ctx
+	// to end, and a missing option, reader, or size returns
+	// ErrUploadFileInvalid before anything is sent.
 	UploadFile(ctx context.Context, opts *UploadStemcellFileOptions) (*Task, error)
 	Delete(ctx context.Context, name, version string, opts *DeleteStemcellOptions) (*Task, error)
 }
