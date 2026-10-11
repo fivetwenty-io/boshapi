@@ -17,6 +17,10 @@ type Instance struct {
 	Ignore      bool     `json:"ignore"`
 	// ExpectsVM is true when the director expects the instance to have a VM,
 	// which tells an instance that needs none from one whose VM is missing.
+	// Only GET /deployments/{deployment}/instances sends it, so only
+	// Instances().List sets it. It reads false everywhere else, including in
+	// an InstanceDetail, and false also means that the director did not send
+	// it.
 	ExpectsVM bool      `json:"expects_vm"`
 	Processes []Process `json:"processes,omitempty"`
 	Vitals    *Vitals   `json:"vitals,omitempty"`
