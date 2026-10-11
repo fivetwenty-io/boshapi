@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/auth"
@@ -533,6 +534,50 @@ func TestPostStreamFailsWhenTheReaderIsShorterThanTheSize(t *testing.T) {
 		tarballType, strings.NewReader("short"), 100)
 	require.ErrorContains(t, err, "the reader ended after 5 of the 100 bytes")
 	assert.LessOrEqual(t, hits.Load(), int32(1))
+}
+
+// TestPostStreamNamesACutShortUpload checks the error of an upload whose
+// reader ends early, or fails, before size bytes. The director never gets a
+// whole request, so the error must say the upload was cut short, not that
+// the director may have accepted it, and it must wrap the cause.
+func TestPostStreamNamesACutShortUpload(t *testing.T) {
+	t.Parallel()
+
+	errDisk := errors.New("disk read failed")
+
+	cases := map[string]struct {
+		reader io.Reader
+		cause  error
+	}{
+		"reader ends early": {reader: strings.NewReader("short"), cause: io.ErrUnexpectedEOF},
+		"reader fails": {
+			reader: io.MultiReader(strings.NewReader("short"), iotest.ErrReader(errDisk)),
+			cause:  errDisk,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server, _ := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+				_, _ = io.Copy(io.Discard, req.Body)
+				answerWithTask(writer, req)
+			})
+
+			_, err := boshhttp.NewClient(server.URL, nil).PostStream(context.Background(), "/releases", nil,
+				tarballType, tc.reader, 100)
+			require.Error(t, err)
+			require.ErrorIs(t, err, tc.cause)
+
+			var transportErr *boshapi.TransportError
+			require.ErrorAs(t, err, &transportErr)
+			assert.NotContains(t, err.Error(), "may have accepted")
+			assert.NotContains(t, err.Error(), "was sent")
+			assert.Contains(t, err.Error(), "cut short")
+			assert.Contains(t, err.Error(), "director cannot have accepted")
+		})
+	}
 }
 
 // TestPostStreamSendsOnlySizeBytesOfALongerReader gives a reader that holds

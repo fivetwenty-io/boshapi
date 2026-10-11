@@ -201,22 +201,27 @@ func newTransportError(httpReq *http.Request, req *Request, state *requestState,
 		err = &url.Error{Op: urlErrorOp(httpReq.Method), URL: httpReq.URL.Redacted(), Err: err}
 	}
 
+	var cutShort *bodyCutShortError
+
+	bodyCutShort := errors.As(err, &cutShort)
+
 	var lastAnswer *boshapi.APIError
 	if state.lastStatus != 0 {
 		lastAnswer = newAPIError(state.lastStatus, state.lastBody, req, sentWith(httpReq))
 	}
 
 	return &boshapi.TransportError{
-		Method:     req.Method,
-		Path:       req.Path,
-		ContextID:  httpReq.Header.Get(contextIDHeader),
-		Sent:       state.sent.Load(),
-		Timeout:    timedOut,
-		Mutation:   state.mutation,
-		Attempts:   int(state.attempts.Load()),
-		ContextErr: contextErr,
-		LastAnswer: lastAnswer,
-		Err:        err,
+		Method:       req.Method,
+		Path:         req.Path,
+		ContextID:    httpReq.Header.Get(contextIDHeader),
+		Sent:         state.sent.Load(),
+		BodyCutShort: bodyCutShort,
+		Timeout:      timedOut,
+		Mutation:     state.mutation,
+		Attempts:     int(state.attempts.Load()),
+		ContextErr:   contextErr,
+		LastAnswer:   lastAnswer,
+		Err:          err,
 	}
 }
 

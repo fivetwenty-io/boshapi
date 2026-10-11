@@ -123,6 +123,38 @@ func (b *uploadBody) Close() error {
 	return nil
 }
 
+// bodyCutShortError marks an error that stopped a streamed body before size
+// bytes were read from the caller's reader, because that reader ended early
+// or failed. It unwraps to the cause, and newTransportError reads it to tell
+// the caller that the director cannot have accepted the request.
+type bodyCutShortError struct {
+	err error
+}
+
+func (e *bodyCutShortError) Error() string {
+	return e.err.Error()
+}
+
+func (e *bodyCutShortError) Unwrap() error {
+	return e.err
+}
+
+// failureReader marks any error other than io.EOF that its reader returns as
+// a bodyCutShortError, so it can be told from an error of the pipe the bytes
+// are copied into.
+type failureReader struct {
+	reader io.Reader
+}
+
+func (r *failureReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = &bodyCutShortError{err: fmt.Errorf("reading the upload body: %w", err)}
+	}
+
+	return n, err //nolint:wrapcheck // io.EOF must reach io.Copy unwrapped
+}
+
 // copySource copies size bytes of the caller's reader into the pipe and
 // passes the reader's error on to the transport. It never reads past size, so
 // a longer reader sends exactly size bytes and the rest stays unread. A reader
@@ -131,10 +163,13 @@ func (b *uploadBody) Close() error {
 func (b *uploadBody) copySource() {
 	defer close(b.done)
 
-	copied, err := io.Copy(b.pipeW, io.LimitReader(b.source, b.size))
+	source := &failureReader{reader: io.LimitReader(b.source, b.size)}
+
+	copied, err := io.Copy(b.pipeW, source)
 	if err == nil && copied < b.size {
-		err = fmt.Errorf("the reader ended after %d of the %d bytes its size gave, so the body was cut short "+
-			"and the request failed before the director got all of it", copied, b.size)
+		err = &bodyCutShortError{err: fmt.Errorf("the reader ended after %d of the %d bytes its size gave, "+
+			"so the body was cut short and the request failed before the director got all of it: %w",
+			copied, b.size, io.ErrUnexpectedEOF)}
 	}
 
 	_ = b.pipeW.CloseWithError(err)

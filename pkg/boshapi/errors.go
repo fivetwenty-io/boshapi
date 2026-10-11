@@ -63,6 +63,12 @@ type TransportError struct {
 	// Sent is true when the request headers were written to the connection
 	// on some attempt, so the director may have received the request.
 	Sent bool
+	// BodyCutShort is true when a streamed body, such as a tarball upload,
+	// stopped because its reader ended or failed before the size the caller
+	// gave. The director never got a whole request, so it cannot have
+	// accepted it. Err wraps the cause, io.ErrUnexpectedEOF or the reader's
+	// own error.
+	BodyCutShort bool
 	// Timeout is true when the HTTP client's timeout or a transport
 	// deadline fired. It is false when the caller's own context ended.
 	Timeout bool
@@ -114,6 +120,10 @@ func (e *TransportError) Error() string {
 	}
 
 	switch {
+	case e.BodyCutShort:
+		msg.WriteString("The upload was cut short because the reader that supplies the body ended or failed " +
+			"before it gave all the bytes of the size, so the director cannot have accepted it, and it was " +
+			"not resent. Check the file or stream you are uploading, and send the upload again.")
 	case e.Sent && e.Mutation:
 		msg.WriteString("The request was sent, so the director may have accepted it, and it was not resent. ")
 
