@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -33,8 +32,8 @@ func (c *resourcesClient) Download(ctx context.Context, blobstoreID string) (io.
 
 	if blobstoreID == "." || blobstoreID == ".." {
 		return nil, fmt.Errorf("downloading blobstore resource %q: %w, so GET /resources/%s would not reach "+
-			"a resource, and nothing was sent. Pass the blobstore ID that the director returned, which is never %q",
-			blobstoreID, errBlobstoreIDDots, blobstoreID, blobstoreID)
+			"a resource (dots are read as the current or the parent path), and nothing was sent. Pass the blobstore ID that the director returned, which is never %q",
+			blobstoreID, boshapi.ErrPathSegmentInvalid, blobstoreID, blobstoreID)
 	}
 
 	body, err := c.httpClient.GetStream(ctx, "/resources/"+url.PathEscape(blobstoreID), nil)
@@ -44,7 +43,3 @@ func (c *resourcesClient) Download(ctx context.Context, blobstoreID string) (io.
 
 	return body, nil
 }
-
-// errBlobstoreIDDots reports a blobstore ID of one or two dots, which a URL
-// reads as the current or the parent path.
-var errBlobstoreIDDots = errors.New("a path segment of dots is read as the current or the parent path")

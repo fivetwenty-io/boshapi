@@ -400,6 +400,7 @@ func TestDownloadRejectsDotIDsBeforeSending(t *testing.T) {
 		body, err := client.Resources().Download(context.Background(), id)
 		require.Error(t, err, "id %q", id)
 		assert.Nil(t, body)
+		assert.ErrorIs(t, err, boshapi.ErrPathSegmentInvalid, "id %q", id)
 		assert.Contains(t, err.Error(), fmt.Sprintf("%q", id), "the error names the ID")
 		assert.Contains(t, err.Error(), "nothing was sent")
 	}

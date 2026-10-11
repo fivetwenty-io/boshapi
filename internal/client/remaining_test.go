@@ -612,7 +612,7 @@ func TestPackagesClient_DownloadBlob_RejectsUnusableIDsBeforeSending(t *testing.
 
 	for _, id := range []string{".", ".."} {
 		_, err := client.Packages().DownloadBlob(context.Background(), id)
-		require.Error(t, err, "id %q", id)
+		require.ErrorIs(t, err, boshapi.ErrPathSegmentInvalid, "id %q", id)
 		assert.Contains(t, err.Error(), "nothing was sent")
 	}
 
