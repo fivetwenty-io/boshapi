@@ -7,6 +7,7 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
+	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -289,6 +290,19 @@ func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexO
 	if opts != nil {
 		if opts.Type != "" {
 			query.Set("type", opts.Type)
+		}
+
+		// The director splits filters on commas and whitespace.
+		var filters []string
+
+		for _, filter := range opts.Filters {
+			if filter != "" {
+				filters = append(filters, filter)
+			}
+		}
+
+		if len(filters) > 0 {
+			query.Set("filters", strings.Join(filters, ","))
 		}
 	}
 

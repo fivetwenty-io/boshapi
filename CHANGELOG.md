@@ -53,6 +53,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Links().Create` now sends `link_provider_id` and a `link_consumer` object that holds `owner_object` with the consumer name and the type `external`, plus `network` when it is set. Before, it sent a `link_consumer_id` that the director ignores, so the director rejected every request because `link_consumer` was missing.
 
+- `Instances().FetchLogs` now sends `LogOptions.Filters` as a `filters` query parameter, joined with commas, and sends nothing when no filter is set. Before, it dropped the filters, so every call fetched the whole log bundle.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -458,6 +459,46 @@ func TestInstancesClient_FetchLogs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 105, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+func TestInstancesClient_FetchLogsSendsFilters(t *testing.T) {
+	t.Parallel()
+
+	var query url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+
+		writeTaskRedirect(writer, 107)
+	})
+	defer cleanup()
+
+	_, err := client.Instances().FetchLogs(context.Background(), "cf", testJobWeb, "0", &boshapi.LogOptions{
+		Type:    "job",
+		Filters: []string{"web/*.log", "", "agent.stdout.log"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, url.Values{
+		"type":    {"job"},
+		"filters": {"web/*.log,agent.stdout.log"},
+	}, query)
+}
+
+func TestInstancesClient_FetchLogsWithoutFiltersSendsNoFiltersParameter(t *testing.T) {
+	t.Parallel()
+
+	var query url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+
+		writeTaskRedirect(writer, 108)
+	})
+	defer cleanup()
+
+	_, err := client.Instances().FetchLogs(context.Background(), "cf", testJobWeb, "0", &boshapi.LogOptions{Type: "agent"})
+	require.NoError(t, err)
+	assert.Equal(t, url.Values{"type": {"agent"}}, query)
 }
 
 func TestInstancesClient_FetchLogs_EscapesSegments(t *testing.T) {
