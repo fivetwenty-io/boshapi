@@ -76,18 +76,22 @@ func TestIsUnauthorizedAndForbiddenMatchABareStatus(t *testing.T) {
 	assert.False(t, boshapi.IsUnauthorized(bare403))
 }
 
-func TestIsUnauthorizedAndForbiddenReadTheStatusOfACodedAnswer(t *testing.T) {
+// TestAScopeDenialIsForbiddenNotUnauthorized pins the split the director
+// makes. It answers a missing or invalid token with a plain 401 and no code,
+// and an authenticated user who lacks the scope with a 401 that carries code
+// 600000, UnauthorizedToAccessDeployment. 810009 is a 403 for a link provider
+// that is not shared.
+func TestAScopeDenialIsForbiddenNotUnauthorized(t *testing.T) {
 	t.Parallel()
 
-	// 600000 and 810009 are the codes the director attaches to a 401 and a
-	// 403.
-	unauthorized := directorAnswers(t, http.StatusUnauthorized,
+	scopeDenied := directorAnswers(t, http.StatusUnauthorized,
 		`{"code":600000,"description":"Not authorized to access deployment"}`)
 	forbidden := directorAnswers(t, http.StatusForbidden,
 		`{"code":810009,"description":"Link provider is not shared"}`)
 
-	assert.True(t, boshapi.IsUnauthorized(unauthorized))
-	assert.False(t, boshapi.IsForbidden(unauthorized))
+	assert.Equal(t, 600000, boshapi.ErrorCodeUnauthorizedToAccessDeployment)
+	assert.False(t, boshapi.IsUnauthorized(scopeDenied))
+	assert.True(t, boshapi.IsForbidden(scopeDenied))
 	assert.True(t, boshapi.IsForbidden(forbidden))
 	assert.False(t, boshapi.IsUnauthorized(forbidden))
 }

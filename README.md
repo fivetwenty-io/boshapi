@@ -1040,7 +1040,7 @@ fmt.Printf("Task #%d is %s\n", current.ID, current.State)
 
 ## Error Handling
 
-API errors from the BOSH Director are returned as `*boshapi.APIError` values with the HTTP status, the request method and path, and the director's numeric code and description. `IsNotFound` is true only when the director's JSON error body carries a not-found code; `IsRouteNotFound` reports the plain 404 the director sends for a route it does not serve:
+API errors from the BOSH Director are returned as `*boshapi.APIError` values with the HTTP status, the request method and path, and the director's numeric code and description. `IsNotFound` is true only when the director's JSON error body carries a not-found code; `IsRouteNotFound` reports the plain 404 the director sends for a route it does not serve. `IsUnauthorized` reports a token or credentials the director did not accept, which it answers with a plain 401. `IsForbidden` reports a request the director refused from a caller it knows, which is a 403 or a 401 with code 600000 (`ErrorCodeUnauthorizedToAccessDeployment`) for a valid token that lacks the scope a route needs:
 
 ```go
 deployments, err := cli.Deployments().List(ctx, nil)

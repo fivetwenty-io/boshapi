@@ -537,27 +537,36 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 	}
 
 	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry {
-		if req.Stream != nil {
-			rejected := newAPIError(response.StatusCode, response.Body, req, sent)
+		rejected := newAPIError(response.StatusCode, response.Body, req, sent)
 
+		switch {
+		case !boshapi.IsUnauthorized(rejected):
+			// A 401 with code 600000 refuses a valid token that lacks a
+			// scope. A new token for the same client has the same scopes,
+			// so neither a refresh nor a resend can help.
+			return response, rejected
+		case req.Stream != nil:
 			return response, refreshAfterStreamRejected(ctx, rejected, sent)
 		}
 
-		return c.resendWithNewToken(ctx, response, req, sent)
+		return c.resendWithNewToken(ctx, response, rejected, req, sent)
 	}
 
 	return response, c.parseError(response, req, sent)
 }
 
-// resendWithNewToken answers a 401 to a request that carried a bearer token.
-// It asks the token manager to replace the token the director rejected, not
-// whatever token is cached now, and sends the request once more under the
-// same context, so the resend keeps its context ID and retry rules. A copy of
+// resendWithNewToken answers a 401 to a request that carried a bearer token,
+// which rejected describes. It asks the token manager to replace the token
+// the director rejected, not whatever token is cached now, and sends the
+// request once more under the same context, so the resend keeps its context
+// ID and retry rules. A copy of
 // the request keeps CreatesTask. A director rejects a request before acting
 // on it, so the resend cannot repeat a change. When the refresh fails, the
 // error carries both the 401 and the reason the refresh failed.
-func (c *Client) resendWithNewToken(ctx context.Context, response *Response, req *Request, sent sentAuth) (*Response, error) {
-	err := refreshRejectedToken(ctx, newAPIError(response.StatusCode, response.Body, req, sent), sent)
+func (c *Client) resendWithNewToken(
+	ctx context.Context, response *Response, rejected *boshapi.APIError, req *Request, sent sentAuth,
+) (*Response, error) {
+	err := refreshRejectedToken(ctx, rejected, sent)
 	if err != nil {
 		return response, err
 	}

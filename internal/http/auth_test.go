@@ -3,7 +3,9 @@ package http_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -418,6 +420,61 @@ func TestAFailedRefreshGivesNoFreshTokenHint(t *testing.T) {
 			assert.Contains(t, err.Error(), "refreshing the token failed")
 			assert.NotContains(t, err.Error(), "freshly issued token", "no token was issued, so none was refused")
 			assert.EqualValues(t, 1, hits.Load(), "the request was not resent")
+		})
+	}
+}
+
+// scopeDenied is the director's answer to a valid token that lacks the
+// scope a route needs: a 401 with code 600000, UnauthorizedToAccessDeployment.
+const scopeDenied = `{"code":600000,"description":"Not authorized to access deployment"}`
+
+// TestAScopeDenialIsNotAnsweredWithANewToken checks every call that refreshes
+// the token after a 401. A token that the director accepted but found short
+// of a scope is valid, and a new token for the same client carries the same
+// scopes, so neither a refresh nor a resend can help.
+func TestAScopeDenialIsNotAnsweredWithANewToken(t *testing.T) {
+	t.Parallel()
+
+	calls := map[string]func(*boshhttp.Client) error{
+		"JSON request": func(director *boshhttp.Client) error {
+			_, err := director.Get(context.Background(), "/deployments/cf", nil)
+
+			return err
+		},
+		"download": func(director *boshhttp.Client) error {
+			body, err := director.GetStream(context.Background(), "/resources/blob", nil)
+			if body != nil {
+				_ = body.Close()
+			}
+
+			return err
+		},
+		"upload": func(director *boshhttp.Client) error {
+			_, err := director.PostStream(context.Background(), "/releases", nil, "application/x-compressed",
+				strings.NewReader("tarball"), int64(len("tarball")))
+
+			return err
+		},
+	}
+
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+				_, _ = io.Copy(io.Discard, req.Body)
+
+				writer.WriteHeader(http.StatusUnauthorized)
+				_, _ = io.WriteString(writer, scopeDenied)
+			})
+			tokens := &rotatingTokens{current: rejectedToken, next: "gen-2"}
+
+			err := call(boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens})))
+			require.Error(t, err)
+			assert.True(t, boshapi.IsForbidden(err))
+			assert.False(t, boshapi.IsUnauthorized(err))
+			assert.EqualValues(t, 1, hits.Load(), "a scope denial was sent again")
+			assert.Empty(t, tokens.seenStales(), "a scope denial replaced a valid token")
 		})
 	}
 }

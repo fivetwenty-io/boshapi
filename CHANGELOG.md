@@ -25,6 +25,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Releases().GetJob` reads one release job, with its spec, from `GET /jobs`, which matches the job by release name, job name, and fingerprint. It unwraps the one-element list the director answers with into a `ReleaseJobDetail`, whose `Spec` is the parsed job spec. A 404 returns a `*ReleaseJobNotFoundError`, and an empty argument returns `ErrJobSelectorRequired` before anything is sent.
 
+- `ErrorCodeUnauthorizedToAccessDeployment` is 600000, the code the director attaches to a 401 when a valid token lacks the scope a route needs.
+
 - `Problem.InstanceGroup` holds the instance group a problem belongs to, which the director lists as `instance_group`. It is the key `ResolveProblemsRequest.MaxInFlightOverrides` uses, and it is empty for a problem that belongs to no group.
 
 ### Breaking
@@ -123,7 +125,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `DeploymentConfigs().List` now sends the deployment name as `deployment[]`, so the director filters the configs by that deployment. Before, it sent `deployment_name`, which the director never reads, so it looked for no deployment at all.
 
-- `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised, and `IsUnauthorized` and `IsForbidden` now read only the HTTP status, 401 and 403. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
+- `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised, and `IsUnauthorized` and `IsForbidden` now follow the director's split between authentication and scope. `IsUnauthorized` is true for a 401 that does not carry code 600000, which is how the director answers a token or credentials it did not accept. `IsForbidden` is true for a 403, such as code 810009 for a link provider that is not shared, and for a 401 with code 600000, which the director sends when a valid token lacks the scope a route needs. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
 
 - `Events().Create` now returns `ErrEventFieldRequired` before sending when the request is nil or `Action`, `ObjectType`, or `ObjectName` is empty, and sends `object_name` whenever it is set. Before, it left an empty name out and the director answered 400 `Action, object_type, object_name are required`, and the director keeps an empty value but drops it when it reads the event back, so a missing name was never reported.
 
@@ -136,6 +138,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
 
 - `Instances().FetchLogs` now returns `ErrLogFilterInvalid` before sending when a `LogOptions.Filters` entry holds whitespace or a comma. Before, it sent the entry as it was, and the director split it on those characters, so a filter such as `my logs/*.log` arrived as the two filters `my` and `logs/*.log`.
+
+- A 401 with code 600000 no longer makes the client replace its token and send the request again. The director sends that code when a valid token lacks the scope a route needs, and a new token for the same UAA client carries the same scopes, so the resend always failed the same way. A 401 without the code still replaces the token and resends the request once, as before.
 
 - `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
 

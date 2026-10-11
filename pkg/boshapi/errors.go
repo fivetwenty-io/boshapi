@@ -324,6 +324,11 @@ const (
 	// ErrorCodeBadConfigRequest is the answer to a config request that
 	// leaves out a required field, such as its type or its name.
 	ErrorCodeBadConfigRequest = 440010
+
+	// ErrorCodeUnauthorizedToAccessDeployment comes with a 401 to a caller
+	// whose token is valid but lacks the scope the route needs. The director
+	// answers a missing or invalid token with a plain 401 and no code.
+	ErrorCodeUnauthorizedToAccessDeployment = 600000
 )
 
 // Sentinel errors for common client-side conditions.
@@ -575,20 +580,29 @@ func IsRouteNotFound(err error) bool {
 		apiErr.Code == 0
 }
 
-// IsUnauthorized reports an authentication error, which is an HTTP 401. The
-// director has no single code for it, so the status decides.
+// IsUnauthorized reports an authentication error, which is an HTTP 401 for a
+// token or credentials the director did not accept. The director sends that
+// answer as plain text with no code. A 401 with code 600000
+// (ErrorCodeUnauthorizedToAccessDeployment) refuses a valid token that lacks
+// a scope, so IsForbidden reports it and IsUnauthorized does not.
 func IsUnauthorized(err error) bool {
 	var apiErr *APIError
 
-	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnauthorized
+	return errors.As(err, &apiErr) &&
+		apiErr.StatusCode == http.StatusUnauthorized &&
+		apiErr.Code != ErrorCodeUnauthorizedToAccessDeployment
 }
 
-// IsForbidden reports an authorization error, which is an HTTP 403. The
-// director has no single code for it, so the status decides.
+// IsForbidden reports an authorization error, where the director knows the
+// caller but refuses the request. That is an HTTP 403, such as code 810009
+// for a link provider that is not shared, or a 401 with code 600000
+// (ErrorCodeUnauthorizedToAccessDeployment), which the director sends when a
+// valid token lacks the scope a route needs.
 func IsForbidden(err error) bool {
 	var apiErr *APIError
 
-	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden
+	return errors.As(err, &apiErr) &&
+		(apiErr.StatusCode == http.StatusForbidden || apiErr.Code == ErrorCodeUnauthorizedToAccessDeployment)
 }
 
 // ParseAPIError parses a BOSH Director error response from JSON.
