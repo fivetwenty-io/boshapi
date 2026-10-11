@@ -5,6 +5,9 @@ import (
 	"strconv"
 )
 
+// limitParam is the query parameter that caps how many records a list returns.
+const limitParam = "limit"
+
 // defaultConfigVersionLimit is the number of versions the cloud, runtime, and
 // CPI config lists return when the caller names none. It is the limit bosh-cli
 // sends for bosh cloud-config, so the newest version comes back.
@@ -62,7 +65,7 @@ func (o *ConfigListOptions) ToValues() url.Values {
 	values.Set("latest", strconv.FormatBool(o.Latest))
 
 	if o.Limit > 0 {
-		values.Set("limit", strconv.Itoa(o.Limit))
+		values.Set(limitParam, strconv.Itoa(o.Limit))
 	}
 
 	return values
@@ -111,7 +114,7 @@ func (o *CloudConfigListOptions) ToValues() url.Values {
 		o = &CloudConfigListOptions{}
 	}
 
-	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
+	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	if o.Name != "" {
 		values.Set("name", o.Name)
@@ -137,7 +140,7 @@ func (o *RuntimeConfigListOptions) ToValues() url.Values {
 		o = &RuntimeConfigListOptions{}
 	}
 
-	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
+	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	if o.Name != "" {
 		values.Set("name", o.Name)
@@ -163,7 +166,7 @@ func (o *CPIConfigListOptions) ToValues() url.Values {
 		o = &CPIConfigListOptions{}
 	}
 
-	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
+	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	return values
 }

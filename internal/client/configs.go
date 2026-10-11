@@ -40,16 +40,16 @@ func (c *configsClient) List(ctx context.Context, opts *boshapi.ConfigListOption
 // is sent. The director's config IDs are integers, and an ID such as "" or
 // ".." would change the route the request reaches, since "/configs/" is the
 // list route and an unescaped dot segment climbs out of "/configs".
-func checkConfigID(action, id string) error {
-	if id == "" {
+func checkConfigID(action, configID string) error {
+	if configID == "" {
 		return fmt.Errorf("%s: %w; the ID is empty and nothing was sent. Pass the ID of the config",
 			action, boshapi.ErrConfigIDInvalid)
 	}
 
-	for _, char := range id {
+	for _, char := range configID {
 		if char < '0' || char > '9' {
 			return fmt.Errorf("%s: %w; %q is not a decimal integer and nothing was sent. "+
-				"Pass the ID that List reports for the config", action, boshapi.ErrConfigIDInvalid, id)
+				"Pass the ID that List reports for the config", action, boshapi.ErrConfigIDInvalid, configID)
 		}
 	}
 
@@ -95,19 +95,19 @@ func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigReq
 	return &config, nil
 }
 
-func (c *configsClient) Delete(ctx context.Context, id string) error {
-	if err := checkConfigID("deleting a config", id); err != nil {
+func (c *configsClient) Delete(ctx context.Context, configID string) error {
+	if err := checkConfigID("deleting a config", configID); err != nil {
 		return err
 	}
 
-	_, err := c.httpClient.Delete(ctx, "/configs/"+id)
+	_, err := c.httpClient.Delete(ctx, "/configs/"+configID)
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
-			return &boshapi.ConfigNotFoundError{ID: id, Method: nethttp.MethodDelete, Err: apiErr}
+			return &boshapi.ConfigNotFoundError{ID: configID, Method: nethttp.MethodDelete, Err: apiErr}
 		}
 
-		return fmt.Errorf("deleting config %s: %w", id, err)
+		return fmt.Errorf("deleting config %s: %w", configID, err)
 	}
 
 	return nil

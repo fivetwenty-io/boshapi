@@ -1,6 +1,9 @@
 package boshapi
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Link represents a BOSH link.
 type Link struct {
@@ -74,7 +77,12 @@ func (r CreateLinkRequest) MarshalJSON() ([]byte, error) {
 		Network:        r.Network,
 	}
 
-	return json.Marshal(body)
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the link request: %w", err)
+	}
+
+	return encoded, nil
 }
 
 // LinkAddressOptions represents options for getting a link address.

@@ -83,12 +83,10 @@ func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, re
 
 	if req != nil {
 		for _, job := range req.Jobs {
-			instances := append(jobs[job.Name], job.Instances...)
-			if instances == nil {
-				instances = []string{}
+			jobs[job.Name] = append(jobs[job.Name], job.Instances...)
+			if jobs[job.Name] == nil {
+				jobs[job.Name] = []string{}
 			}
-
-			jobs[job.Name] = instances
 		}
 	}
 
