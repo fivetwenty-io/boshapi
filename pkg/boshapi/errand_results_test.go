@@ -15,10 +15,12 @@ func TestParseErrandResultsReadsObjectsWithNoSeparator(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, results, 2)
 
+	zero := 0
+
 	assert.Equal(t, boshapi.ErrandResult{
 		Instance:   boshapi.ErrandInstance{Group: "smoke-tests", ID: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},
 		ErrandName: "smoke-tests",
-		ExitCode:   0,
+		ExitCode:   &zero,
 		Stdout:     "all green\n",
 		Logs: boshapi.ErrandLogs{
 			BlobstoreID: "b7a6c5d4-e3f2-41a0-9b8c-7d6e5f4a3b2c",
@@ -26,11 +28,33 @@ func TestParseErrandResultsReadsObjectsWithNoSeparator(t *testing.T) {
 		},
 	}, results[0])
 
-	assert.Equal(t, 1, results[1].ExitCode)
+	require.NotNil(t, results[1].ExitCode)
+	assert.Equal(t, 1, *results[1].ExitCode)
 	assert.Equal(t, "check failed: redis unreachable\n", results[1].Stderr)
 	assert.Equal(t, "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", results[1].Instance.ID)
 	assert.Empty(t, results[1].Logs.BlobstoreID, "a null blobstore_id decodes to empty")
 	assert.Empty(t, results[1].Logs.SHA1)
+}
+
+func TestParseErrandResultsDecodesAMissingExitCodeAsNil(t *testing.T) {
+	t.Parallel()
+
+	results, err := boshapi.ParseErrandResults(`{"errand_name":"a","stdout":""}{"errand_name":"b","exit_code":null}`)
+	require.NoError(t, err)
+	require.Len(t, results, 2)
+
+	assert.Nil(t, results[0].ExitCode, "a missing exit_code key is not 0")
+	assert.Nil(t, results[1].ExitCode, "a null exit_code is not 0")
+}
+
+func TestParseErrandResultsDecodesAZeroExitCodeAsAPointerToZero(t *testing.T) {
+	t.Parallel()
+
+	results, err := boshapi.ParseErrandResults(`{"errand_name":"a","exit_code":0}`)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.NotNil(t, results[0].ExitCode)
+	assert.Equal(t, 0, *results[0].ExitCode)
 }
 
 func TestParseErrandResultsReadsObjectsSeparatedByNewlines(t *testing.T) {
@@ -42,7 +66,8 @@ func TestParseErrandResultsReadsObjectsSeparatedByNewlines(t *testing.T) {
 
 	assert.Equal(t, "acceptance-tests", results[0].ErrandName)
 	assert.Equal(t, "c8b7d6e5-f4a3-42b1-8c9d-6e5f4a3b2c1d", results[0].Logs.BlobstoreID)
-	assert.Equal(t, 130, results[1].ExitCode)
+	require.NotNil(t, results[1].ExitCode)
+	assert.Equal(t, 130, *results[1].ExitCode)
 	assert.Equal(t, "interrupted", results[1].Stderr)
 }
 

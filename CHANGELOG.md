@@ -29,6 +29,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ### Breaking
 
+- `ErrandResult.ExitCode` is now an `*int`. A nil value means the director reported no exit code, because the `exit_code` key was missing or null, and callers must stop reading 0 as success when the code is missing. Before, it was an `int`, so a missing or null code decoded as 0, which looks like a passing errand.
+
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.
 
 - `ResolveProblemsRequest.MaxInFlight`, a string, is replaced by `MaxInFlightOverrides`, a `map[string]string` from an instance group name to its `max_in_flight` value, such as `"2"` or `"50%"`. Before, the field held one value for the whole deployment, which the director never read.
