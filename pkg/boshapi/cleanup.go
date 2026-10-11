@@ -5,12 +5,13 @@ type CleanupRequest struct {
 	Config CleanupConfig `json:"config"`
 }
 
-// CleanupConfig represents cleanup configuration.
+// CleanupConfig represents cleanup configuration. The director reads only
+// these two options. It deletes orphaned VMs and orphaned networks during a
+// cleanup whatever the caller asks, and KeepOrphanedDisks is the one kind of
+// orphan it can leave in place.
 type CleanupConfig struct {
-	RemoveAll            bool `json:"remove_all"`
-	KeepOrphanedDisks    bool `json:"keep_orphaned_disks,omitempty"`
-	KeepOrphanedVMs      bool `json:"keep_orphaned_vms,omitempty"`
-	KeepOrphanedNetworks bool `json:"keep_orphaned_networks,omitempty"`
+	RemoveAll         bool `json:"remove_all"`
+	KeepOrphanedDisks bool `json:"keep_orphaned_disks,omitempty"`
 }
 
 // CleanupDryRunOptions represents options for cleanup dry run. The director

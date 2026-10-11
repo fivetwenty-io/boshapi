@@ -75,6 +75,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `UpdateCloudConfigOptions.ExpectedLatestID` and `UpdateRuntimeConfigOptions.ExpectedLatestID` are removed. Before, a caller could set them, but nothing sent them and the director reads `expected_latest_id` only on the generic configs route, so a caller who set one believed a concurrent update was guarded when the new config overwrote it.
 
+- `CleanupConfig.KeepOrphanedVMs` and `CleanupConfig.KeepOrphanedNetworks` are removed. Before, a caller could set them, but the director reads only `remove_all` and `keep_orphaned_disks`, and it deletes orphaned VMs and orphaned networks during a cleanup regardless, so a caller who set one lost the VMs or networks it meant to keep. Only orphaned disks can be kept, with `KeepOrphanedDisks`.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

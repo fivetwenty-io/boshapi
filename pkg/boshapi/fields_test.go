@@ -40,3 +40,15 @@ func TestCloudAndRuntimeUpdateOptionsHaveNoExpectedLatestID(t *testing.T) {
 	assert.False(t, hasField(boshapi.UpdateCloudConfigOptions{}, "ExpectedLatestID"))
 	assert.False(t, hasField(boshapi.UpdateRuntimeConfigOptions{}, "ExpectedLatestID"))
 }
+
+func TestCleanupConfigHasOnlyTheOptionsTheDirectorReads(t *testing.T) {
+	t.Parallel()
+
+	// The director reads remove_all and keep_orphaned_disks. It deletes
+	// orphaned VMs and networks whatever a caller asks, so options for
+	// keeping them would promise a safety that does not exist.
+	assert.True(t, hasField(boshapi.CleanupConfig{}, "RemoveAll"))
+	assert.True(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedDisks"))
+	assert.False(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedVMs"))
+	assert.False(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedNetworks"))
+}
