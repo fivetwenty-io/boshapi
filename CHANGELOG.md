@@ -45,6 +45,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudCheck().ScanAndFix` now sends `jobs` as an object from instance group name to an array of indices, and merges two entries that name the same group. Before, it sent an array of `name` and `indices` objects, which makes the director fail with a 500.
 
+- `Links().GetAddress` now sends each availability zone as its own `azs[]` query parameter, as in `azs[]=z1&azs[]=z2`. Before, it sent one `azs` parameter with the zones joined by commas, which the director rejects with a `LinkInvalidAzsError` because it accepts only an array.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

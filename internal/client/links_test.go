@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -99,6 +100,32 @@ func TestLinksClient_GetAddress(t *testing.T) {
 	addr, err := client.Links().GetAddress(ctx, &boshapi.LinkAddressOptions{LinkID: "1"})
 	require.NoError(t, err)
 	assert.Equal(t, "q-s0.db.default.cf.bosh", addr.Address)
+}
+
+func TestLinksClient_GetAddressSendsAZsAsAnArray(t *testing.T) {
+	t.Parallel()
+
+	var query url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.LinkAddress{Address: "q-a1.db.default.cf.bosh"})
+	})
+	defer cleanup()
+
+	_, err := client.Links().GetAddress(context.Background(), &boshapi.LinkAddressOptions{
+		LinkID: "1",
+		AZs:    []string{"z1", "z2"},
+		Status: "healthy",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, url.Values{
+		"link_id": {"1"},
+		"azs[]":   {"z1", "z2"},
+		"status":  {"healthy"},
+	}, query)
 }
 
 func TestLinkProvidersClient_List(t *testing.T) {
