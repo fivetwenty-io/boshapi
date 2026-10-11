@@ -802,3 +802,46 @@ func TestConfigDiffNameIsAQueryParameter(t *testing.T) {
 		})
 	}
 }
+
+// TestConfigDiffsReturnTheErrorTheDirectorReports checks that a diff the
+// director could not compute, which it answers with a 200 whose body holds an
+// empty diff and an error message, comes back as an error and not as an empty
+// diff.
+func TestConfigDiffsReturnTheErrorTheDirectorReports(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		route string
+		diff  func(*client.Client) (*boshapi.ConfigDiff, error)
+	}{
+		{"cloud", "/cloud_configs/diff", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.CloudConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+		{"runtime", "/runtime_configs/diff", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.RuntimeConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+		{"cpi", "/cpi_configs/diff", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.CPIConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+				assert.Equal(t, testCase.route, req.URL.Path)
+
+				writer.Header().Set("Content-Type", "application/json")
+				writeString(t, writer, `{"diff":[],"error":"Unable to diff config: boom"}`)
+			})
+			defer cleanup()
+
+			diff, err := testCase.diff(client)
+			require.Error(t, err)
+			assert.Nil(t, diff)
+			assert.Contains(t, err.Error(), "Unable to diff config: boom")
+		})
+	}
+}

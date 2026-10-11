@@ -266,6 +266,10 @@ func diffConfig(
 		return nil, fmt.Errorf("parsing %s diff: %w", label, err)
 	}
 
+	if diff.Error != "" {
+		return nil, fmt.Errorf("diffing %s: %w: %s", label, errDirectorDiff, diff.Error)
+	}
+
 	return &diff, nil
 }
 

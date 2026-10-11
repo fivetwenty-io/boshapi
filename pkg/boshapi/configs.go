@@ -80,6 +80,11 @@ type ConfigDiff struct {
 	Diff [][]interface{} `json:"diff"`
 	From ConfigDiffRef   `json:"from,omitempty"`
 	To   ConfigDiffRef   `json:"to,omitempty"`
+
+	// Error is the message the director sends with a 200 when it could not
+	// compute the diff. The cloud, runtime, and CPI config diffs return it as
+	// an error.
+	Error string `json:"error,omitempty"`
 }
 
 // ConfigDiffRef represents a config reference in a diff.

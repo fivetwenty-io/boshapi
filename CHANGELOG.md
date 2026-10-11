@@ -53,6 +53,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CreateEventRequest` no longer has the `User` and `TaskID` fields. Before, they were sent as `user` and `task`, but the director ignores both, taking the user from the caller's token and never reading a task, so a value set there was lost.
 
+- `ConfigDiff` has a new `Error` field that holds the message the director sends when it cannot compute a config diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -102,6 +104,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Events().Create` now always sends `object_name`, as an empty string when `CreateEventRequest.ObjectName` is empty. Before, it left an empty name out, and the director answers 400 `Action, object_type, object_name are required` when the field is missing.
 
 - `CloudConfigs().Diff` and `RuntimeConfigs().Diff` now send `DiffOptions.Name` as the `name` query parameter, so the diff compares against the config of that name. Before, `DiffOptions` had no name and the director compared every diff against the config named `default`. The CPI and deployment diffs ignore the name, as the director reads none there.
+
+- `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return an error that carries the director's message when the answer holds an `error` field, and return no diff. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 ## [0.283.7] - 2026-10-07
 
