@@ -1137,6 +1137,34 @@ if err != nil {
 | `ErrNoUAAEndpoint` | The director's `/info` names UAA but gives no URL for it |
 | `ErrInvalidAuthConfig` | `Config.Auth` is unknown, or `AuthDiscover` lacks client credentials or has other credentials set |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |
+| `ErrNotFound` | Matched through `errors.Is` by `*ConfigNotFoundError`, `*InstanceNotFoundError`, and `*ReleaseJobNotFoundError`. An `*APIError` does not match it, so test for both kinds of not-found answer with `boshapi.IsNotFound(err)` |
+| `ErrRecreateVMsCreatedBeforeRequiresRecreate` | `DeployOptions.RecreateVMsCreatedBefore` is set without `Recreate` |
+| `ErrRecreateVMsCreatedBeforeRequiresRecreateState` | `UpdateStateOptions.RecreateVMsCreatedBefore` is set with a state other than `recreate` |
+| `ErrRecreateVMsCreatedBeforeJobLevelOnly` | `RecreateVMsCreatedBefore` is used with a per-instance state change, which the director accepts only for a whole job |
+| `ErrDiskNameRequired` | A dynamic disk operation got an empty disk name |
+| `ErrProvideRequestRequired` | `DynamicDisks().Provide` got a nil request |
+| `ErrCreateRequestRequired` | `DynamicDisks().Create` got a nil request |
+| `ErrAttachRequestRequired` | `DynamicDisks().Attach` got a nil request |
+| `ErrInstanceIDRequired` | A dynamic disk operation that targets an instance got an empty instance ID |
+| `ErrDiskPoolNameRequired` | A dynamic disk operation got an empty disk pool name |
+| `ErrDiskSizeInvalid` | A dynamic disk operation got a disk size below 1 |
+| `ErrDeploymentNameRequired` | `DynamicDisks().Create` got an empty deployment name |
+| `ErrAZRequired` | `DynamicDisks().Create` got an empty availability zone |
+| `ErrBlobstoreIDRequired` | `Resources().Download` or `Packages().DownloadBlob` got an empty blobstore ID |
+| `ErrJobSelectorRequired` | `Releases().GetJob` got an empty release name, job name, or fingerprint |
+| `ErrCancelSelectorRequired` | `Tasks().CancelMatching` got a nil request, or one that selects no state, type, or deployment |
+| `ErrLogFilterInvalid` | `Instances().FetchLogs` got a filter that holds whitespace or a comma, which the director would split in two |
+| `ErrEventFieldRequired` | `Events().Create` got a nil request, or one without an action, object type, or object name |
+| `ErrAttachDiskOptionsInvalid` | `Disks().AttachDisk` got nil options, or options without a disk CID, deployment, job, or instance ID |
+| `ErrResolutionsRequired` | `CloudCheck().ResolveProblems` got a nil request or no resolutions |
+| `ErrUploadFileInvalid` | `Releases().UploadFile` or `Stemcells().UploadFile` got no options, no reader, or a size that is not above zero |
+| `ErrUploadLocationRequired` | `Releases().Upload` or `Stemcells().Upload` got no options or an empty URL |
+| `ErrExportRequestRequired` | `Releases().ExportRelease` got a nil request |
+| `ErrDeploymentsRequired` | `DeploymentConfigs().List` got nil options or no deployment names |
+| `ErrConfigIDInvalid` | `Configs().Get` or `Delete` got an ID that is not a decimal integer |
+| `ErrPathSegmentInvalid` | A name or ID that goes into a request path is empty, `.`, or `..` |
+| `ErrInvalidCACert` | `Config.CACert` is neither PEM text with a certificate nor the path of a readable PEM file |
+| `ErrResurrectionFieldMissing` | The director's answer to `Resurrection().Get` has no `resurrection` field |
 
 ## Retries and Idempotency
 
