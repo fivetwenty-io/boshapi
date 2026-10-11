@@ -21,7 +21,6 @@ type ReleaseVersion struct {
 // version strings the director lists when no version is requested, and it is
 // empty when one is.
 type ReleaseDetail struct {
-	Name     string           `json:"name"`
 	Versions []string         `json:"versions"`
 	Packages []ReleasePackage `json:"packages,omitempty"`
 	Jobs     []ReleaseJob     `json:"jobs,omitempty"`

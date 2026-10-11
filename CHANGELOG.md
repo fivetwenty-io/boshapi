@@ -71,6 +71,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ResurrectionState` now encodes as `{"resurrection": <bool>}`, where true means the resurrector is running, which is the document the director sends and `UnmarshalJSON` reads, so a marshalled state can be read back. Before, it encoded `Paused` as `resurrection_paused`, a key its own decoder rejected and the director never uses.
 
+- `ReleaseDetail.Name` is removed. Before, it was tagged `name`, but `GET /releases/<name>` answers the packages, jobs, and versions and never the name, so the field was always empty. The caller already holds the name it passed to `Releases().Get`.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

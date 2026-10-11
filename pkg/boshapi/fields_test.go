@@ -22,3 +22,11 @@ func TestInstanceAndVMDetailsHaveNoPerInstanceResurrectionFlag(t *testing.T) {
 	assert.False(t, hasField(boshapi.Instance{}, "ResurrectionPaused"))
 	assert.False(t, hasField(boshapi.VMDetails{}, "ResurrectionPaused"))
 }
+
+func TestReleaseDetailHasNoName(t *testing.T) {
+	t.Parallel()
+
+	// GET /releases/<name> answers packages, jobs, and versions and never
+	// the name, so a Name field could only ever be empty.
+	assert.False(t, hasField(boshapi.ReleaseDetail{}, "Name"))
+}
