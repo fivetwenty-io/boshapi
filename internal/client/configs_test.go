@@ -744,3 +744,61 @@ func TestConfigDiffRedactIsAQueryParameter(t *testing.T) {
 		})
 	}
 }
+
+// TestConfigDiffNameIsAQueryParameter checks that the cloud and runtime
+// diffs send the config name in the query, which is how the director picks
+// the config to compare against, and that the CPI diff never sends it, since
+// the director reads no name there.
+func TestConfigDiffNameIsAQueryParameter(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		route    string
+		sendName bool
+		diff     func(*client.Client, *boshapi.DiffOptions) error
+	}{
+		{"cloud", "/cloud_configs/diff", true, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.CloudConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+		{"runtime", "/runtime_configs/diff", true, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.RuntimeConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+		{"cpi", "/cpi_configs/diff", false, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.CPIConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			var gotBody string
+
+			var gotQuery url.Values
+
+			client, cleanup := setupTestClient(t, yamlDiffDirector(t, testCase.route, &gotBody, &gotQuery))
+			defer cleanup()
+
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{Name: "ops", NoRedact: true}))
+
+			if testCase.sendName {
+				assert.Equal(t, "ops", gotQuery.Get("name"))
+			} else {
+				assert.NotContains(t, gotQuery, "name")
+			}
+
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{}))
+			assert.NotContains(t, gotQuery, "name")
+
+			require.NoError(t, testCase.diff(client, nil))
+			assert.NotContains(t, gotQuery, "name")
+		})
+	}
+}

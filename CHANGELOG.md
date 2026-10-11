@@ -101,6 +101,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Events().Create` now always sends `object_name`, as an empty string when `CreateEventRequest.ObjectName` is empty. Before, it left an empty name out, and the director answers 400 `Action, object_type, object_name are required` when the field is missing.
 
+- `CloudConfigs().Diff` and `RuntimeConfigs().Diff` now send `DiffOptions.Name` as the `name` query parameter, so the diff compares against the config of that name. Before, `DiffOptions` had no name and the director compared every diff against the config named `default`. The CPI and deployment diffs ignore the name, as the director reads none there.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

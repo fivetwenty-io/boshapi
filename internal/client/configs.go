@@ -156,10 +156,10 @@ func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *bosh
 	return nil
 }
 
-// Diff ignores opts because the director's cloud config diff has no redact
+// Diff ignores NoRedact because the director's cloud config diff has no redact
 // option.
-func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config", nil)
+func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config", diffQuery(opts, false, true))
 }
 
 // Runtime configs client.
@@ -205,7 +205,7 @@ func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *bo
 }
 
 func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/runtime_configs/diff", yaml, "runtime config", redactQuery(opts))
+	return diffConfig(ctx, c.httpClient, "/runtime_configs/diff", yaml, "runtime config", diffQuery(opts, true, true))
 }
 
 // CPI configs client.
@@ -245,7 +245,7 @@ func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
 }
 
 func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config", redactQuery(opts))
+	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config", diffQuery(opts, true, false))
 }
 
 // diffConfig posts yaml to a config diff route and decodes the answer. The
@@ -269,13 +269,25 @@ func diffConfig(
 	return &diff, nil
 }
 
-// redactQuery returns the query for a diff that redacts unless the options
-// turn redaction off. The director redacts unless the redact parameter is the
-// string false, so the parameter is sent only when the caller opts out.
-func redactQuery(opts *boshapi.DiffOptions) url.Values {
-	if opts != nil && opts.NoRedact {
-		return url.Values{"redact": {"false"}}
+// diffQuery returns the query of a config diff. The director redacts unless
+// the redact parameter is the string false, so redact is sent only when the
+// caller opts out, and only for a route that reads it. The name picks the
+// config to compare against, and the director uses default when it is
+// absent, so it is sent only when set and only for a route that reads it.
+func diffQuery(opts *boshapi.DiffOptions, withRedact, withName bool) url.Values {
+	if opts == nil {
+		return nil
 	}
 
-	return nil
+	query := url.Values{}
+
+	if withRedact && opts.NoRedact {
+		query.Set("redact", "false")
+	}
+
+	if withName && opts.Name != "" {
+		query.Set("name", opts.Name)
+	}
+
+	return query
 }

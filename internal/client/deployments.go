@@ -143,7 +143,7 @@ func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opt
 
 	// The director reads the raw manifest from the body of a text/yaml
 	// request.
-	query := redactQuery(opts)
+	query := diffQuery(opts, true, false)
 
 	resp, err := c.httpClient.PostYAML(ctx, path, manifest, query)
 	if err != nil {
