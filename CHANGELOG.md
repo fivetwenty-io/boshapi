@@ -77,6 +77,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CleanupConfig.KeepOrphanedVMs` and `CleanupConfig.KeepOrphanedNetworks` are removed. Before, a caller could set them, but the director reads only `remove_all` and `keep_orphaned_disks`, and it deletes orphaned VMs and orphaned networks during a cleanup regardless, so a caller who set one lost the VMs or networks it meant to keep. Only orphaned disks can be kept, with `KeepOrphanedDisks`.
 
+- `CleanupDryRunOptions` now hides both fields from `encoding/json`, because both options go in the query string and nothing is sent as a body. Before, `RemoveAll` and `KeepOrphanedDisks` were tagged `remove_all` and `keep_orphaned_disks`, so a caller who marshalled the options got a document the director never reads.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

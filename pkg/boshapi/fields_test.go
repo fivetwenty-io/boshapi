@@ -1,11 +1,13 @@
 package boshapi_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func hasField(value any, name string) bool {
@@ -51,4 +53,14 @@ func TestCleanupConfigHasOnlyTheOptionsTheDirectorReads(t *testing.T) {
 	assert.True(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedDisks"))
 	assert.False(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedVMs"))
 	assert.False(t, hasField(boshapi.CleanupConfig{}, "KeepOrphanedNetworks"))
+}
+
+func TestCleanupDryRunOptionsCarryNoJSONTags(t *testing.T) {
+	t.Parallel()
+
+	// Both options travel in the query string and nothing is sent as a body,
+	// so a tag would describe a document that is never built.
+	encoded, err := json.Marshal(boshapi.CleanupDryRunOptions{RemoveAll: true, KeepOrphanedDisks: true})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(encoded))
 }

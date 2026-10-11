@@ -914,9 +914,10 @@ The director does not write `deployment_name` on every line, so set it from your
 ### Cleanup Resources
 
 ```go
-// Preview what would be cleaned up (dry run)
+// Preview what would be cleaned up (dry run), with the options the cleanup uses
 preview, err := cli.Cleanup().DryRun(ctx, &boshapi.CleanupDryRunOptions{
-	RemoveAll: true,
+	RemoveAll:         true,
+	KeepOrphanedDisks: true,
 })
 if err != nil {
 	log.Fatal(err)
