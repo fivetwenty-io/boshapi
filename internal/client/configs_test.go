@@ -285,13 +285,7 @@ func TestCloudConfigsClient_Get(t *testing.T) {
 		assert.Equal(t, "/cloud_configs", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.ConfigVersion{
-			{
-				ID:      "1",
-				Type:    testConfigTypeCloud,
-				Content: testConfigContentValue,
-			},
-		})
+		writeString(t, writer, `[{"properties":"yaml","created_at":"`+testConfigCreatedAt+`"}]`)
 	})
 	defer cleanup()
 
@@ -300,9 +294,8 @@ func TestCloudConfigsClient_Get(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, configs, 1)
 
-	assert.Equal(t, "1", configs[0].ID)
-	assert.Equal(t, testConfigTypeCloud, configs[0].Type)
-	assert.Equal(t, testConfigContentValue, configs[0].Content)
+	assert.Equal(t, testConfigContentValue, configs[0].Properties)
+	assert.Equal(t, testConfigCreatedAt, configs[0].CreatedAt)
 }
 
 func TestCloudConfigsClient_Update(t *testing.T) {
@@ -354,13 +347,7 @@ func TestRuntimeConfigsClient_Get(t *testing.T) {
 		assert.Equal(t, "/runtime_configs", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.ConfigVersion{
-			{
-				ID:      "1",
-				Type:    testConfigTypeRuntime,
-				Content: testConfigContentValue,
-			},
-		})
+		writeString(t, writer, `[{"properties":"yaml","created_at":"`+testConfigCreatedAt+`"}]`)
 	})
 	defer cleanup()
 
@@ -369,8 +356,8 @@ func TestRuntimeConfigsClient_Get(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, configs, 1)
 
-	assert.Equal(t, "1", configs[0].ID)
-	assert.Equal(t, testConfigTypeRuntime, configs[0].Type)
+	assert.Equal(t, testConfigContentValue, configs[0].Properties)
+	assert.Equal(t, testConfigCreatedAt, configs[0].CreatedAt)
 }
 
 func TestRuntimeConfigsClient_Update(t *testing.T) {
@@ -402,13 +389,7 @@ func TestCPIConfigsClient_Get(t *testing.T) {
 		assert.Equal(t, "/cpi_configs", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.ConfigVersion{
-			{
-				ID:      "1",
-				Type:    "cpi",
-				Content: testConfigContentValue,
-			},
-		})
+		writeString(t, writer, `[{"properties":"yaml","created_at":"`+testConfigCreatedAt+`"}]`)
 	})
 	defer cleanup()
 
@@ -417,8 +398,8 @@ func TestCPIConfigsClient_Get(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, configs, 1)
 
-	assert.Equal(t, "1", configs[0].ID)
-	assert.Equal(t, "cpi", configs[0].Type)
+	assert.Equal(t, testConfigContentValue, configs[0].Properties)
+	assert.Equal(t, testConfigCreatedAt, configs[0].CreatedAt)
 }
 
 func TestCPIConfigsClient_Update(t *testing.T) {
@@ -533,37 +514,6 @@ func TestConfigEntry_DecodesTeam(t *testing.T) {
 			config, err := client.Configs().Get(context.Background(), "1")
 			require.NoError(t, err)
 			assert.Equal(t, testCase.want, config.Team)
-		})
-	}
-}
-
-func TestConfigVersion_DecodesTeam(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		body string
-		want string
-	}{
-		{"a team", `[{"id":"1","type":"cloud","content":"x","team":"dev"}]`, "dev"},
-		{"a null team", `[{"id":"1","type":"cloud","content":"x","team":null}]`, ""},
-	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
-				writer.Header().Set("Content-Type", "application/json")
-				_, err := io.WriteString(writer, testCase.body)
-				assert.NoError(t, err)
-			})
-			defer cleanup()
-
-			configs, err := client.CloudConfigs().Get(context.Background(), nil)
-			require.NoError(t, err)
-			require.Len(t, configs, 1)
-			assert.Equal(t, testCase.want, configs[0].Team)
 		})
 	}
 }

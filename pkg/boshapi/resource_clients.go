@@ -149,21 +149,21 @@ type ConfigsClient interface {
 
 // CloudConfigsClient provides access to cloud config operations.
 type CloudConfigsClient interface {
-	Get(ctx context.Context, opts *CloudConfigListOptions) ([]ConfigVersion, error)
+	Get(ctx context.Context, opts *CloudConfigListOptions) ([]ConfigRevision, error)
 	Update(ctx context.Context, yaml string, opts *UpdateCloudConfigOptions) error
 	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
 }
 
 // RuntimeConfigsClient provides access to runtime config operations.
 type RuntimeConfigsClient interface {
-	Get(ctx context.Context, opts *RuntimeConfigListOptions) ([]ConfigVersion, error)
+	Get(ctx context.Context, opts *RuntimeConfigListOptions) ([]ConfigRevision, error)
 	Update(ctx context.Context, yaml string, opts *UpdateRuntimeConfigOptions) error
 	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
 }
 
 // CPIConfigsClient provides access to CPI config operations.
 type CPIConfigsClient interface {
-	Get(ctx context.Context, opts *CPIConfigListOptions) ([]ConfigVersion, error)
+	Get(ctx context.Context, opts *CPIConfigListOptions) ([]ConfigRevision, error)
 	Update(ctx context.Context, yaml string) error
 	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
 }

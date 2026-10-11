@@ -24,6 +24,7 @@ const (
 	testConfigTypeCloud      = "cloud"
 	testConfigTypeRuntime    = "runtime"
 	testConfigContentValue   = "yaml"
+	testConfigCreatedAt      = "2026-01-02 15:04:05 UTC"
 	testVersion10            = "1.0"
 	taskStateQueued          = constants.TaskStateQueued
 	taskStateRecreate        = "recreate"

@@ -452,13 +452,13 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Delete(ctx, id string) error` |
 | | | `DeleteByTypeAndName(ctx, configType, name string) error` |
 | | | `Diff(ctx, *ConfigDiffRequest) (*ConfigDiff, error)` |
-| `CloudConfigs()` | `CloudConfigsClient` | `Get(ctx, *CloudConfigListOptions) ([]ConfigVersion, error)` |
+| `CloudConfigs()` | `CloudConfigsClient` | `Get(ctx, *CloudConfigListOptions) ([]ConfigRevision, error)` |
 | | | `Update(ctx, yaml string, *UpdateCloudConfigOptions) error` |
 | | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
-| `RuntimeConfigs()` | `RuntimeConfigsClient` | `Get(ctx, *RuntimeConfigListOptions) ([]ConfigVersion, error)` |
+| `RuntimeConfigs()` | `RuntimeConfigsClient` | `Get(ctx, *RuntimeConfigListOptions) ([]ConfigRevision, error)` |
 | | | `Update(ctx, yaml string, *UpdateRuntimeConfigOptions) error` |
 | | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
-| `CPIConfigs()` | `CPIConfigsClient` | `Get(ctx, *CPIConfigListOptions) ([]ConfigVersion, error)` |
+| `CPIConfigs()` | `CPIConfigsClient` | `Get(ctx, *CPIConfigListOptions) ([]ConfigRevision, error)` |
 | | | `Update(ctx, yaml string) error` |
 | | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
 
@@ -584,7 +584,7 @@ if err != nil {
 }
 
 if len(configs) > 0 {
-	fmt.Printf("Current cloud config (ID %s):\n%s\n", configs[0].ID, configs[0].Content)
+	fmt.Printf("Current cloud config (stored %s):\n%s\n", configs[0].CreatedAt, configs[0].Properties)
 }
 
 // Diff proposed changes against current config

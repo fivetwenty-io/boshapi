@@ -128,7 +128,7 @@ func NewCloudConfigsClient(httpClient *http.Client) boshapi.CloudConfigsClient {
 	return &cloudConfigsClient{httpClient: httpClient}
 }
 
-func (c *cloudConfigsClient) Get(ctx context.Context, opts *boshapi.CloudConfigListOptions) ([]boshapi.ConfigVersion, error) {
+func (c *cloudConfigsClient) Get(ctx context.Context, opts *boshapi.CloudConfigListOptions) ([]boshapi.ConfigRevision, error) {
 	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/cloud_configs", query)
@@ -136,7 +136,7 @@ func (c *cloudConfigsClient) Get(ctx context.Context, opts *boshapi.CloudConfigL
 		return nil, fmt.Errorf("getting cloud configs: %w", err)
 	}
 
-	var configs []boshapi.ConfigVersion
+	var configs []boshapi.ConfigRevision
 
 	if err := json.Unmarshal(resp.Body, &configs); err != nil {
 		return nil, fmt.Errorf("parsing cloud configs: %w", err)
@@ -191,7 +191,7 @@ func NewRuntimeConfigsClient(httpClient *http.Client) boshapi.RuntimeConfigsClie
 	return &runtimeConfigsClient{httpClient: httpClient}
 }
 
-func (c *runtimeConfigsClient) Get(ctx context.Context, opts *boshapi.RuntimeConfigListOptions) ([]boshapi.ConfigVersion, error) {
+func (c *runtimeConfigsClient) Get(ctx context.Context, opts *boshapi.RuntimeConfigListOptions) ([]boshapi.ConfigRevision, error) {
 	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/runtime_configs", query)
@@ -199,7 +199,7 @@ func (c *runtimeConfigsClient) Get(ctx context.Context, opts *boshapi.RuntimeCon
 		return nil, fmt.Errorf("getting runtime configs: %w", err)
 	}
 
-	var configs []boshapi.ConfigVersion
+	var configs []boshapi.ConfigRevision
 
 	if err := json.Unmarshal(resp.Body, &configs); err != nil {
 		return nil, fmt.Errorf("parsing runtime configs: %w", err)
@@ -254,7 +254,7 @@ func NewCPIConfigsClient(httpClient *http.Client) boshapi.CPIConfigsClient {
 	return &cpiConfigsClient{httpClient: httpClient}
 }
 
-func (c *cpiConfigsClient) Get(ctx context.Context, opts *boshapi.CPIConfigListOptions) ([]boshapi.ConfigVersion, error) {
+func (c *cpiConfigsClient) Get(ctx context.Context, opts *boshapi.CPIConfigListOptions) ([]boshapi.ConfigRevision, error) {
 	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/cpi_configs", query)
@@ -262,7 +262,7 @@ func (c *cpiConfigsClient) Get(ctx context.Context, opts *boshapi.CPIConfigListO
 		return nil, fmt.Errorf("getting CPI configs: %w", err)
 	}
 
-	var configs []boshapi.ConfigVersion
+	var configs []boshapi.ConfigRevision
 
 	if err := json.Unmarshal(resp.Body, &configs); err != nil {
 		return nil, fmt.Errorf("parsing CPI configs: %w", err)

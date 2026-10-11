@@ -21,15 +21,13 @@ type ConfigEntry struct {
 	Current   bool   `json:"current,omitempty"`
 }
 
-// ConfigVersion represents a versioned config entry.
-type ConfigVersion struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	Content   string `json:"content"`
-	Team      string `json:"team,omitempty"`
-	CreatedAt string `json:"created_at,omitempty"`
-	Current   bool   `json:"current,omitempty"`
+// ConfigRevision is one stored version of a cloud, runtime, or CPI config as
+// the director lists it. The director sends only the config's content, as
+// Properties, and the time it was stored, so the config's ID, name, type, and
+// team are not available from these routes.
+type ConfigRevision struct {
+	Properties string `json:"properties"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // ConfigListOptions represents options for listing configs.

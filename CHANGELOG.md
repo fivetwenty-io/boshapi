@@ -37,6 +37,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ReleaseDetail.Versions` is now a `[]string` of version numbers. Before, it was a `[]ReleaseVersion`, but without a version the director lists plain version strings, so `Releases().Get` failed to decode every such answer.
 
+- `CloudConfigs().Get`, `RuntimeConfigs().Get`, and `CPIConfigs().Get` now return `[]ConfigRevision`, whose fields are `Properties`, the config content, and `CreatedAt`. The `ConfigVersion` type is removed. Before, the calls decoded into `ConfigVersion`, but the director sends only `properties` and `created_at`, so the ID, name, type, content, team, and current fields were always empty and the content could not be read.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
