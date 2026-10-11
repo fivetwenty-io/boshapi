@@ -43,8 +43,10 @@ type ScanAndFixRequest struct {
 }
 
 // ScanAndFixJob represents a job to scan and fix. Name is an instance group
-// name, and Indices are the instance indices to scan.
+// name, and Instances names the instances to scan, each by index, such as
+// "0", or by instance ID, such as "4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f".
+// The director accepts both, and its resurrector sends IDs.
 type ScanAndFixJob struct {
-	Name    string
-	Indices []int
+	Name      string
+	Instances []string
 }

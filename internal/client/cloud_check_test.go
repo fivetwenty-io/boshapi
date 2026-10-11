@@ -228,14 +228,14 @@ func TestCloudCheckClient_ScanAndFixSendsJobsAsAnObject(t *testing.T) {
 
 	_, err := client.CloudCheck().ScanAndFix(context.Background(), "cf", &boshapi.ScanAndFixRequest{
 		Jobs: []boshapi.ScanAndFixJob{
-			{Name: testJobWeb, Indices: []int{0, 2}},
-			{Name: "worker", Indices: []int{1}},
-			{Name: testJobWeb, Indices: []int{5}},
+			{Name: testJobWeb, Instances: []string{"0", "2"}},
+			{Name: "worker", Instances: []string{"4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f"}},
+			{Name: testJobWeb, Instances: []string{"5"}},
 			{Name: "empty"},
 		},
 	})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"jobs":{"web":[0,2,5],"worker":[1],"empty":[]}}`, string(raw))
+	assert.JSONEq(t, `{"jobs":{"web":["0","2","5"],"worker":["4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f"],"empty":[]}}`, string(raw))
 }
 
 func TestCloudCheckClient_ScanAndFixWithNoJobsSendsAnEmptyObject(t *testing.T) {
@@ -272,7 +272,7 @@ func TestCloudCheckClient_ScanAndFix(t *testing.T) {
 	ctx := context.Background()
 	task, err := client.CloudCheck().ScanAndFix(ctx, "cf", &boshapi.ScanAndFixRequest{
 		Jobs: []boshapi.ScanAndFixJob{
-			{Name: testJobWeb, Indices: []int{0}},
+			{Name: testJobWeb, Instances: []string{"0"}},
 		},
 	})
 	require.NoError(t, err)

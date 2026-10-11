@@ -65,6 +65,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ResolveProblemsRequest.Resolutions` is now a `map[string]*string`, where a nil value is sent as JSON null and asks the director to apply the automatic resolution of that problem, as `bosh cck --auto` does. Before, it was a `map[string]string`, so a caller could not ask for the automatic resolution, and an empty string made the director fail with "Cannot find '' resolution".
 
+- `ScanAndFixJob.Indices`, an `[]int`, is replaced by `Instances`, a `[]string` that names each instance by index, such as `"0"`, or by instance ID. Before, the field could hold only numbers, but the director also accepts an instance ID there and its resurrector sends IDs, so a caller could not scan an instance by ID.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -77,7 +79,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudCheck().ResolveProblems` now sends the per-group limits as `max_in_flight_overrides`, an object from instance group name to value, and sends nothing when the map is empty. Before, it sent a single `max_in_flight` string, which the director ignores, so the limit never applied.
 
-- `CloudCheck().ScanAndFix` now sends `jobs` as an object from instance group name to an array of indices, and merges two entries that name the same group. Before, it sent an array of `name` and `indices` objects, which makes the director fail with a 500.
+- `CloudCheck().ScanAndFix` now sends `jobs` as an object from instance group name to an array of instance indices or IDs, and merges two entries that name the same group. Before, it sent an array of `name` and `indices` objects, which makes the director fail with a 500.
 
 - `Links().GetAddress` now sends each availability zone as its own `azs[]` query parameter, as in `azs[]=z1&azs[]=z2`. Before, it sent one `azs` parameter with the zones joined by commas, which the director rejects with a `LinkInvalidAzsError` because it accepts only an array.
 
