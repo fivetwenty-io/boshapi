@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -242,6 +244,78 @@ func TestDeploymentsClient_DeleteWithForce(t *testing.T) {
 	task, err := client.Deployments().Delete(ctx, "cf", &boshapi.DeleteDeploymentOptions{Force: true})
 	require.NoError(t, err)
 	assert.Equal(t, 44, task.ID)
+}
+
+// diffDirector mimics the director's diff route, which is declared with
+// consumes: :yaml and so answers 404 unless the media type is text/yaml.
+func diffDirector(t *testing.T, gotBody *string, gotQuery *url.Values) http.HandlerFunc {
+	t.Helper()
+
+	return func(writer http.ResponseWriter, req *http.Request) {
+		mediaType := strings.Split(req.Header.Get("Content-Type"), ";")[0]
+		if req.Method != http.MethodPost || req.URL.Path != "/deployments/cf/diff" || mediaType != "text/yaml" {
+			http.NotFound(writer, req)
+
+			return
+		}
+
+		raw, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		*gotBody = string(raw)
+		*gotQuery = req.URL.Query()
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"context":{},"diff":[["name: cf2","added"]]}`)
+	}
+}
+
+func TestDeploymentsClient_DiffSendsRawYAMLManifest(t *testing.T) {
+	t.Parallel()
+
+	var gotBody string
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, diffDirector(t, &gotBody, &gotQuery))
+	defer cleanup()
+
+	diff, err := client.Deployments().Diff(context.Background(), "cf", "---\nname: cf2", nil)
+	require.NoError(t, err)
+	require.Len(t, diff.Diff, 1)
+	assert.Equal(t, "---\nname: cf2", gotBody)
+	assert.NotContains(t, gotQuery, "redact")
+}
+
+func TestDeploymentsClient_DiffRedactFalseIsAQueryParameter(t *testing.T) {
+	t.Parallel()
+
+	var gotBody string
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, diffDirector(t, &gotBody, &gotQuery))
+	defer cleanup()
+
+	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{Redact: false})
+	require.NoError(t, err)
+	assert.Equal(t, "name: cf", gotBody)
+	assert.Equal(t, "false", gotQuery.Get("redact"))
+}
+
+func TestDeploymentsClient_DiffRedactTrueSendsNoParameter(t *testing.T) {
+	t.Parallel()
+
+	var gotBody string
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, diffDirector(t, &gotBody, &gotQuery))
+	defer cleanup()
+
+	_, err := client.Deployments().Diff(context.Background(), "cf", "name: cf", &boshapi.DiffOptions{Redact: true})
+	require.NoError(t, err)
+	assert.NotContains(t, gotQuery, "redact")
 }
 
 func TestDeploymentsClient_Diff(t *testing.T) {

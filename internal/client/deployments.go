@@ -135,11 +135,15 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {
 	path := "/deployments/" + url.PathEscape(name) + "/diff"
-	body := map[string]interface{}{manifestBodyKey: manifest}
-	if opts != nil {
-		body["redact"] = opts.Redact
+
+	// The director reads the raw manifest from the body of a text/yaml
+	// request and redacts unless the redact query parameter is "false".
+	var query url.Values
+	if opts != nil && !opts.Redact {
+		query = url.Values{"redact": {"false"}}
 	}
-	resp, err := c.httpClient.Post(ctx, path, body)
+
+	resp, err := c.httpClient.PostYAML(ctx, path, manifest, query)
 	if err != nil {
 		return nil, fmt.Errorf("diffing deployment %s: %w", name, err)
 	}
