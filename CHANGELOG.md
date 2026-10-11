@@ -47,6 +47,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - The `Path` field of `CertificateExpiry` is now tagged `certificate_path`. Before, it was tagged `path`, but the director sends the path of each certificate as `certificate_path`, so `GetCertificateExpiry` always returned an empty `Path`.
 
+- `Stemcell.IsInUse` is now a method that reports whether `Deployments` holds any deployment, and `Stemcell` has a new `ID` field. Before, `IsInUse` was a `bool` field tagged `is_in_use`, but the director never sends it, so it was always false, and the stemcell ID was dropped.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

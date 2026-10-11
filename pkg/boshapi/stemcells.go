@@ -5,7 +5,8 @@ import (
 	"fmt"
 )
 
-// Stemcell represents a BOSH stemcell.
+// Stemcell represents a BOSH stemcell. Deployments lists the deployments that
+// use it, and IsInUse reports whether that list is empty.
 type Stemcell struct {
 	Name            string               `json:"name"`
 	OperatingSystem string               `json:"operating_system"`
@@ -13,8 +14,14 @@ type Stemcell struct {
 	CID             string               `json:"cid"`
 	CPI             string               `json:"cpi"`
 	Deployments     []StemcellDeployment `json:"deployments,omitempty"`
-	IsInUse         bool                 `json:"is_in_use"`
 	APIVersion      int                  `json:"api_version,omitempty"`
+	ID              int                  `json:"id"`
+}
+
+// IsInUse reports whether any deployment uses the stemcell. The director does
+// not send a flag for this, so the answer comes from Deployments.
+func (s Stemcell) IsInUse() bool {
+	return len(s.Deployments) > 0
 }
 
 // StemcellDeployment represents a deployment using a stemcell.

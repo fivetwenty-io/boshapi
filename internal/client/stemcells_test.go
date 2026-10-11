@@ -20,28 +20,46 @@ func TestStemcellsClient_List(t *testing.T) {
 		assert.Equal(t, "/stemcells", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, []boshapi.Stemcell{
+		_, _ = writer.Write([]byte(`[
 			{
-				Name:            "bosh-warden-boshlite-ubuntu-jammy-go_agent",
-				OperatingSystem: "ubuntu-jammy",
-				Version:         "1.100",
-				CID:             "sc-123",
-				IsInUse:         true,
+				"name": "bosh-warden-boshlite-ubuntu-jammy-go_agent",
+				"operating_system": "ubuntu-jammy",
+				"version": "1.100",
+				"cid": "sc-123",
+				"cpi": "warden",
+				"deployments": [{"name": "cf"}],
+				"api_version": 3,
+				"id": 9
 			},
-		})
+			{
+				"name": "bosh-warden-boshlite-ubuntu-jammy-go_agent",
+				"operating_system": "ubuntu-jammy",
+				"version": "1.99",
+				"cid": "sc-122",
+				"cpi": "",
+				"deployments": [],
+				"api_version": null,
+				"id": 8
+			}
+		]`))
 	})
 	defer cleanup()
 
 	ctx := context.Background()
 	stemcells, err := client.Stemcells().List(ctx)
 	require.NoError(t, err)
-	require.Len(t, stemcells, 1)
+	require.Len(t, stemcells, 2)
 
 	assert.Equal(t, "bosh-warden-boshlite-ubuntu-jammy-go_agent", stemcells[0].Name)
 	assert.Equal(t, "ubuntu-jammy", stemcells[0].OperatingSystem)
 	assert.Equal(t, "1.100", stemcells[0].Version)
 	assert.Equal(t, "sc-123", stemcells[0].CID)
-	assert.True(t, stemcells[0].IsInUse)
+	assert.Equal(t, 9, stemcells[0].ID)
+	assert.Equal(t, 3, stemcells[0].APIVersion)
+	assert.True(t, stemcells[0].IsInUse())
+
+	assert.Equal(t, 8, stemcells[1].ID)
+	assert.False(t, stemcells[1].IsInUse())
 }
 
 func TestStemcellsClient_Upload(t *testing.T) {
