@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -9,9 +10,11 @@ import (
 
 // Request represents an HTTP request.
 type Request struct {
-	Method      string
-	Path        string
-	Query       map[string]string
+	Method string
+	Path   string
+	// Query holds the query parameters. A key with several values is sent
+	// once for each value.
+	Query       url.Values
 	Body        interface{}
 	RawBody     []byte
 	ContentType string

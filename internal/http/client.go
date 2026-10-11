@@ -278,18 +278,14 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 
 // Get performs a GET request.
 func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
-	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: query})
 }
 
 // GetStartingTask performs a GET that makes the director start a task, such
 // as a detailed VM list or a log fetch. Resending it could leave a duplicate
 // task, so it follows the mutation rule and is never resent blindly.
 func (c *Client) GetStartingTask(ctx context.Context, path string, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
-	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap, CreatesTask: true})
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: query, CreatesTask: true})
 }
 
 // Post performs a POST request with JSON body.
@@ -299,21 +295,17 @@ func (c *Client) Post(ctx context.Context, path string, body interface{}) (*Resp
 
 // PostWithQuery performs a POST with JSON body and query parameters.
 func (c *Client) PostWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
-	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body, Query: query})
 }
 
 // PostYAML performs a POST request with YAML body (Content-Type: text/yaml).
 func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
 	return c.Do(ctx, &Request{
 		Method:      http.MethodPost,
 		Path:        path,
 		RawBody:     []byte(yamlBody),
 		ContentType: "text/yaml",
-		Query:       queryMap,
+		Query:       query,
 	})
 }
 
@@ -321,14 +313,12 @@ func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, que
 // and query parameters. An empty yamlBody sends a zero-length body, which
 // the director treats as "use the stored manifest" on state-change routes.
 func (c *Client) PutYAML(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
 	return c.Do(ctx, &Request{
 		Method:      http.MethodPut,
 		Path:        path,
 		RawBody:     []byte(yamlBody),
 		ContentType: "text/yaml",
-		Query:       queryMap,
+		Query:       query,
 	})
 }
 
@@ -339,9 +329,7 @@ func (c *Client) Put(ctx context.Context, path string, body interface{}) (*Respo
 
 // PutWithQuery performs a PUT request with query parameters.
 func (c *Client) PutWithQuery(ctx context.Context, path string, body interface{}, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
-	return c.Do(ctx, &Request{Method: http.MethodPut, Path: path, Body: body, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodPut, Path: path, Body: body, Query: query})
 }
 
 // Delete performs a DELETE request.
@@ -351,19 +339,16 @@ func (c *Client) Delete(ctx context.Context, path string) (*Response, error) {
 
 // DeleteWithQuery performs a DELETE request with query parameters.
 func (c *Client) DeleteWithQuery(ctx context.Context, path string, query url.Values) (*Response, error) {
-	queryMap := urlValuesToMap(query)
-
-	return c.Do(ctx, &Request{Method: http.MethodDelete, Path: path, Query: queryMap})
+	return c.Do(ctx, &Request{Method: http.MethodDelete, Path: path, Query: query})
 }
 
 // GetWithRange performs a GET with Range header for task output streaming.
 func (c *Client) GetWithRange(ctx context.Context, path string, query url.Values, rangeStart, rangeEnd int64) (*Response, error) {
-	queryMap := urlValuesToMap(query)
 	headers := map[string]string{
 		"Range": fmt.Sprintf("bytes=%d-%d", rangeStart, rangeEnd),
 	}
 
-	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: queryMap, Headers: headers})
+	return c.Do(ctx, &Request{Method: http.MethodGet, Path: path, Query: query, Headers: headers})
 }
 
 // prepareBody marshals the request body.
@@ -667,7 +652,7 @@ func taskIDFromLocation(location string) (int, bool) {
 }
 
 // buildURL constructs the full URL.
-func (c *Client) buildURL(path string, query map[string]string) (string, error) {
+func (c *Client) buildURL(path string, query url.Values) (string, error) {
 	parsedURL, err := url.Parse(c.baseURL)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse base URL: %w", err)
@@ -682,8 +667,12 @@ func (c *Client) buildURL(path string, query map[string]string) (string, error) 
 
 	if len(query) > 0 {
 		q := parsedURL.Query()
-		for k, v := range query {
-			q.Set(k, v)
+		for key, values := range query {
+			if len(values) == 0 {
+				continue
+			}
+
+			q[key] = append([]string(nil), values...)
 		}
 		parsedURL.RawQuery = q.Encode()
 	}
@@ -783,19 +772,4 @@ func (c *Client) logResponse(resp *Response, sent sentAuth) {
 	}
 
 	c.logger.Debug("HTTP Response", fields)
-}
-
-// urlValuesToMap converts url.Values to a simple map (takes first value per key).
-func urlValuesToMap(values url.Values) map[string]string {
-	if values == nil {
-		return nil
-	}
-	result := make(map[string]string, len(values))
-	for k, v := range values {
-		if len(v) > 0 {
-			result[k] = v[0]
-		}
-	}
-
-	return result
 }

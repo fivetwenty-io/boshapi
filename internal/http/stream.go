@@ -36,7 +36,7 @@ func (c *Client) GetStream(ctx context.Context, path string, query url.Values) (
 	return c.doStream(ctx, &Request{
 		Method:  http.MethodGet,
 		Path:    path,
-		Query:   urlValuesToMap(query),
+		Query:   query,
 		Headers: map[string]string{"Accept": "*/*"},
 	})
 }
