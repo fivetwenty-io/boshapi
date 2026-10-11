@@ -30,3 +30,13 @@ func TestReleaseDetailHasNoName(t *testing.T) {
 	// the name, so a Name field could only ever be empty.
 	assert.False(t, hasField(boshapi.ReleaseDetail{}, "Name"))
 }
+
+func TestCloudAndRuntimeUpdateOptionsHaveNoExpectedLatestID(t *testing.T) {
+	t.Parallel()
+
+	// Only the generic configs route takes expected_latest_id. A field the
+	// cloud and runtime routes never read would let a caller believe a
+	// concurrent update was guarded when it was not.
+	assert.False(t, hasField(boshapi.UpdateCloudConfigOptions{}, "ExpectedLatestID"))
+	assert.False(t, hasField(boshapi.UpdateRuntimeConfigOptions{}, "ExpectedLatestID"))
+}

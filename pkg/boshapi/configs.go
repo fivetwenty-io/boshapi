@@ -170,12 +170,10 @@ func (o *CPIConfigListOptions) ToValues() url.Values {
 
 // UpdateCloudConfigOptions represents options for updating cloud config.
 type UpdateCloudConfigOptions struct {
-	Name             string
-	ExpectedLatestID string
+	Name string
 }
 
 // UpdateRuntimeConfigOptions represents options for updating runtime config.
 type UpdateRuntimeConfigOptions struct {
-	Name             string
-	ExpectedLatestID string
+	Name string
 }
