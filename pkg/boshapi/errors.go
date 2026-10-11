@@ -385,6 +385,11 @@ var (
 	// called with a nil request, or one that sets no States, no Types, and no
 	// Deployment, before any request is sent.
 	ErrCancelSelectorRequired = errors.New("cancel request must select by state, type, or deployment")
+	// ErrLogFilterInvalid is returned when Instances().FetchLogs is called
+	// with a LogOptions.Filters entry that holds whitespace or a comma, before
+	// any request is sent. The director splits the filters on both, so the
+	// entry would arrive as two filters.
+	ErrLogFilterInvalid = errors.New("log filter must not contain whitespace or a comma")
 	// ErrUploadFileInvalid is returned when Releases().UploadFile or
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.

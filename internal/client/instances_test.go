@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -531,6 +532,26 @@ func TestInstancesClient_FetchLogsDefaultsTheTypeToJob(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, query)
 		})
+	}
+}
+
+func TestInstancesClient_FetchLogsRejectsAFilterTheDirectorWouldSplit(t *testing.T) {
+	t.Parallel()
+
+	for _, filter := range []string{"my logs/*.log", "a.log,b.log", "a.log\n", "\ttab.log", " lead.log"} {
+		var requests atomic.Int32
+
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			writeTaskRedirect(writer, 114)
+		})
+
+		task, err := client.Instances().FetchLogs(context.Background(), "cf", testJobWeb, "0",
+			&boshapi.LogOptions{Filters: []string{"ok.log", filter}})
+		require.ErrorIs(t, err, boshapi.ErrLogFilterInvalid, "filter %q", filter)
+		assert.Nil(t, task)
+		assert.EqualValues(t, 0, requests.Load(), "filter %q", filter)
+		cleanup()
 	}
 }
 

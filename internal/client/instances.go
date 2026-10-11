@@ -279,6 +279,14 @@ func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexO
 	query := url.Values{"type": {"job"}}
 
 	if opts != nil {
+		for _, filter := range opts.Filters {
+			if strings.ContainsAny(filter, ", \t\r\n\f\v") {
+				return nil, fmt.Errorf("fetching logs for %s/%s/%s: %w; nothing was sent. The director splits "+
+					"filters on commas and whitespace, so %q would arrive as more than one filter",
+					deployment, job, indexOrID, boshapi.ErrLogFilterInvalid, filter)
+			}
+		}
+
 		if opts.Type != "" {
 			query.Set("type", opts.Type)
 		}

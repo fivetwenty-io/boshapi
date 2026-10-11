@@ -117,6 +117,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
 
+- `Instances().FetchLogs` now returns `ErrLogFilterInvalid` before sending when a `LogOptions.Filters` entry holds whitespace or a comma. Before, it sent the entry as it was, and the director split it on those characters, so a filter such as `my logs/*.log` arrived as the two filters `my` and `logs/*.log`.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

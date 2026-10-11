@@ -162,6 +162,10 @@ type LogOptions struct {
 	// Type is the kind of logs to fetch. The director also accepts "agent"
 	// and "system", and a comma-separated list of kinds. FetchLogs sends
 	// "job" when it is empty, or when the options are nil.
-	Type    string   `json:"type,omitempty"`
-	Filters []string `json:"filters,omitempty"` // glob patterns
+	Type string `json:"type,omitempty"`
+	// Filters are glob patterns that select the log files to fetch. An entry
+	// must not hold whitespace or a comma, because the director splits the
+	// filters on both. FetchLogs returns ErrLogFilterInvalid for such an
+	// entry before it sends anything, and skips an empty one.
+	Filters []string `json:"filters,omitempty"`
 }
