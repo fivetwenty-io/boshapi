@@ -26,7 +26,8 @@ type requestState struct {
 	// mutation is true when a resend could repeat a side effect on the
 	// director: any method but GET and HEAD, and a GET that starts a task.
 	mutation bool
-	// noRetry is true when the caller asked for one attempt only.
+	// noRetry is true when the caller asked for one attempt only, or the
+	// body is a stream that cannot be replayed.
 	noRetry bool
 	// sent is set once the request headers were written on any attempt.
 	sent atomic.Bool
@@ -56,7 +57,7 @@ func isMutation(req *Request) bool {
 func withRequestState(ctx context.Context, req *Request) (context.Context, *requestState) {
 	state := &requestState{
 		mutation: isMutation(req),
-		noRetry:  boshapi.RetriesDisabled(ctx),
+		noRetry:  boshapi.RetriesDisabled(ctx) || req.Stream != nil,
 	}
 
 	ctx = context.WithValue(ctx, requestStateKey{}, state)

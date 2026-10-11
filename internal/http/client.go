@@ -259,6 +259,13 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 
+	if req.Stream != nil {
+		// The caller closes the reader, so the transport gets a body whose
+		// Close does nothing.
+		httpReq.Body = io.NopCloser(req.Stream)
+		httpReq.ContentLength = req.StreamSize
+	}
+
 	sent, err := c.setupHeaders(ctx, httpReq, req)
 	if err != nil {
 		return nil, err
@@ -463,7 +470,11 @@ func (c *Client) executeRequest(
 	}
 
 	retryClient := c.httpClient
-	if req.CreatesTask {
+
+	switch {
+	case req.Stream != nil:
+		retryClient = c.streamClient
+	case req.CreatesTask:
 		retryClient = c.taskClient
 	}
 
@@ -516,7 +527,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		return response, nil
 	}
 
-	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry {
+	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry && req.Stream == nil {
 		return c.resendWithNewToken(ctx, response, req, sent)
 	}
 

@@ -1,6 +1,7 @@
 package http
 
 import (
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,9 +15,14 @@ type Request struct {
 	Path   string
 	// Query holds the query parameters. A key with several values is sent
 	// once for each value.
-	Query       url.Values
-	Body        interface{}
-	RawBody     []byte
+	Query   url.Values
+	Body    interface{}
+	RawBody []byte
+	// Stream is a body that is read as it is sent, and StreamSize is its
+	// length in bytes. A stream cannot be replayed, so the request is sent
+	// at most once: it is never retried and a 401 does not resend it.
+	Stream      io.Reader
+	StreamSize  int64
 	ContentType string
 	Headers     map[string]string
 	// CreatesTask marks a GET that makes the director start a task. It is
