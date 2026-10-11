@@ -105,6 +105,31 @@ func (c *tasksClient) Cancel(ctx context.Context, id int) error {
 	return nil
 }
 
+// CancelMatching asks the director to cancel every task that req selects. The
+// director serves it on POST /tasks/cancel with a JSON body and answers 204
+// without saying how many tasks matched. A nil req sends an empty selector,
+// which the director reads as queued tasks only, and the Content-Type stays
+// JSON because the route refuses a body of any other type. Any 3xx answer is
+// returned as a *boshapi.RedirectError, because only a 2xx confirms the
+// cancel, and any other failure comes back as the HTTP client's error.
+func (c *tasksClient) CancelMatching(ctx context.Context, req *boshapi.CancelTasksRequest) error {
+	if req == nil {
+		req = &boshapi.CancelTasksRequest{}
+	}
+
+	_, err := c.httpClient.Do(ctx, &http.Request{
+		Method:         nethttp.MethodPost,
+		Path:           "/tasks/cancel",
+		Body:           req,
+		NoTaskRedirect: true,
+	})
+	if err != nil {
+		return fmt.Errorf("cancelling matching tasks: %w", err)
+	}
+
+	return nil
+}
+
 // invalidStateAnswer matches the whole body of the director's 400 answer to a
 // cancel of a task that is no longer queued or processing.
 var invalidStateAnswer = regexp.MustCompile(`^Cannot cancel task ([1-9][0-9]*): invalid state \(([a-z_]+)\)$`)

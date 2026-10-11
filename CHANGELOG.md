@@ -17,6 +17,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Deployments().CertificateExpiry` reads `GET /deployments/<deployment>/certificate_expiry` and escapes the name in the path. It returns a `DeploymentCertificateExpiry` for each certificate variable from the deployment's last successful deploy, with the variable's name and ID, the expiry date, and the days left, which is negative once the certificate has expired.
 
+- `Tasks().CancelMatching` cancels every task that a `CancelTasksRequest` selects with `POST /tasks/cancel`. The request holds the states, the types, and the deployment to match, and a nil request selects queued tasks only. The director answers 204 without a count, and `CancelMatching` returns a `*RedirectError` for any 3xx answer, as `Tasks().Cancel` does.
+
 ### Breaking
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.

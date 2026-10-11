@@ -103,6 +103,16 @@ type TasksClient interface {
 	// Cancel sends DELETE /task/{id}. A task that is no longer queued or
 	// processing returns a *TaskStateError naming its state.
 	Cancel(ctx context.Context, id int) error
+	// CancelMatching sends POST /tasks/cancel with a JSON selector and cancels
+	// every task that matches it, in one request. The director answers 204
+	// whether or not any task matched, and it skips a task that has left a
+	// cancellable state in the meantime, so the call reports no count. Cancel
+	// targets one task by ID instead. A nil request, or one with no States,
+	// selects queued tasks only. States may hold only "queued" and
+	// "processing", and the director answers 400 for any other state. Any
+	// 3xx answer is returned as a *RedirectError, because only a 2xx confirms
+	// the cancel. The route needs the director admin scope.
+	CancelMatching(ctx context.Context, req *CancelTasksRequest) error
 	// PollUntilComplete waits for a task to reach done, error, cancelled, or
 	// timeout. It returns the final task, with a *TaskError for any terminal
 	// state but done, or a *TaskWaitError when the wait ends first. It never

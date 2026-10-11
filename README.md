@@ -505,6 +505,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Get(ctx, id int) (*Task, error)` |
 | | | `GetOutput(ctx, id int, *TaskOutputOptions) (string, error)` |
 | | | `Cancel(ctx, id int) error` |
+| | | `CancelMatching(ctx, *CancelTasksRequest) error` |
 | | | `PollUntilComplete(ctx, id int, *PollOptions) (*Task, error)` |
 | `Events()` | `EventsClient` | `List(ctx, *EventListOptions) ([]Event, error)` |
 | | | `Get(ctx, id string) (*Event, error)` |

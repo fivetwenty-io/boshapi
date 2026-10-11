@@ -193,3 +193,15 @@ func (e *TaskStateError) Error() string {
 
 	return msg.String()
 }
+
+// CancelTasksRequest selects the tasks that POST /tasks/cancel cancels. Every
+// field narrows the selection, and an empty field does not filter.
+type CancelTasksRequest struct {
+	// States lists the task states to cancel, each "queued" or "processing".
+	// The director cancels queued tasks when it is empty.
+	States []string `json:"states,omitempty"`
+	// Types lists the task types to cancel, such as "update_deployment".
+	Types []string `json:"types,omitempty"`
+	// Deployment limits the selection to the tasks of one deployment.
+	Deployment string `json:"deployment,omitempty"`
+}

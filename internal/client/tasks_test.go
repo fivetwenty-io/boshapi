@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -757,4 +758,108 @@ func TestTaskListFiltersByContextID(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, tasks, 1)
 	assert.Equal(t, "ctx-42", tasks[0].ContextID)
+}
+
+func TestCancelMatchingPostsTheSelectorAsJSON(t *testing.T) {
+	t.Parallel()
+
+	var (
+		posts   atomic.Int64
+		gotType string
+		gotBody string
+	)
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		posts.Add(1)
+
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/tasks/cancel", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
+
+		gotType = req.Header.Get("Content-Type")
+		raw, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		gotBody = string(raw)
+
+		writer.WriteHeader(http.StatusNoContent)
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().CancelMatching(context.Background(), &boshapi.CancelTasksRequest{
+		States:     []string{"queued", "processing"},
+		Types:      []string{"update_deployment"},
+		Deployment: "cf",
+	})
+	require.NoError(t, err)
+
+	assert.EqualValues(t, 1, posts.Load())
+	assert.Equal(t, "application/json", gotType)
+	assert.JSONEq(t, `{"states":["queued","processing"],"types":["update_deployment"],"deployment":"cf"}`, gotBody)
+}
+
+func TestCancelMatchingWithNilRequestSendsAnEmptyObject(t *testing.T) {
+	t.Parallel()
+
+	var gotBody string
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+
+		raw, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		gotBody = string(raw)
+
+		writer.WriteHeader(http.StatusNoContent)
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	require.NoError(t, client.Tasks().CancelMatching(context.Background(), nil))
+	assert.JSONEq(t, `{}`, gotBody)
+}
+
+func TestCancelMatchingTreatsOnlyA2xxAsAccepted(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Location", "/tasks/42")
+		writer.WriteHeader(http.StatusFound)
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().CancelMatching(context.Background(), nil)
+	require.Error(t, err)
+
+	var redirectErr *boshapi.RedirectError
+	require.ErrorAs(t, err, &redirectErr)
+	assert.Equal(t, http.MethodPost, redirectErr.Method)
+	assert.Equal(t, "/tasks/cancel", redirectErr.Path)
+}
+
+func TestCancelMatchingReturnsTheDirectorsRefusalOfAState(t *testing.T) {
+	t.Parallel()
+
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/plain")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, "done is not one of the cancellable states: queued, processing")
+	})
+
+	client, cleanup := setupTestClient(t, handler)
+	defer cleanup()
+
+	err := client.Tasks().CancelMatching(context.Background(), &boshapi.CancelTasksRequest{States: []string{"done"}})
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+	assert.Contains(t, apiErr.Description, "done is not one of the cancellable states")
 }
