@@ -12,10 +12,6 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
-// manifestBodyKey is the JSON body field name used by the diff endpoints to
-// carry the manifest/config YAML being diffed.
-const manifestBodyKey = "manifest"
-
 type configsClient struct {
 	httpClient *http.Client
 }
@@ -160,25 +156,8 @@ func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *bosh
 	return nil
 }
 
-func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{manifestBodyKey: yaml}
-
-	if opts != nil {
-		body["redact"] = opts.Redact
-	}
-
-	resp, err := c.httpClient.Post(ctx, "/cloud_configs/diff", body)
-	if err != nil {
-		return nil, fmt.Errorf("diffing cloud config: %w", err)
-	}
-
-	var diff boshapi.ConfigDiff
-
-	if err := json.Unmarshal(resp.Body, &diff); err != nil {
-		return nil, fmt.Errorf("parsing cloud config diff: %w", err)
-	}
-
-	return &diff, nil
+func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config")
 }
 
 // Runtime configs client.
@@ -223,25 +202,8 @@ func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *bo
 	return nil
 }
 
-func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{manifestBodyKey: yaml}
-
-	if opts != nil {
-		body["redact"] = opts.Redact
-	}
-
-	resp, err := c.httpClient.Post(ctx, "/runtime_configs/diff", body)
-	if err != nil {
-		return nil, fmt.Errorf("diffing runtime config: %w", err)
-	}
-
-	var diff boshapi.ConfigDiff
-
-	if err := json.Unmarshal(resp.Body, &diff); err != nil {
-		return nil, fmt.Errorf("parsing runtime config diff: %w", err)
-	}
-
-	return &diff, nil
+func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/runtime_configs/diff", yaml, "runtime config")
 }
 
 // CPI configs client.
@@ -280,22 +242,24 @@ func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
 	return nil
 }
 
-func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	body := map[string]interface{}{manifestBodyKey: yaml}
+func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config")
+}
 
-	if opts != nil {
-		body["redact"] = opts.Redact
-	}
-
-	resp, err := c.httpClient.Post(ctx, "/cpi_configs/diff", body)
+// diffConfig posts yaml to a config diff route and decodes the answer. The
+// director declares these routes as YAML-only and reads the raw body as the
+// config, so the body is sent as text/yaml. label names the config kind in
+// errors.
+func diffConfig(ctx context.Context, httpClient *http.Client, path, yaml, label string) (*boshapi.ConfigDiff, error) {
+	resp, err := httpClient.PostYAML(ctx, path, yaml, nil)
 	if err != nil {
-		return nil, fmt.Errorf("diffing CPI config: %w", err)
+		return nil, fmt.Errorf("diffing %s: %w", label, err)
 	}
 
 	var diff boshapi.ConfigDiff
 
 	if err := json.Unmarshal(resp.Body, &diff); err != nil {
-		return nil, fmt.Errorf("parsing CPI config diff: %w", err)
+		return nil, fmt.Errorf("parsing %s diff: %w", label, err)
 	}
 
 	return &diff, nil

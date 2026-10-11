@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/internal/client"
@@ -620,4 +621,68 @@ func getCPIConfigs(client *client.Client, limit int) error {
 	_, err := client.CPIConfigs().Get(context.Background(), opts)
 
 	return err
+}
+
+// yamlDiffDirector mimics the config diff routes, which are declared with
+// consumes: :yaml and so answer 404 unless the media type is text/yaml. It
+// records the raw body and the query.
+func yamlDiffDirector(t *testing.T, route string, gotBody *string, gotQuery *url.Values) http.HandlerFunc {
+	t.Helper()
+
+	return func(writer http.ResponseWriter, req *http.Request) {
+		mediaType := strings.Split(req.Header.Get("Content-Type"), ";")[0]
+		if req.Method != http.MethodPost || req.URL.Path != route || mediaType != "text/yaml" {
+			http.NotFound(writer, req)
+
+			return
+		}
+
+		raw, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		*gotBody = string(raw)
+		*gotQuery = req.URL.Query()
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"diff":[["azs: []","added"]]}`)
+	}
+}
+
+func TestConfigDiffsSendRawYAML(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		route string
+		diff  func(*client.Client, string) (*boshapi.ConfigDiff, error)
+	}{
+		{"cloud", "/cloud_configs/diff", func(c *client.Client, yaml string) (*boshapi.ConfigDiff, error) {
+			return c.CloudConfigs().Diff(context.Background(), yaml, nil)
+		}},
+		{"runtime", "/runtime_configs/diff", func(c *client.Client, yaml string) (*boshapi.ConfigDiff, error) {
+			return c.RuntimeConfigs().Diff(context.Background(), yaml, nil)
+		}},
+		{"cpi", "/cpi_configs/diff", func(c *client.Client, yaml string) (*boshapi.ConfigDiff, error) {
+			return c.CPIConfigs().Diff(context.Background(), yaml, nil)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			var gotBody string
+
+			var gotQuery url.Values
+
+			client, cleanup := setupTestClient(t, yamlDiffDirector(t, testCase.route, &gotBody, &gotQuery))
+			defer cleanup()
+
+			diff, err := testCase.diff(client, "---\nazs: []")
+			require.NoError(t, err)
+			require.Len(t, diff.Diff, 1)
+			assert.Equal(t, "---\nazs: []", gotBody)
+			assert.NotContains(t, gotQuery, "redact")
+		})
+	}
 }

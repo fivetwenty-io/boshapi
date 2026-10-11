@@ -69,6 +69,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Get`, `RuntimeConfigs().Get`, and `CPIConfigs().Get` now always send a `limit` query parameter, which is 1 unless the new `Limit` field of the list options is positive, so a nil options value returns the latest version as `bosh cloud-config` does. Before, they sent no limit, and the director answers 400 `limit is required` to a list request that has none.
 
+- `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now send `POST /<kind>_configs/diff` with the raw config as a `text/yaml` body. Before, they sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only routes do not match, so every call got a 404.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
