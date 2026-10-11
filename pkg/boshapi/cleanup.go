@@ -18,14 +18,32 @@ type CleanupDryRunOptions struct {
 	RemoveAll bool `json:"remove_all"`
 }
 
-// CleanupDryRunResult represents the result of a cleanup dry run.
+// CleanupDryRunResult lists what a cleanup would remove. The director sends
+// each field as a list, so a field is empty rather than zero when nothing
+// qualifies.
 type CleanupDryRunResult struct {
-	OrphanedDisks    int `json:"orphaned_disks"`
-	OrphanedVMs      int `json:"orphaned_vms"`
-	OrphanedNetworks int `json:"orphaned_networks"`
-	Releases         int `json:"releases"`
-	Stemcells        int `json:"stemcells"`
-	CompiledPackages int `json:"compiled_packages"`
-	DNSBlobs         int `json:"dns_blobs"`
-	ExportedReleases int `json:"exported_releases"`
+	Releases         []CleanupRelease         `json:"releases"`
+	Stemcells        []Stemcell               `json:"stemcells"`
+	CompiledPackages []CleanupCompiledPackage `json:"compiled_packages"`
+	OrphanedDisks    []OrphanDisk             `json:"orphaned_disks"`
+	OrphanedVMs      []OrphanedVM             `json:"orphaned_vms"`
+
+	// ExportedReleases holds the blobstore ID of each exported release.
+	ExportedReleases []string `json:"exported_releases"`
+
+	// DNSBlobs holds the blobstore ID of each DNS blob.
+	DNSBlobs []string `json:"dns_blobs"`
+}
+
+// CleanupRelease names a release and the versions a cleanup would delete.
+type CleanupRelease struct {
+	Name     string   `json:"name"`
+	Versions []string `json:"versions"`
+}
+
+// CleanupCompiledPackage names a compiled package a cleanup would delete.
+type CleanupCompiledPackage struct {
+	PackageName     string `json:"package_name"`
+	StemcellOS      string `json:"stemcell_os"`
+	StemcellVersion string `json:"stemcell_version"`
 }

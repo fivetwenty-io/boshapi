@@ -41,6 +41,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `DiffOptions.Redact` is replaced by `NoRedact`, a `bool` that turns redaction off, and the struct no longer carries JSON tags because nothing is sent as a body. Before, the field was `Redact`, whose zero value meant no redaction, so a caller who wrote `&DiffOptions{}` got an unredacted diff.
 
+- `CleanupDryRunResult` now holds lists, where `Cleanup().DryRun` used to return counts. `Releases` is a `[]CleanupRelease` of names and versions, `Stemcells` is a `[]Stemcell`, `CompiledPackages` is a `[]CleanupCompiledPackage`, `OrphanedDisks` is a `[]OrphanDisk`, `OrphanedVMs` is a `[]OrphanedVM`, and `ExportedReleases` and `DNSBlobs` are `[]string` of blobstore IDs. The `OrphanedNetworks` field is removed. Before, every field was an `int`, but the director sends a list for each one and never sends orphaned networks, so every dry run failed to decode.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

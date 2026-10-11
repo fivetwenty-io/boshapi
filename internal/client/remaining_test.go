@@ -158,18 +158,73 @@ func TestCleanupClient_DryRun(t *testing.T) {
 		assert.Equal(t, "/cleanup/dryrun", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.CleanupDryRunResult{
-			OrphanedDisks: 2,
-			Releases:      3,
-		})
+		_, _ = writer.Write([]byte(`{
+			"releases": [{"name": "bpm", "versions": ["1.0.0", "1.1.0"]}],
+			"stemcells": [{
+				"name": "bosh-warden-boshlite-ubuntu-noble-go_agent",
+				"operating_system": "ubuntu-noble",
+				"version": "1.100",
+				"cid": "sc-cid",
+				"cpi": "warden",
+				"deployments": [],
+				"api_version": null,
+				"id": 7
+			}],
+			"compiled_packages": [{
+				"package_name": "golang",
+				"stemcell_os": "ubuntu-noble",
+				"stemcell_version": "1.100"
+			}],
+			"orphaned_disks": [{
+				"disk_cid": "disk-1",
+				"size": 1024,
+				"az": "z1",
+				"deployment_name": "cf",
+				"instance_name": "diego/abc",
+				"cloud_properties": {"type": "gp3"},
+				"orphaned_at": "2026-10-01 10:00:00 UTC"
+			}],
+			"orphaned_vms": [{
+				"az": "z1",
+				"cid": "vm-1",
+				"deployment_name": "cf",
+				"instance_name": "diego/abc",
+				"ip_addresses": ["10.0.0.5"],
+				"orphaned_at": "2026-10-01 10:00:00 UTC"
+			}],
+			"exported_releases": ["blob-1", "blob-2"],
+			"dns_blobs": ["dns-1"]
+		}`))
 	})
 	defer cleanup()
 
 	ctx := context.Background()
 	result, err := client.Cleanup().DryRun(ctx, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 2, result.OrphanedDisks)
-	assert.Equal(t, 3, result.Releases)
+
+	require.Len(t, result.Releases, 1)
+	assert.Equal(t, "bpm", result.Releases[0].Name)
+	assert.Equal(t, []string{"1.0.0", "1.1.0"}, result.Releases[0].Versions)
+
+	require.Len(t, result.Stemcells, 1)
+	assert.Equal(t, "ubuntu-noble", result.Stemcells[0].OperatingSystem)
+	assert.Equal(t, "1.100", result.Stemcells[0].Version)
+
+	require.Len(t, result.CompiledPackages, 1)
+	assert.Equal(t, "golang", result.CompiledPackages[0].PackageName)
+	assert.Equal(t, "ubuntu-noble", result.CompiledPackages[0].StemcellOS)
+	assert.Equal(t, "1.100", result.CompiledPackages[0].StemcellVersion)
+
+	require.Len(t, result.OrphanedDisks, 1)
+	assert.Equal(t, "disk-1", result.OrphanedDisks[0].DiskCID)
+	assert.Equal(t, "z1", result.OrphanedDisks[0].AZ)
+
+	require.Len(t, result.OrphanedVMs, 1)
+	assert.Equal(t, "vm-1", result.OrphanedVMs[0].CID)
+	assert.Equal(t, []string{"10.0.0.5"}, result.OrphanedVMs[0].IPAddresses)
+
+	assert.Equal(t, []string{"blob-1", "blob-2"}, result.ExportedReleases)
+	assert.Equal(t, []string{"dns-1"}, result.DNSBlobs)
 }
 
 func TestPackagesClient_MatchPackages(t *testing.T) {

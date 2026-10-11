@@ -909,14 +909,13 @@ if err != nil {
 }
 
 fmt.Printf("Cleanup preview:\n")
-fmt.Printf("  Orphaned disks:     %d\n", preview.OrphanedDisks)
-fmt.Printf("  Orphaned VMs:       %d\n", preview.OrphanedVMs)
-fmt.Printf("  Orphaned networks:  %d\n", preview.OrphanedNetworks)
-fmt.Printf("  Releases:           %d\n", preview.Releases)
-fmt.Printf("  Stemcells:          %d\n", preview.Stemcells)
-fmt.Printf("  Compiled packages:  %d\n", preview.CompiledPackages)
-fmt.Printf("  DNS blobs:          %d\n", preview.DNSBlobs)
-fmt.Printf("  Exported releases:  %d\n", preview.ExportedReleases)
+fmt.Printf("  Orphaned disks:     %d\n", len(preview.OrphanedDisks))
+fmt.Printf("  Orphaned VMs:       %d\n", len(preview.OrphanedVMs))
+fmt.Printf("  Releases:           %d\n", len(preview.Releases))
+fmt.Printf("  Stemcells:          %d\n", len(preview.Stemcells))
+fmt.Printf("  Compiled packages:  %d\n", len(preview.CompiledPackages))
+fmt.Printf("  DNS blobs:          %d\n", len(preview.DNSBlobs))
+fmt.Printf("  Exported releases:  %d\n", len(preview.ExportedReleases))
 
 // Run cleanup, keeping orphaned disks
 task, err := cli.Cleanup().Cleanup(ctx, &boshapi.CleanupRequest{
