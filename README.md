@@ -431,6 +431,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `Releases()` | `ReleasesClient` | `List(ctx) ([]Release, error)` |
 | | | `Get(ctx, name string, *ReleaseGetOptions) (*ReleaseDetail, error)` |
 | | | `Upload(ctx, *UploadReleaseOptions) (*Task, error)` |
+| | | `UploadFile(ctx, *UploadReleaseFileOptions) (*Task, error)` |
 | | | `Delete(ctx, name string, *DeleteReleaseOptions) (*Task, error)` |
 | | | `ExportRelease(ctx, *ExportReleaseRequest) (*Task, error)` |
 | | | `GetJob(ctx, releaseName, jobName, fingerprint string) (*ReleaseJobDetail, error)` |

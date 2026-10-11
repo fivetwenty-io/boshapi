@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	. "github.com/fivetwenty-io/boshapi/internal/client"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
@@ -85,4 +86,22 @@ func writeString(tb testing.TB, writer http.ResponseWriter, value string) {
 
 	_, err := fmt.Fprint(writer, value)
 	assert.NoError(tb, err)
+}
+
+// setupRetryingTestClient is setupTestClient with retries switched on, so a
+// test can show that a request is still sent once.
+func setupRetryingTestClient(t *testing.T, handler http.HandlerFunc) (*Client, func()) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+
+	client, err := New(context.Background(), &boshapi.Config{
+		DirectorURL:  server.URL,
+		AccessToken:  "test-token",
+		RetryMax:     3,
+		RetryWaitMin: time.Millisecond,
+		RetryWaitMax: time.Millisecond,
+	})
+	require.NoError(t, err)
+
+	return client, server.Close
 }

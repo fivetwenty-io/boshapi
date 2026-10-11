@@ -11,6 +11,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ### Added
 
+- `Releases().UploadFile` uploads a release tarball from an `io.Reader` with `POST /releases`, the way `bosh upload-release` sends a local file. It sends the raw tarball as `application/x-compressed` with the size from `UploadReleaseFileOptions.Size` as the Content-Length, and `Rebase` and `Fix` go in the query. The body streams from the reader and is never held in memory, `HTTPTimeout` bounds only the wait for the director's answer after the last byte, and the context bounds the upload. A stream cannot be replayed, so the upload is sent at most once: it is never retried, and a 401 returns to the caller without a token refresh. A missing reader or a size that is not above zero returns `ErrUploadFileInvalid` before anything is sent.
+
 - `Instances().Get` reads one instance with `GET /deployments/<deployment>/jobs/<job>/<index_or_id>`, escapes each path segment, and decodes the short record the director answers with into an `InstanceSummary`, which holds the deployment, job, index, ID, state, and persistent disk CIDs. A 404 with code 70001 returns an `*InstanceNotFoundError`, and a missing deployment stays an `*APIError`.
 
 - `Instances().SetResurrection` sends `PUT /deployments/<deployment>/jobs/<job>/<index_or_id>/resurrection` with a `resurrection_paused` JSON body and escapes each path segment. It acts on one instance, where `Resurrection().Set` acts on the whole director. Current directors answer this route with 410 Gone, so the call returns an `*APIError` with status 410 against them.

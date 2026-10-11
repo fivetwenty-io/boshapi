@@ -1,11 +1,14 @@
 package client_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -372,4 +375,175 @@ func TestReleasesClient_GetJob_OtherErrorIsAPIError(t *testing.T) {
 	var apiErr *boshapi.APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+}
+
+// TestReleasesClient_UploadFile mimics what bosh-cli sends and the director's
+// nginx accepts: a raw tarball with the application/x-compressed type and the
+// size in Content-Length, with rebase and fix in the query.
+func TestReleasesClient_UploadFile(t *testing.T) {
+	t.Parallel()
+
+	tarball := bytes.Repeat([]byte("release"), 500)
+
+	var (
+		got     []byte
+		headers http.Header
+		query   url.Values
+		length  int64
+	)
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/releases", req.URL.Path)
+
+		headers, query, length = req.Header, req.URL.Query(), req.ContentLength
+
+		var err error
+
+		got, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writeTaskRedirect(writer, 210)
+	})
+	defer cleanup()
+
+	task, err := client.Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+		Body:   bytes.NewReader(tarball),
+		Size:   int64(len(tarball)),
+		Rebase: true,
+		Fix:    true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 210, task.ID)
+	assert.Equal(t, taskStateQueued, task.State)
+
+	assert.Equal(t, "application/x-compressed", headers.Get("Content-Type"))
+	assert.EqualValues(t, len(tarball), length)
+	assert.Equal(t, tarball, got)
+	assert.Equal(t, "true", query.Get("rebase"))
+	assert.Equal(t, "true", query.Get("fix"))
+	assert.NotContains(t, query, "sha1")
+}
+
+func TestReleasesClient_UploadFileSendsNoQueryByDefault(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotQuery = req.URL.Query()
+
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writeTaskRedirect(writer, 211)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+	require.NoError(t, err)
+	assert.Empty(t, gotQuery)
+}
+
+func TestReleasesClient_UploadFileRefusesAnUnusableBody(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writeTaskRedirect(writer, 212)
+	})
+	defer cleanup()
+
+	tests := map[string]*boshapi.UploadReleaseFileOptions{
+		"no options":    nil,
+		"no reader":     {Size: 10},
+		"zero size":     {Body: strings.NewReader("x")},
+		"negative size": {Body: strings.NewReader("x"), Size: -5},
+	}
+
+	for name, opts := range tests {
+		_, err := client.Releases().UploadFile(context.Background(), opts)
+		require.ErrorIs(t, err, boshapi.ErrUploadFileInvalid, name)
+	}
+
+	assert.Zero(t, hits.Load(), "nothing should have been sent")
+}
+
+// TestReleasesClient_UploadFileIsSentOnceWhateverFails pins the client's
+// retry layer for a streamed body, with retries switched on.
+func TestReleasesClient_UploadFileIsSentOnceWhateverFails(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusTooManyRequests} {
+		var hits atomic.Int32
+
+		client, cleanup := setupRetryingTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+			hits.Add(1)
+
+			_, _ = io.Copy(io.Discard, req.Body)
+
+			writer.WriteHeader(status)
+		})
+
+		_, err := client.Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+			Body: strings.NewReader("tarball"),
+			Size: int64(len("tarball")),
+		})
+		cleanup()
+
+		var apiErr *boshapi.APIError
+
+		require.ErrorAs(t, err, &apiErr, "status %d", status)
+		assert.Equal(t, status, apiErr.StatusCode)
+		assert.True(t, apiErr.Mutation)
+		assert.EqualValues(t, 1, hits.Load(), "status %d: the upload was sent more than once", status)
+	}
+}
+
+func TestReleasesClient_UploadFileDirectorErrorNamesTheUpload(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"code": 30001, "description": "Release is invalid"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+	require.ErrorContains(t, err, "uploading release file")
+
+	var apiErr *boshapi.APIError
+
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, 30001, apiErr.Code)
+}
+
+func TestReleasesClient_UploadFileWithoutATaskRedirectIsATaskAnswerError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		writer.WriteHeader(http.StatusOK)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().UploadFile(context.Background(), &boshapi.UploadReleaseFileOptions{
+		Body: strings.NewReader("tarball"),
+		Size: int64(len("tarball")),
+	})
+
+	var answerErr *boshapi.TaskAnswerError
+
+	require.ErrorAs(t, err, &answerErr)
+	assert.Equal(t, "/releases", answerErr.Path)
 }

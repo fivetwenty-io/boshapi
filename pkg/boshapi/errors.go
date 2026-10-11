@@ -381,6 +381,10 @@ var (
 	// an empty release name, job name, or fingerprint, before any request is
 	// sent.
 	ErrJobSelectorRequired = errors.New("release name, job name, and fingerprint are required")
+	// ErrUploadFileInvalid is returned when Releases().UploadFile is called
+	// without options, without a reader, or with a size that is not above
+	// zero, before any request is sent.
+	ErrUploadFileInvalid = errors.New("upload file needs a reader and a size above zero")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

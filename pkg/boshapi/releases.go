@@ -1,5 +1,7 @@
 package boshapi
 
+import "io"
+
 // Release represents a BOSH release.
 type Release struct {
 	Name            string           `json:"name"`
@@ -85,6 +87,19 @@ type UploadReleaseOptions struct {
 	SHA1   string `json:"sha1,omitempty"`
 	Rebase bool   `json:"-"`
 	Fix    bool   `json:"-"`
+}
+
+// UploadReleaseFileOptions represents options for uploading a release tarball
+// from the caller's own disk. Body is read as it is sent, never held in
+// memory, and Size is its length in bytes, which goes out as the request's
+// Content-Length. The caller keeps ownership of Body and closes it.
+// Rebase and Fix go in the query. The director reads no SHA-1 for a file
+// upload, so there is none to send.
+type UploadReleaseFileOptions struct {
+	Body   io.Reader
+	Size   int64
+	Rebase bool
+	Fix    bool
 }
 
 // DeleteReleaseOptions represents options for deleting a release.

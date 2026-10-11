@@ -12,6 +12,10 @@ import (
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
+// tarballContentType is the content type bosh-cli sends with a local release
+// or stemcell tarball.
+const tarballContentType = "application/x-compressed"
+
 type releasesClient struct {
 	httpClient *http.Client
 }
@@ -121,6 +125,38 @@ func (c *releasesClient) Upload(ctx context.Context, opts *boshapi.UploadRelease
 	resp, err := c.httpClient.PostWithQuery(ctx, "/releases", body, query)
 	if err != nil {
 		return nil, fmt.Errorf("uploading release: %w", err)
+	}
+
+	task, err := resp.RequireTask()
+	if err != nil {
+		return nil, fmt.Errorf("parsing upload task: %w", err)
+	}
+
+	return task, nil
+}
+
+func (c *releasesClient) UploadFile(ctx context.Context, opts *boshapi.UploadReleaseFileOptions) (*boshapi.Task, error) {
+	if opts == nil || opts.Body == nil || opts.Size <= 0 {
+		return nil, fmt.Errorf("uploading release file: %w; nothing was sent. Pass the tarball as Body "+
+			"and its length in bytes as Size", boshapi.ErrUploadFileInvalid)
+	}
+
+	// The director reads rebase and fix from the query. Its nginx takes the
+	// tarball as a raw body with this type and hands it on as a file, so
+	// there is no JSON body and no SHA-1.
+	query := url.Values{}
+
+	if opts.Rebase {
+		query.Set("rebase", "true")
+	}
+
+	if opts.Fix {
+		query.Set("fix", "true")
+	}
+
+	resp, err := c.httpClient.PostStream(ctx, "/releases", query, tarballContentType, opts.Body, opts.Size)
+	if err != nil {
+		return nil, fmt.Errorf("uploading release file: %w", err)
 	}
 
 	task, err := resp.RequireTask()

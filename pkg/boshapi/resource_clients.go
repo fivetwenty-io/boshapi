@@ -79,6 +79,14 @@ type ReleasesClient interface {
 	List(ctx context.Context) ([]Release, error)
 	Get(ctx context.Context, name string, opts *ReleaseGetOptions) (*ReleaseDetail, error)
 	Upload(ctx context.Context, opts *UploadReleaseOptions) (*Task, error)
+	// UploadFile uploads a release tarball from opts.Body with POST /releases.
+	// The body streams from the reader and is never held in memory. A stream
+	// cannot be replayed, so the request is sent at most once: it is never
+	// retried, and a 401 returns to the caller without a token refresh and
+	// resend. A missing option, reader, or size returns ErrUploadFileInvalid
+	// before anything is sent. HTTPTimeout bounds only the wait for the
+	// director's answer after the body is written, and ctx bounds the upload.
+	UploadFile(ctx context.Context, opts *UploadReleaseFileOptions) (*Task, error)
 	Delete(ctx context.Context, name string, opts *DeleteReleaseOptions) (*Task, error)
 	ExportRelease(ctx context.Context, req *ExportReleaseRequest) (*Task, error)
 	// GetJob reads one release job, with its spec, from GET /jobs. All three
