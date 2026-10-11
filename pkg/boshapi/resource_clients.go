@@ -54,16 +54,6 @@ type InstancesClient interface { //nolint:interfacebloat // public API; splittin
 	RestartInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *RestartInstanceOptions) (*Task, error)
 	RecreateInstance(ctx context.Context, deployment, instanceGroup, indexOrID string, opts *RecreateInstanceOptions) (*Task, error)
 	Ignore(ctx context.Context, deployment, instanceGroup, indexOrID string, ignore bool) error
-	// SetResurrection sends PUT
-	// /deployments/{deployment}/jobs/{job}/{indexOrID}/resurrection with a
-	// JSON body of {"resurrection_paused": paused}. It targets one instance,
-	// where Resurrection().Set pauses or resumes the resurrector for the
-	// whole director. The director at the 194536dd source revision no longer
-	// serves this route and answers every request with 410 Gone and a text
-	// body that points to the resurrection config and to Ignore, so against
-	// such a director the call returns an *APIError with StatusCode 410. It is
-	// kept for older directors that still honour it.
-	SetResurrection(ctx context.Context, deployment, job, indexOrID string, paused bool) error
 	FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *LogOptions) (*Task, error)
 }
 

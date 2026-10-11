@@ -17,8 +17,6 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().Get` reads one instance with `GET /deployments/<deployment>/jobs/<job>/<index_or_id>`, escapes each path segment, and decodes the short record the director answers with into an `InstanceSummary`, which holds the deployment, job, index, ID, state, and persistent disk CIDs. A 404 with code 70001 returns an `*InstanceNotFoundError`, and a missing deployment stays an `*APIError`.
 
-- `Instances().SetResurrection` sends `PUT /deployments/<deployment>/jobs/<job>/<index_or_id>/resurrection` with a `resurrection_paused` JSON body and escapes each path segment. It acts on one instance, where `Resurrection().Set` acts on the whole director. Current directors answer this route with 410 Gone, so the call returns an `*APIError` with status 410 against them.
-
 - `Deployments().CertificateExpiry` reads `GET /deployments/<deployment>/certificate_expiry` and escapes the name in the path. It returns a `DeploymentCertificateExpiry` for each certificate variable from the deployment's last successful deploy, with the variable's name and ID, the expiry date, and the days left, which is negative once the certificate has expired.
 
 - `Tasks().CancelMatching` cancels every task that a `CancelTasksRequest` selects with `POST /tasks/cancel`. The request holds the states, the types, and the deployment to match, and a nil request selects queued tasks only. The director answers 204 without a count, and `CancelMatching` returns a `*RedirectError` for any 3xx answer, as `Tasks().Cancel` does.
