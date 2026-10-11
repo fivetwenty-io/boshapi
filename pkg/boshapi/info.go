@@ -47,7 +47,7 @@ func (f Features) Enabled(name string) bool {
 
 // CertificateExpiry represents a certificate expiry entry from the Director.
 type CertificateExpiry struct {
-	Path     string `json:"path"`
+	Path     string `json:"certificate_path"`
 	Expiry   string `json:"expiry"`
 	DaysLeft int    `json:"days_left"`
 }

@@ -45,6 +45,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `DeploymentConfig` now holds the `ID` of the deployment as an `int`, its name as `Deployment`, and a `Config` of the new `DeploymentConfigInfo` type, which holds the config `ID` as an `int`, its `Type`, and its `Name`. Before, the type had a string `ID` and a top-level `Name` and `Type`, but the director sends the deployment ID, the deployment name, and a nested `config` object, so the config could not be read and the ID failed to decode.
 
+- The `Path` field of `CertificateExpiry` is now tagged `certificate_path`. Before, it was tagged `path`, but the director sends the path of each certificate as `certificate_path`, so `GetCertificateExpiry` always returned an empty `Path`.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

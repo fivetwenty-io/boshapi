@@ -93,9 +93,9 @@ func TestGetCertificateExpiry_Success(t *testing.T) {
 
 	certsResponse := []map[string]interface{}{
 		{
-			"path":      "/certs/ca",
-			"expiry":    "2027-01-01",
-			"days_left": 365,
+			"certificate_path": "/certs/ca",
+			"expiry":           "2027-01-01T00:00:00Z",
+			"days_left":        365,
 		},
 	}
 
@@ -115,7 +115,7 @@ func TestGetCertificateExpiry_Success(t *testing.T) {
 
 	require.Len(t, certs, 1)
 	assert.Equal(t, "/certs/ca", certs[0].Path)
-	assert.Equal(t, "2027-01-01", certs[0].Expiry)
+	assert.Equal(t, "2027-01-01T00:00:00Z", certs[0].Expiry)
 	assert.Equal(t, 365, certs[0].DaysLeft)
 }
 
