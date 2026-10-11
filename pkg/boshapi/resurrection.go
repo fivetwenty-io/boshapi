@@ -6,9 +6,24 @@ import (
 	"fmt"
 )
 
-// ResurrectionState represents the resurrection state.
+// ResurrectionState represents the resurrection state. It encodes and decodes
+// the document the director uses for GET /resurrection, so a state that is
+// marshalled can be read back.
 type ResurrectionState struct {
-	Paused bool `json:"resurrection_paused"`
+	Paused bool
+}
+
+// MarshalJSON encodes the state as {"resurrection": <bool>}, where true means
+// the resurrector is running, which is the shape UnmarshalJSON reads.
+func (s ResurrectionState) MarshalJSON() ([]byte, error) {
+	data, err := json.Marshal(struct {
+		Resurrection bool `json:"resurrection"`
+	}{Resurrection: !s.Paused})
+	if err != nil {
+		return nil, fmt.Errorf("encoding resurrection state: %w", err)
+	}
+
+	return data, nil
 }
 
 // UnmarshalJSON decodes the director's answer to GET /resurrection, which is

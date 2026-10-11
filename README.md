@@ -519,6 +519,8 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `Cleanup()` | `CleanupClient` | `Cleanup(ctx, *CleanupRequest) (*Task, error)` |
 | | | `DryRun(ctx, *CleanupDryRunOptions) (*CleanupDryRunResult, error)` |
 
+`Resurrection().Get` returns true when the resurrector is paused, which is the opposite of the `resurrection` flag the director sends.
+
 ### Variables and Deployment Configs
 
 | Accessor | Interface | Method Signatures |
