@@ -55,6 +55,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().FetchLogs` now sends `LogOptions.Filters` as a `filters` query parameter, joined with commas, and sends nothing when no filter is set. Before, it dropped the filters, so every call fetched the whole log bundle.
 
+- `Events().Create` now sends `CreateEventRequest.Timestamp` as a string of epoch seconds, such as `"1234567890"`, and leaves it out when it is zero. Before, it sent a JSON number, which the director cannot parse, so the call failed with a 500 whenever a timestamp was set.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

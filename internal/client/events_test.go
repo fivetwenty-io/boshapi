@@ -138,3 +138,47 @@ func TestEventsClient_Create(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+func TestEventsClient_CreateSendsTheTimestampAsAString(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeString(t, writer, "{}")
+	})
+	defer cleanup()
+
+	err := client.Events().Create(context.Background(), &boshapi.CreateEventRequest{
+		Timestamp:  1234567890,
+		Action:     eventActionCreate,
+		ObjectType: testObjectTypeDeployment,
+		ObjectName: "cf",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "1234567890", body["timestamp"])
+	assert.Equal(t, "cf", body["object_name"])
+}
+
+func TestEventsClient_CreateWithoutATimestampSendsNone(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeString(t, writer, "{}")
+	})
+	defer cleanup()
+
+	err := client.Events().Create(context.Background(), &boshapi.CreateEventRequest{
+		Action:     eventActionCreate,
+		ObjectType: testObjectTypeDeployment,
+		ObjectName: "cf",
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, body, "timestamp")
+}

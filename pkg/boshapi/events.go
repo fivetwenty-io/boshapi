@@ -1,6 +1,10 @@
 package boshapi
 
-import "net/url"
+import (
+	"encoding/json"
+	"net/url"
+	"strconv"
+)
 
 // Event represents a BOSH Director event.
 type Event struct {
@@ -96,4 +100,23 @@ type CreateEventRequest struct {
 	TaskID         string                 `json:"task,omitempty"`
 	Context        map[string]interface{} `json:"context,omitempty"`
 	Error          string                 `json:"error,omitempty"`
+}
+
+// MarshalJSON sends Timestamp as a string of epoch seconds, such as
+// "1234567890". The director reads the timestamp of a new event as a string
+// and fails on a JSON number. A zero Timestamp is left out, so the director
+// uses the time of the request.
+func (r CreateEventRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateEventRequest
+
+	body := struct {
+		plain
+		Timestamp string `json:"timestamp,omitempty"`
+	}{plain: plain(r)}
+
+	if r.Timestamp != 0 {
+		body.Timestamp = strconv.FormatInt(r.Timestamp, 10)
+	}
+
+	return json.Marshal(body)
 }
