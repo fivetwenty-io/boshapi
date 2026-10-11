@@ -20,7 +20,8 @@ type Request struct {
 	RawBody []byte
 	// Stream is a body that is read as it is sent, and StreamSize is its
 	// length in bytes. A stream cannot be replayed, so the request is sent
-	// at most once: it is never retried and a 401 does not resend it. Do
+	// at most once: it is never retried and a 401 does not resend it,
+	// though a 401 still replaces the rejected bearer token. Do
 	// reads it on a goroutine of its own and returns once nothing reads it
 	// any more, or once the context ends, as PostStream describes.
 	Stream      io.Reader

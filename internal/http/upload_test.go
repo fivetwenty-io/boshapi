@@ -3,9 +3,11 @@ package http_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -348,24 +350,76 @@ func TestPostStreamIsNotRetriedAfterADialFailure(t *testing.T) {
 	assert.True(t, transport.Mutation)
 }
 
-// TestPostStreamIsNotResentAfterA401 pins that the 401 refresh, which resends
-// other requests, stays out of a stream that has already been read.
+// TestPostStreamIsNotResentAfterA401 pins that a 401 to a stream replaces
+// the token the director rejected but never resends the upload, so the
+// caller's next upload carries a new token.
 func TestPostStreamIsNotResentAfterA401(t *testing.T) {
+	t.Parallel()
+
+	var (
+		lock    sync.Mutex
+		bearers []string
+	)
+
+	server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body)
+
+		bearer := req.Header.Get("Authorization")
+
+		lock.Lock()
+		bearers = append(bearers, bearer)
+		lock.Unlock()
+
+		if bearer == "Bearer "+rejectedToken {
+			writer.WriteHeader(http.StatusUnauthorized)
+
+			return
+		}
+
+		answerWithTask(writer, req)
+	})
+	tokens := &rotatingTokens{current: rejectedToken, next: "gen-2"}
+	director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens}))
+	source := &countingReader{reader: strings.NewReader("tarball")}
+
+	_, err := director.PostStream(context.Background(), "/releases", nil, tarballType, source, int64(len("tarball")))
+	require.Error(t, err)
+	assert.True(t, boshapi.IsUnauthorized(err))
+	assert.ErrorContains(t, err, "the upload was not resent")
+	assert.EqualValues(t, 1, hits.Load(), "the upload was resent")
+	assert.EqualValues(t, len("tarball"), source.read.Load())
+	assert.Equal(t, []string{rejectedToken}, tokens.seenStales(), "the rejected token was not replaced")
+
+	resp, err := director.PostStream(context.Background(), "/releases", nil, tarballType,
+		strings.NewReader("tarball"), int64(len("tarball")))
+	require.NoError(t, err)
+	require.NotNil(t, resp.Task)
+
+	lock.Lock()
+	defer lock.Unlock()
+
+	assert.Equal(t, []string{"Bearer " + rejectedToken, "Bearer gen-2"}, bearers)
+}
+
+// TestPostStreamReportsAFailedRefreshAfterA401 keeps the 401 in the error
+// when the token cannot be replaced, and still sends the upload once.
+func TestPostStreamReportsAFailedRefreshAfterA401(t *testing.T) {
 	t.Parallel()
 
 	server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
 		_, _ = io.Copy(io.Discard, req.Body)
 		writer.WriteHeader(http.StatusUnauthorized)
 	})
-	tokens := &rotatingTokens{current: rejectedToken, next: "gen-2"}
+	tokens := &rotatingTokens{current: rejectedToken, err: errors.New("uaa is down")}
 	director := boshhttp.NewClient(server.URL, auth.Fixed(auth.Credentials{Tokens: tokens}))
 
 	_, err := director.PostStream(context.Background(), "/releases", nil, tarballType,
 		strings.NewReader("tarball"), int64(len("tarball")))
 	require.Error(t, err)
 	assert.True(t, boshapi.IsUnauthorized(err))
+	assert.ErrorContains(t, err, "uaa is down")
 	assert.EqualValues(t, 1, hits.Load())
-	assert.Empty(t, tokens.seenStales(), "no token was refreshed for a request that cannot be resent")
+	assert.Equal(t, []string{rejectedToken}, tokens.seenStales())
 }
 
 func TestPostStreamRefusesABodyItCannotSend(t *testing.T) {

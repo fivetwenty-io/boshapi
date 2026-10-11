@@ -536,7 +536,13 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		return response, nil
 	}
 
-	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry && req.Stream == nil {
+	if response.StatusCode == http.StatusUnauthorized && sent.tokens != nil && !req.isRetry {
+		if req.Stream != nil {
+			rejected := newAPIError(response.StatusCode, response.Body, req, sent)
+
+			return response, refreshAfterStreamRejected(ctx, rejected, sent)
+		}
+
 		return c.resendWithNewToken(ctx, response, req, sent)
 	}
 
@@ -591,6 +597,24 @@ func refreshRejectedToken(ctx context.Context, rejected *boshapi.APIError, sent 
 	}
 
 	return nil
+}
+
+// refreshAfterStreamRejected answers a 401 to a streamed request. The body
+// was read as it went out and cannot be read again, so the request is never
+// resent, but the token the director rejected is replaced, so that the
+// caller's next request carries a new one. A director checks the token only
+// after its nginx has taken the whole body, so without the refresh every
+// retry of the upload would send the whole body again with the same rejected
+// token until that token expired. The error always wraps the 401.
+func refreshAfterStreamRejected(ctx context.Context, rejected *boshapi.APIError, sent sentAuth) error {
+	_, err := sent.tokens.RefreshToken(ctx, sent.token)
+	if err != nil {
+		return fmt.Errorf("%w; the upload was not resent, because a streamed body cannot be read twice, "+
+			"and replacing the rejected token failed: %w", rejected, err)
+	}
+
+	return fmt.Errorf("%w; the upload was not resent, because a streamed body cannot be read twice, "+
+		"but the rejected token was replaced, so sending the upload again carries a new token", rejected)
 }
 
 // handleRedirect reads the task ID from the Location header of a 302 answer

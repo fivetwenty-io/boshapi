@@ -25,9 +25,10 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // The request goes through the stream client, so HTTPTimeout bounds only the
 // wait for the response headers after the body is written, and ctx bounds
 // the whole upload. A reader cannot be replayed, so the request is sent at
-// most once: it is never retried, whatever failed, and a 401 does not
-// trigger the token refresh and resend that other requests get. The failure
-// is returned for the caller to act on. A zero or negative size, or a nil
+// most once: it is never retried, whatever failed, and a 401 is never
+// resent. A 401 to a request that carried a bearer token still replaces the
+// token the director rejected, so the caller's next upload carries a new one.
+// The failure is returned for the caller to act on. A zero or negative size, or a nil
 // body, returns an error wrapping ErrStreamBodyInvalid.
 //
 // PostStream reads body on a goroutine of its own, so the end of ctx ends the
