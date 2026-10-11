@@ -24,12 +24,14 @@ type ResolveProblemsRequest struct {
 }
 
 // ScanAndFixRequest represents a request to scan and fix deployment problems.
+// ScanAndFix builds the body itself, so the struct carries no JSON tags.
 type ScanAndFixRequest struct {
-	Jobs []ScanAndFixJob `json:"jobs"`
+	Jobs []ScanAndFixJob
 }
 
-// ScanAndFixJob represents a job to scan and fix.
+// ScanAndFixJob represents a job to scan and fix. Name is an instance group
+// name, and Indices are the instance indices to scan.
 type ScanAndFixJob struct {
-	Name    string `json:"name"`
-	Indices []int  `json:"indices"`
+	Name    string
+	Indices []int
 }
