@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.283.8] - 2026-10-11
+
 ### Added
 
 - `Stemcells().UploadFile` uploads a stemcell tarball from an `io.Reader` with `POST /stemcells`, the way `bosh upload-stemcell` sends a local file. It sends the raw tarball as `application/x-compressed` with the size from `UploadStemcellFileOptions.Size` as the Content-Length, and `Fix` goes in the query. It follows the rules of `Releases().UploadFile`, so the body streams from the reader and is never held in memory, which matters for a stemcell of several gigabytes, the context ends the upload even while a `Read` on the reader blocks, a request that ends before the whole body is sent waits for a `Read` in progress to return or for the context to end, and the upload is sent at most once. A missing reader or a size that is not above zero returns `ErrUploadFileInvalid` before anything is sent.
