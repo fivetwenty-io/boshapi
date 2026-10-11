@@ -51,58 +51,57 @@ func TestReleasesClient_List(t *testing.T) {
 func TestReleasesClient_Get(t *testing.T) {
 	t.Parallel()
 
+	// Without a version, the director answers with the release's packages
+	// and jobs and a list of version strings.
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/releases/cf", req.URL.Path)
 
 		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.ReleaseDetail{
-			Name: "cf",
-			Versions: []boshapi.ReleaseVersion{
-				{
-					Version: testVersion10,
-				},
-			},
-		})
+		writeString(t, writer, `{
+			"packages": [{"name": "ruby", "sha1": "s1", "version": "v1", "dependencies": ["libyaml"]}],
+			"jobs": [{"name": "api", "sha1": "s2", "version": "v2", "packages": ["ruby"]}],
+			"versions": ["1.0", "1.1"]
+		}`)
 	})
 	defer cleanup()
 
 	ctx := context.Background()
 	release, err := client.Releases().Get(ctx, "cf", nil)
 	require.NoError(t, err)
-	assert.Equal(t, "cf", release.Name)
-	require.Len(t, release.Versions, 1)
-	assert.Equal(t, testVersion10, release.Versions[0].Version)
+	assert.Equal(t, []string{testVersion10, "1.1"}, release.Versions)
+	require.Len(t, release.Packages, 1)
+	assert.Equal(t, "ruby", release.Packages[0].Name)
+	require.Len(t, release.Jobs, 1)
+	assert.Equal(t, "api", release.Jobs[0].Name)
 }
 
 func TestReleasesClient_GetWithVersion(t *testing.T) {
 	t.Parallel()
 
+	// With a version, the director answers with the version's jobs and
+	// packages and no versions list.
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodGet, req.Method)
 		assert.Equal(t, "/releases/cf", req.URL.Path)
 		assert.Equal(t, testVersion10, req.URL.Query().Get(versionQueryKey))
 
 		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-		writeJSON(t, writer, boshapi.ReleaseDetail{
-			Name: "cf",
-			Versions: []boshapi.ReleaseVersion{
-				{
-					Version: testVersion10,
-				},
-			},
-		})
+		writeString(t, writer, `{
+			"jobs": [{"name": "api", "blobstore_id": "b1", "sha1": "s2", "fingerprint": "f2"}],
+			"packages": [{"name": "ruby", "blobstore_id": "b2", "sha1": "s1", "fingerprint": "f1", "compiled_packages": []}]
+		}`)
 	})
 	defer cleanup()
 
 	ctx := context.Background()
 	release, err := client.Releases().Get(ctx, "cf", &boshapi.ReleaseGetOptions{Version: testVersion10})
 	require.NoError(t, err)
-	assert.Equal(t, "cf", release.Name)
-	require.Len(t, release.Versions, 1)
-	assert.Equal(t, testVersion10, release.Versions[0].Version)
+	assert.Empty(t, release.Versions)
+	require.Len(t, release.Jobs, 1)
+	assert.Equal(t, "f2", release.Jobs[0].Fingerprint)
+	require.Len(t, release.Packages, 1)
+	assert.Equal(t, "f1", release.Packages[0].Fingerprint)
 }
 
 func TestReleasesClient_Upload(t *testing.T) {

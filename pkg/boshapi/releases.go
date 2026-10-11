@@ -15,10 +15,12 @@ type ReleaseVersion struct {
 	JobNames           []string `json:"job_names"`
 }
 
-// ReleaseDetail represents detailed release information.
+// ReleaseDetail represents detailed release information. Versions holds the
+// version strings the director lists when no version is requested, and it is
+// empty when one is.
 type ReleaseDetail struct {
 	Name     string           `json:"name"`
-	Versions []ReleaseVersion `json:"versions"`
+	Versions []string         `json:"versions"`
 	Packages []ReleasePackage `json:"packages,omitempty"`
 	Jobs     []ReleaseJob     `json:"jobs,omitempty"`
 }
