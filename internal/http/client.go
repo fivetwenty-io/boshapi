@@ -660,6 +660,9 @@ func (c *Client) handleRedirect(response *Response, req *Request) (*Response, er
 	}
 }
 
+// errContextID reports a context ID that the director would reject.
+var errContextID = errors.New("the context ID is not valid")
+
 // checkContextID refuses a context ID the director would reject, before any
 // request is sent. An ID holds printable ASCII only, from 0x20 to 0x7E, so a
 // control character cannot reach the header and the 64-character limit is
@@ -667,10 +670,10 @@ func (c *Client) handleRedirect(response *Response, req *Request) (*Response, er
 func checkContextID(contextID string, req *Request) error {
 	for offset := range len(contextID) {
 		if contextID[offset] < 0x20 || contextID[offset] > 0x7e {
-			return fmt.Errorf("the context ID %q for %s %s has a byte outside printable ASCII at offset %d, "+
+			return fmt.Errorf("%w: %q for %s %s has a byte outside printable ASCII at offset %d, "+
 				"and nothing was sent. The %s header takes only the characters from space to tilde. "+
 				"Use an ID such as a UUID in boshapi.WithContextID",
-				contextID, req.Method, req.Path, offset, contextIDHeader)
+				errContextID, contextID, req.Method, req.Path, offset, contextIDHeader)
 		}
 	}
 
@@ -678,9 +681,9 @@ func checkContextID(contextID string, req *Request) error {
 		return nil
 	}
 
-	return fmt.Errorf("the context ID %q for %s %s is %d characters long, but the BOSH director accepts at most %d "+
+	return fmt.Errorf("%w: %q for %s %s is %d characters long, but the BOSH director accepts at most %d "+
 		"in the %s header, and nothing was sent. Use a shorter ID, such as a UUID, in boshapi.WithContextID",
-		contextID, req.Method, req.Path, len(contextID), maxContextIDLength, contextIDHeader)
+		errContextID, contextID, req.Method, req.Path, len(contextID), maxContextIDLength, contextIDHeader)
 }
 
 // taskIDFromLocation returns the ID in a Location of the form

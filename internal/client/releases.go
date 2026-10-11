@@ -16,6 +16,10 @@ import (
 // or stemcell tarball.
 const tarballContentType = "application/x-compressed"
 
+// errJobCount reports that GET /jobs answered with other than the one job
+// that a release name, job name, and fingerprint select.
+var errJobCount = errors.New("the director sends exactly one job")
+
 type releasesClient struct {
 	httpClient *http.Client
 }
@@ -92,7 +96,7 @@ func (c *releasesClient) GetJob(ctx context.Context, releaseName, jobName, finge
 	}
 
 	if len(jobs) != 1 {
-		return nil, fmt.Errorf("parsing job: the director answered GET /jobs with %d jobs, where it sends exactly one", len(jobs))
+		return nil, fmt.Errorf("parsing job: %w: the director answered GET /jobs with %d jobs", errJobCount, len(jobs))
 	}
 
 	return &jobs[0], nil

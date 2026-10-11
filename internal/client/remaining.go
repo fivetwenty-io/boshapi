@@ -241,9 +241,9 @@ func (c *packagesClient) DownloadBlob(ctx context.Context, blobstoreID string) (
 	}
 
 	if blobstoreID == "." || blobstoreID == ".." {
-		return nil, fmt.Errorf("downloading package blob %q: a path segment of dots is read as the current "+
-			"or the parent path, so GET /packages/blobs/%s would not reach a blob, and nothing was sent. "+
-			"Pass the blobstore ID of a package or compiled package", blobstoreID, blobstoreID)
+		return nil, fmt.Errorf("downloading package blob %q: %w, so GET /packages/blobs/%s would not reach a blob, "+
+			"and nothing was sent. Pass the blobstore ID of a package or compiled package",
+			blobstoreID, errBlobstoreIDDots, blobstoreID)
 	}
 
 	body, err := c.httpClient.GetStream(ctx, "/packages/blobs/"+url.PathEscape(blobstoreID), nil)
