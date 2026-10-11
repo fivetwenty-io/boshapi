@@ -1195,11 +1195,11 @@ ctx = boshapi.WithoutRetries(ctx)
 
 ### Lost Answers
 
-A request that gets no answer returns a `*boshapi.TransportError`. It carries the method, the path, the context ID, whether the request was sent, whether the HTTP client's own timeout fired, and how many attempts were made. When the caller's context ended first, it carries that context error, and when a retry was cut short, it carries the director's last answer. It unwraps to the underlying error, which names the director URL.
+A request that gets no answer returns a `*boshapi.TransportError`. It carries the method, the path, the context ID, whether the HTTP client's own timeout fired, and how many attempts were made. Its `Sent` field is true when the request headers were handed to the connection on some attempt, so the director may have received the request. It can also be true when the flush failed and nothing arrived, and false means the director cannot have received the request. When the caller's context ended first, it carries that context error, and when a retry was cut short, it carries the director's last answer. It unwraps to the underlying error, which names the director URL.
 
 `boshapi.IsOutcomeUnknown(err)` is true when a mutation may have reached the director without a usable answer. The client counts the three task-creating reads as mutations, because each one starts a task. The function is true in four cases.
 
-- A `*TransportError` on a mutation whose request was sent, because the connection failed or timed out before an answer came.
+- A `*TransportError` on a mutation whose headers were handed to the connection, so the director may have received the request, because the connection failed or timed out before an answer came.
 
 - An `*APIError` with status 502 or 504 on a mutation, because a gateway answered and the director may already have accepted the request.
 
