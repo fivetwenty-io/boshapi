@@ -9,6 +9,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Added
+
+- `Instances().Get` reads one instance with `GET /deployments/<deployment>/jobs/<job>/<index_or_id>`, escapes each path segment, and decodes the short record the director answers with into an `InstanceSummary`, which holds the deployment, job, index, ID, state, and persistent disk CIDs. A 404 with code 70001 returns an `*InstanceNotFoundError`, and a missing deployment stays an `*APIError`.
+
 ### Breaking
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.

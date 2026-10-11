@@ -390,6 +390,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Diff(ctx, name string, manifest string, *DiffOptions) (*DeploymentDiff, error)` |
 | `Instances()` | `InstancesClient` | `List(ctx, deployment string) ([]Instance, error)` |
 | | | `ListDetailed(ctx, deployment string) (*Task, error)` |
+| | | `Get(ctx, deployment, job, indexOrID string) (*InstanceSummary, error)` |
 | | | `UpdateState(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |
 | | | `UpdateJobState(ctx, deployment, job string, *UpdateStateOptions) (*Task, error)` |
 | | | `Stop(ctx, deployment, job, indexOrID string, *UpdateStateOptions) (*Task, error)` |

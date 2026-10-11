@@ -18,6 +18,14 @@ type DeploymentsClient interface {
 type InstancesClient interface { //nolint:interfacebloat // public API; splitting breaks consumers
 	List(ctx context.Context, deployment string) ([]Instance, error)
 	ListDetailed(ctx context.Context, deployment string) (*Task, error)
+	// Get reads one instance with GET
+	// /deployments/{deployment}/jobs/{job}/{indexOrID}; indexOrID is the
+	// instance index or its UUID. It returns the short record that the route
+	// serves, which holds the state and the persistent disk CIDs but no VM,
+	// network, or vitals data, so use List or ListDetailed for those. A
+	// director 404 with code 70001 returns an *InstanceNotFoundError, and a
+	// missing deployment stays an *APIError with code 70000.
+	Get(ctx context.Context, deployment, job, indexOrID string) (*InstanceSummary, error)
 	UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	// UpdateJobState changes the state of all instances of a job; job may be
 	// "*" to target every job in the deployment. Unlike UpdateState, this

@@ -3,7 +3,9 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	nethttp "net/http"
 	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
@@ -46,6 +48,29 @@ func jobPathSegment(segment string) string {
 	}
 
 	return url.PathEscape(segment)
+}
+
+func (c *instancesClient) Get(ctx context.Context, deployment, job, indexOrID string) (*boshapi.InstanceSummary, error) {
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID)
+
+	resp, err := c.httpClient.Get(ctx, path, nil)
+	if err != nil {
+		var apiErr *boshapi.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound &&
+			apiErr.Code == boshapi.ErrorCodeInstanceNotFound {
+			return nil, &boshapi.InstanceNotFoundError{Deployment: deployment, Job: job, IndexOrID: indexOrID}
+		}
+
+		return nil, fmt.Errorf("getting instance %s/%s in %s: %w", job, indexOrID, deployment, err)
+	}
+
+	var instance boshapi.InstanceSummary
+
+	if err := json.Unmarshal(resp.Body, &instance); err != nil {
+		return nil, fmt.Errorf("parsing instance: %w", err)
+	}
+
+	return &instance, nil
 }
 
 func (c *instancesClient) List(ctx context.Context, deployment string) ([]boshapi.Instance, error) {

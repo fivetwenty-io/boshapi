@@ -320,6 +320,7 @@ const (
 	ErrorCodeServerError        = 50000
 	ErrorCodeTaskNotFound       = 60000
 	ErrorCodeDeploymentNotFound = 70000
+	ErrorCodeInstanceNotFound   = 70001
 	ErrorCodeConfigTypeRequired = 190011
 	ErrorCodeConfigNameRequired = 190012
 )
@@ -403,6 +404,28 @@ func (e *ConfigNotFoundError) Error() string {
 
 // Is reports a match with ErrNotFound.
 func (e *ConfigNotFoundError) Is(target error) bool {
+	return target == ErrNotFound
+}
+
+// InstanceNotFoundError reports that the director answered GET
+// /deployments/<deployment>/jobs/<job>/<index_or_id> with HTTP 404 and error
+// code 70001, which means the deployment exists but holds no instance that
+// matches the job and the index or UUID.
+type InstanceNotFoundError struct {
+	Deployment string
+	Job        string
+	IndexOrID  string
+}
+
+// Error implements the error interface.
+func (e *InstanceNotFoundError) Error() string {
+	return fmt.Sprintf("the director found no instance %s/%s in deployment %q. "+
+		"Check the job name, and that the index or UUID belongs to this deployment",
+		e.Job, e.IndexOrID, e.Deployment)
+}
+
+// Is reports a match with ErrNotFound.
+func (e *InstanceNotFoundError) Is(target error) bool {
 	return target == ErrNotFound
 }
 

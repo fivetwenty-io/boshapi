@@ -20,6 +20,18 @@ type Instance struct {
 	ResurrectionPaused bool      `json:"resurrection_paused"`
 }
 
+// InstanceSummary is the short record that GET
+// /deployments/{deployment}/jobs/{job}/{index_or_id} answers with. Disks holds
+// the CIDs of the instance's persistent disks.
+type InstanceSummary struct {
+	Deployment string   `json:"deployment"`
+	Job        string   `json:"job"`
+	Index      int      `json:"index"`
+	ID         string   `json:"id"`
+	State      string   `json:"state"`
+	Disks      []string `json:"disks"`
+}
+
 // InstanceDetail represents detailed instance information (from format=full).
 type InstanceDetail struct {
 	Instance

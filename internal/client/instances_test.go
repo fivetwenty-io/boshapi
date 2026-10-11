@@ -543,3 +543,93 @@ func TestWildcardIsEscapedOnlyWhenItIsNotTheWholeSegment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 113, task.ID)
 }
+
+func TestInstancesClient_Get(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/0", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"deployment":"cf","job":"web","index":0,"id":"instance-uuid-1",`+
+			`"state":"started","disks":["disk-1","disk-2"]}`)
+	})
+	defer cleanup()
+
+	instance, err := client.Instances().Get(context.Background(), "cf", "web", "0")
+	require.NoError(t, err)
+
+	assert.Equal(t, "cf", instance.Deployment)
+	assert.Equal(t, "web", instance.Job)
+	assert.Equal(t, 0, instance.Index)
+	assert.Equal(t, testInstanceUUID, instance.ID)
+	assert.Equal(t, "started", instance.State)
+	assert.Equal(t, []string{"disk-1", "disk-2"}, instance.Disks)
+}
+
+func TestInstancesClient_Get_EscapesSegments(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"deployment":"a b","job":"c/d","index":1,"id":"e?f","state":"started","disks":[]}`)
+	})
+	defer cleanup()
+
+	_, err := client.Instances().Get(context.Background(), "a b", "c/d", "e?f")
+	require.NoError(t, err)
+
+	assert.Equal(t, "/deployments/a%20b/jobs/c%2Fd/e%3Ff", gotURI)
+}
+
+func TestInstancesClient_Get_NotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployments/cf/jobs/web/9", req.URL.Path)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":70001,"description":"No instance matched"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Instances().Get(context.Background(), "cf", "web", "9")
+	require.Error(t, err)
+
+	var notFound *boshapi.InstanceNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "cf", notFound.Deployment)
+	assert.Equal(t, "web", notFound.Job)
+	assert.Equal(t, "9", notFound.IndexOrID)
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+}
+
+func TestInstancesClient_Get_MissingDeploymentIsAPIError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":70000,"description":"Deployment 'cf' doesn't exist"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Instances().Get(context.Background(), "cf", "web", "0")
+	require.Error(t, err)
+
+	var notFound *boshapi.InstanceNotFoundError
+	assert.NotErrorAs(t, err, &notFound)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, boshapi.ErrorCodeDeploymentNotFound, apiErr.Code)
+	assert.True(t, boshapi.IsNotFound(err))
+}
