@@ -165,8 +165,8 @@ func TestConfigsClient_Delete(t *testing.T) {
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodDelete, req.Method)
-		assert.Equal(t, "/configs", req.URL.Path)
-		assert.Equal(t, "1", req.URL.Query().Get("id"))
+		assert.Equal(t, "/configs/1", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
 
 		writer.WriteHeader(http.StatusNoContent)
 	})
@@ -175,6 +175,62 @@ func TestConfigsClient_Delete(t *testing.T) {
 	ctx := context.Background()
 	err := client.Configs().Delete(ctx, "1")
 	require.NoError(t, err)
+}
+
+func TestConfigsClient_Delete_EscapesID(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writer.WriteHeader(http.StatusNoContent)
+	})
+	defer cleanup()
+
+	err := client.Configs().Delete(context.Background(), "a/b c?d")
+	require.NoError(t, err)
+	assert.Equal(t, "/configs/a%2Fb%20c%3Fd", gotURI)
+}
+
+func TestConfigsClient_Delete_NotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/configs/7", req.URL.Path)
+
+		writer.WriteHeader(http.StatusNotFound)
+	})
+	defer cleanup()
+
+	err := client.Configs().Delete(context.Background(), "7")
+	require.Error(t, err)
+
+	var notFound *boshapi.ConfigNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "7", notFound.ID)
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+}
+
+func TestConfigsClient_Delete_OtherErrorIsNotConfigNotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+	})
+	defer cleanup()
+
+	err := client.Configs().Delete(context.Background(), "7")
+	require.Error(t, err)
+
+	var notFound *boshapi.ConfigNotFoundError
+	assert.NotErrorAs(t, err, &notFound)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
 func TestConfigsClient_DeleteByTypeAndName(t *testing.T) {

@@ -76,10 +76,13 @@ func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigReq
 }
 
 func (c *configsClient) Delete(ctx context.Context, id string) error {
-	query := url.Values{"id": {id}}
-
-	_, err := c.httpClient.DeleteWithQuery(ctx, "/configs", query)
+	_, err := c.httpClient.Delete(ctx, "/configs/"+url.PathEscape(id))
 	if err != nil {
+		var apiErr *boshapi.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
+			return &boshapi.ConfigNotFoundError{ID: id}
+		}
+
 		return fmt.Errorf("deleting config %s: %w", id, err)
 	}
 
