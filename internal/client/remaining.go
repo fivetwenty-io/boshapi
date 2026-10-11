@@ -319,10 +319,14 @@ func NewDeploymentConfigsClient(httpClient *http.Client) boshapi.DeploymentConfi
 }
 
 func (c *deploymentConfigsClient) List(ctx context.Context, opts *boshapi.DeploymentConfigListOptions) ([]boshapi.DeploymentConfig, error) {
+	if opts == nil || len(opts.Deployments) == 0 {
+		return nil, boshapi.ErrDeploymentsRequired
+	}
+
 	query := url.Values{}
 
-	if opts != nil && opts.DeploymentName != "" {
-		query.Add("deployment[]", opts.DeploymentName)
+	for _, deployment := range opts.Deployments {
+		query.Add("deployment[]", deployment)
 	}
 
 	resp, err := c.httpClient.Get(ctx, "/deployment_configs", query)

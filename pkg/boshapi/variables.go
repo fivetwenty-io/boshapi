@@ -36,7 +36,11 @@ type DeploymentConfigInfo struct {
 	Name string `json:"name"`
 }
 
-// DeploymentConfigListOptions represents options for listing deployment configs.
+// DeploymentConfigListOptions represents options for listing deployment
+// configs. The director answers an empty list unless it is given at least one
+// deployment name, so List requires one.
 type DeploymentConfigListOptions struct {
-	DeploymentName string
+	// Deployments holds the names of the deployments to list configs for.
+	// Each is sent as its own deployment[] value.
+	Deployments []string
 }

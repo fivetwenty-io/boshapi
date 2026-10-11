@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -358,7 +359,9 @@ func TestDeploymentConfigsClient_List(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	configs, err := client.DeploymentConfigs().List(ctx, nil)
+	configs, err := client.DeploymentConfigs().List(ctx, &boshapi.DeploymentConfigListOptions{
+		Deployments: []string{"cf", "diego"},
+	})
 	require.NoError(t, err)
 	require.Len(t, configs, 2)
 	assert.Equal(t, 4, configs[0].ID)
@@ -370,12 +373,13 @@ func TestDeploymentConfigsClient_List(t *testing.T) {
 	assert.Equal(t, 13, configs[1].Config.ID)
 }
 
-func TestDeploymentConfigsClient_List_SendsDeploymentNameInQuery(t *testing.T) {
+func TestDeploymentConfigsClient_List_SendsEachDeploymentAsAnArrayValue(t *testing.T) {
 	t.Parallel()
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/deployment_configs", req.URL.Path)
-		assert.Equal(t, []string{"cf"}, req.URL.Query()["deployment[]"])
+		assert.Equal(t, []string{"cf", "diego"}, req.URL.Query()["deployment[]"])
+		assert.Equal(t, "deployment%5B%5D=cf&deployment%5B%5D=diego", req.URL.RawQuery)
 		assert.False(t, req.URL.Query().Has("deployment_name"))
 		assert.False(t, req.URL.Query().Has("deployment"))
 
@@ -385,9 +389,37 @@ func TestDeploymentConfigsClient_List_SendsDeploymentNameInQuery(t *testing.T) {
 	defer cleanup()
 
 	_, err := client.DeploymentConfigs().List(context.Background(), &boshapi.DeploymentConfigListOptions{
-		DeploymentName: "cf",
+		Deployments: []string{"cf", "diego"},
 	})
 	require.NoError(t, err)
+}
+
+func TestDeploymentConfigsClient_List_RefusesToListWithoutADeployment(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`[]`))
+	})
+	defer cleanup()
+
+	cases := map[string]*boshapi.DeploymentConfigListOptions{
+		"nil options":    nil,
+		"no deployments": {},
+		"empty list":     {Deployments: []string{}},
+	}
+
+	for name, opts := range cases {
+		configs, err := client.DeploymentConfigs().List(context.Background(), opts)
+		require.ErrorIs(t, err, boshapi.ErrDeploymentsRequired, name)
+		assert.Nil(t, configs, name)
+	}
+
+	assert.Zero(t, requests.Load(), "the director answers an empty list, so nothing is sent")
 }
 
 func TestVMsClient_List(t *testing.T) {

@@ -67,6 +67,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instance.ResurrectionPaused` and `VMDetails.ResurrectionPaused` are removed. Before, they were tagged `resurrection_paused`, but the director dropped that column from its instances table and sends no such key for an instance or a VM, so both fields were always false and invited a per-instance reading the director no longer has. Use `Resurrection().Get` for the global state.
 
+- `DeploymentConfigListOptions.DeploymentName`, a string, is replaced by `Deployments`, a `[]string` that `DeploymentConfigs().List` sends as one `deployment[]` value for each name. Nil options or an empty list now return `ErrDeploymentsRequired` before anything is sent. Before, the call accepted one name and sent nothing for nil options, and the director answers an empty list when it gets no deployment name, so a caller who expected every deployment config was told there were none.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.

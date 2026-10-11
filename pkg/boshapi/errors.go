@@ -407,6 +407,11 @@ var (
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.
 	ErrUploadFileInvalid = errors.New("upload file needs a reader and a size above zero")
+	// ErrDeploymentsRequired is returned when DeploymentConfigs().List is
+	// called with nil options or an empty Deployments list, before any request
+	// is sent. The director answers an empty list when it is given no
+	// deployment name, so the call could only mislead.
+	ErrDeploymentsRequired = errors.New("deployment configs need at least one deployment name")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
