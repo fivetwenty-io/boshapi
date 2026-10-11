@@ -27,6 +27,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.
 
+- `DeploymentDiff` has a new `Error` field that holds the message the director sends when it cannot compute a diff. Before, the type had no such field, and a struct literal without field names no longer compiles.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -34,6 +36,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Configs().Delete` now sends `DELETE /configs/<id>`, escapes the ID in the path, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `DELETE /configs?id=<id>`, which the director rejects because that route requires `type` and `name`.
 
 - `Deployments().Diff` now sends `POST /deployments/<name>/diff` with the raw manifest as a `text/yaml` body and sends `redact=false` as a query parameter only when `DiffOptions.Redact` is false. Before, it sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only route does not match, so the call always got a 404.
+
+- `Deployments().Diff` now returns an error that carries the director's message when the answer holds an `error` field, and returns no diff. Before, it returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
 ## [0.283.7] - 2026-10-07
 

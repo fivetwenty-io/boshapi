@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -10,6 +11,10 @@ import (
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
+
+// errDirectorDiff marks a diff the director could not compute and reported in
+// the body of a 200 answer.
+var errDirectorDiff = errors.New("director could not compute the diff")
 
 // validateRFC3339 checks that a recreate_vms_created_before value parses as
 // an RFC 3339 timestamp, mirroring the director's server-side validation.
@@ -150,6 +155,9 @@ func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opt
 	var diff boshapi.DeploymentDiff
 	if err := json.Unmarshal(resp.Body, &diff); err != nil {
 		return nil, fmt.Errorf("parsing deployment diff: %w", err)
+	}
+	if diff.Error != "" {
+		return nil, fmt.Errorf("diffing deployment %s: %w: %s", name, errDirectorDiff, diff.Error)
 	}
 
 	return &diff, nil

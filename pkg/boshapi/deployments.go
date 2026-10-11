@@ -43,6 +43,9 @@ type DeleteDeploymentOptions struct {
 type DeploymentDiff struct {
 	Context map[string]interface{} `json:"context,omitempty"`
 	Diff    [][]interface{}        `json:"diff"`
+	// Error is the message the director sends with a 200 when it could not
+	// compute the diff. Deployments().Diff returns it as an error.
+	Error string `json:"error,omitempty"`
 }
 
 // DiffOptions represents options for a diff request.
