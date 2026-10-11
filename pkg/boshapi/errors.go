@@ -417,6 +417,12 @@ var (
 	// ID reaches the director's delete-by-type-and-name route, which answers
 	// a confusing 400 about a missing type.
 	ErrConfigIDRequired = errors.New("config ID is required")
+	// ErrUploadLocationRequired is returned when Releases().Upload or
+	// Stemcells().Upload is called without options, or with an empty URL,
+	// before any request is sent. The director reads the location of the
+	// tarball from the request body and queues a task that fails when it is
+	// missing. To upload a tarball from disk, use UploadFile.
+	ErrUploadLocationRequired = errors.New("upload needs the URL of a tarball")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

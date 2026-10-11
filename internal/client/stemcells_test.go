@@ -362,3 +362,29 @@ func TestStemcellsClient_UploadFileWithoutATaskRedirectIsATaskAnswerError(t *tes
 	require.ErrorAs(t, err, &answerErr)
 	assert.Equal(t, "/stemcells", answerErr.Path)
 }
+
+func TestStemcellsClient_UploadRefusesMissingLocation(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+
+		writeTaskRedirect(writer, 203)
+	})
+	defer cleanup()
+
+	cases := map[string]*boshapi.UploadStemcellOptions{
+		"nil options": nil,
+		"empty URL":   {SHA1: "abc", Fix: true},
+	}
+
+	for name, opts := range cases {
+		task, err := client.Stemcells().Upload(context.Background(), opts)
+		require.ErrorIs(t, err, boshapi.ErrUploadLocationRequired, name)
+		assert.Nil(t, task, name)
+	}
+
+	assert.Zero(t, requests.Load(), "the director queues a task that fails later, so nothing may be sent")
+}

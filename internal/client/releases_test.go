@@ -547,3 +547,29 @@ func TestReleasesClient_UploadFileWithoutATaskRedirectIsATaskAnswerError(t *test
 	require.ErrorAs(t, err, &answerErr)
 	assert.Equal(t, "/releases", answerErr.Path)
 }
+
+func TestReleasesClient_UploadRefusesMissingLocation(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+
+		writeTaskRedirect(writer, 203)
+	})
+	defer cleanup()
+
+	cases := map[string]*boshapi.UploadReleaseOptions{
+		"nil options": nil,
+		"empty URL":   {SHA1: "abc", Fix: true},
+	}
+
+	for name, opts := range cases {
+		task, err := client.Releases().Upload(context.Background(), opts)
+		require.ErrorIs(t, err, boshapi.ErrUploadLocationRequired, name)
+		assert.Nil(t, task, name)
+	}
+
+	assert.Zero(t, requests.Load(), "the director queues a task that fails later, so nothing may be sent")
+}

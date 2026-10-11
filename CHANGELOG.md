@@ -141,6 +141,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Configs().Delete` now returns `ErrConfigIDRequired` before sending when the ID is empty. Before, an empty ID sent `DELETE /configs/`, which is the director's delete-by-type-and-name route, so the caller got a 400 about a missing `type`.
 
+- `Releases().Upload` and `Stemcells().Upload` now return `ErrUploadLocationRequired` before sending when the options are nil or `URL` is empty. Before, they sent an empty JSON object, and the director queued a task that failed later because it reads the tarball location from the body. To send a tarball from disk, use `UploadFile`.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

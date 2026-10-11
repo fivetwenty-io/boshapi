@@ -68,6 +68,9 @@ type VMsClient interface {
 type ReleasesClient interface {
 	List(ctx context.Context) ([]Release, error)
 	Get(ctx context.Context, name string, opts *ReleaseGetOptions) (*ReleaseDetail, error)
+	// Upload asks the director to fetch a release tarball from opts.URL. A nil
+	// option or an empty URL returns ErrUploadLocationRequired before
+	// anything is sent.
 	Upload(ctx context.Context, opts *UploadReleaseOptions) (*Task, error)
 	// UploadFile uploads a release tarball from opts.Body with POST /releases.
 	// The body streams from the reader and is never held in memory. A stream
@@ -92,6 +95,9 @@ type ReleasesClient interface {
 // StemcellsClient provides access to stemcell operations.
 type StemcellsClient interface {
 	List(ctx context.Context) ([]Stemcell, error)
+	// Upload asks the director to fetch a stemcell tarball from opts.URL. A
+	// nil option or an empty URL returns ErrUploadLocationRequired before
+	// anything is sent.
 	Upload(ctx context.Context, opts *UploadStemcellOptions) (*Task, error)
 	// UploadFile uploads a stemcell tarball from opts.Body with POST
 	// /stemcells. It follows the rules of Releases().UploadFile: the body

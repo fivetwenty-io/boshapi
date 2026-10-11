@@ -99,27 +99,26 @@ func (c *releasesClient) GetJob(ctx context.Context, releaseName, jobName, finge
 }
 
 func (c *releasesClient) Upload(ctx context.Context, opts *boshapi.UploadReleaseOptions) (*boshapi.Task, error) {
+	if opts == nil || opts.URL == "" {
+		return nil, fmt.Errorf("uploading release: %w; nothing was sent. Pass the URL of the tarball, or use "+
+			"UploadFile to send one from disk", boshapi.ErrUploadLocationRequired)
+	}
+
 	// The director reads rebase and fix from the query and location and
 	// sha1 from the JSON body.
-	body := map[string]string{}
+	body := map[string]string{"location": opts.URL}
 	query := url.Values{}
 
-	if opts != nil {
-		if opts.URL != "" {
-			body["location"] = opts.URL
-		}
+	if opts.SHA1 != "" {
+		body["sha1"] = opts.SHA1
+	}
 
-		if opts.SHA1 != "" {
-			body["sha1"] = opts.SHA1
-		}
+	if opts.Rebase {
+		query.Set("rebase", "true")
+	}
 
-		if opts.Rebase {
-			query.Set("rebase", "true")
-		}
-
-		if opts.Fix {
-			query.Set("fix", "true")
-		}
+	if opts.Fix {
+		query.Set("fix", "true")
 	}
 
 	resp, err := c.httpClient.PostWithQuery(ctx, "/releases", body, query)
