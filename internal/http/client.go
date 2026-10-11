@@ -269,10 +269,16 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	if req.Stream != nil {
 		// The transport reads the caller's reader through a pipe that the
 		// context and finish can close under it, and the caller closes the
-		// reader itself.
+		// reader itself. go-retryablehttp built the request without a body
+		// and gave it a GetBody that returns an empty one. net/http calls
+		// GetBody to send a request again after an HTTP/2 refused stream or
+		// GOAWAY, or after a reused HTTP/1.1 connection fails before it
+		// writes, so it must go, or the upload would go out a second time
+		// with no body.
 		stream = newUploadBody(reqCtx, req.Stream, req.StreamSize)
 		httpReq.Body = stream
 		httpReq.ContentLength = req.StreamSize
+		httpReq.GetBody = nil
 	}
 
 	response, err := c.executeRequest(httpReq, req, state, sent)
