@@ -48,7 +48,9 @@ func NewNetworksClient(httpClient *http.Client) boshapi.NetworksClient {
 }
 
 func (c *networksClient) ListOrphaned(ctx context.Context) ([]boshapi.OrphanedNetwork, error) {
-	resp, err := c.httpClient.Get(ctx, "/networks", nil)
+	// The director lists only orphaned networks, and answers 500 unless
+	// the orphaned parameter is present and not false.
+	resp, err := c.httpClient.Get(ctx, "/networks", url.Values{"orphaned": {"true"}})
 	if err != nil {
 		return nil, fmt.Errorf("listing orphaned networks: %w", err)
 	}

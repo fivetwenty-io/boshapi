@@ -484,3 +484,30 @@ func TestResurrectionClient_GetRejectsAnAnswerWithoutTheFlag(t *testing.T) {
 	_, err := client.Resurrection().Get(context.Background())
 	require.Error(t, err)
 }
+
+// TestNetworksClient_ListOrphanedAsksForOrphans mimics the director, which
+// answers 500 unless the orphaned query parameter is present and not false.
+func TestNetworksClient_ListOrphanedAsksForOrphans(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/networks", req.URL.Path)
+
+		orphaned := req.URL.Query().Get("orphaned")
+		if orphaned == "" || orphaned == "false" {
+			writer.WriteHeader(http.StatusInternalServerError)
+			writeString(t, writer, "listing active networks is not implemented")
+
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"name":"net-1","type":"manual","orphaned_at":"2026-01-02 15:04:05 UTC"}]`)
+	})
+	defer cleanup()
+
+	networks, err := client.Networks().ListOrphaned(context.Background())
+	require.NoError(t, err)
+	require.Len(t, networks, 1)
+	assert.Equal(t, "net-1", networks[0].Name)
+}

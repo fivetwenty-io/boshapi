@@ -79,6 +79,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Resurrection().Get` now reads the `resurrection` field of `GET /resurrection`, where true means the resurrector is running, and returns the opposite as the paused state. It returns an error when the answer has no such field. Before, it read a `resurrection_paused` field the director never sends, so it always reported that resurrection was not paused.
 
+- `Networks().ListOrphaned` now sends `GET /networks?orphaned=true`. Before, it sent `GET /networks` with no query, and the director answers 500 `listing active networks is not implemented` unless the `orphaned` parameter is set.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
