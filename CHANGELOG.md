@@ -77,6 +77,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Deployments().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now redact secrets in the diff for a zero-value `DiffOptions` as well as for nil options, and send `redact=false` only when `NoRedact` is true. Before, `&DiffOptions{}` sent `redact=false`, so the diff came back unredacted and could carry secrets into logs.
 
+- `Resurrection().Get` now reads the `resurrection` field of `GET /resurrection`, where true means the resurrector is running, and returns the opposite as the paused state. It returns an error when the answer has no such field. Before, it read a `resurrection_paused` field the director never sends, so it always reported that resurrection was not paused.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

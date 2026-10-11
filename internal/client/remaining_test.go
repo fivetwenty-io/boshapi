@@ -112,26 +112,6 @@ func TestOrphanedVMsClient_List(t *testing.T) {
 	assert.Equal(t, "cf", vms[0].DeploymentName)
 }
 
-func TestResurrectionClient_Get(t *testing.T) {
-	t.Parallel()
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodGet, req.Method)
-		assert.Equal(t, "/resurrection", req.URL.Path)
-
-		writer.Header().Set("Content-Type", "application/json")
-		writeJSON(t, writer, boshapi.ResurrectionState{
-			Paused: false,
-		})
-	})
-	defer cleanup()
-
-	ctx := context.Background()
-	paused, err := client.Resurrection().Get(ctx)
-	require.NoError(t, err)
-	assert.False(t, paused)
-}
-
 func TestResurrectionClient_Set(t *testing.T) {
 	t.Parallel()
 
@@ -456,4 +436,51 @@ func TestPackagesClient_DownloadBlob_RejectsUnusableIDsBeforeSending(t *testing.
 	}
 
 	assert.Zero(t, hits, "nothing is sent for an ID that cannot name a blob")
+}
+
+// TestResurrectionClient_GetInvertsTheDirectorsFlag pins the director's
+// answer, which is {"resurrection": !paused}: a true resurrection means the
+// resurrector is running, so Get reports paused as false.
+func TestResurrectionClient_GetInvertsTheDirectorsFlag(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		body       string
+		wantPaused bool
+	}{
+		{`{"resurrection":true}`, false},
+		{`{"resurrection":false}`, true},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.body, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+				assert.Equal(t, http.MethodGet, req.Method)
+				assert.Equal(t, "/resurrection", req.URL.Path)
+
+				writer.Header().Set("Content-Type", "application/json")
+				writeString(t, writer, testCase.body)
+			})
+			defer cleanup()
+
+			paused, err := client.Resurrection().Get(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, testCase.wantPaused, paused)
+		})
+	}
+}
+
+func TestResurrectionClient_GetRejectsAnAnswerWithoutTheFlag(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"resurrection_paused":true}`)
+	})
+	defer cleanup()
+
+	_, err := client.Resurrection().Get(context.Background())
+	require.Error(t, err)
 }
