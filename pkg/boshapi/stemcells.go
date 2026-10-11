@@ -42,8 +42,9 @@ type UploadStemcellOptions struct {
 // UploadStemcellFileOptions represents options for uploading a stemcell
 // tarball from the caller's own disk. Body is read as it is sent, never held
 // in memory, and Size is its length in bytes, which goes out as the request's
-// Content-Length. The caller keeps ownership of Body and closes it. Fix goes
-// in the query.
+// Content-Length. Exactly Size bytes are read from Body, and a Body that ends
+// sooner fails the upload. The caller keeps ownership of Body and closes it.
+// Fix goes in the query.
 type UploadStemcellFileOptions struct {
 	Body io.Reader
 	Size int64

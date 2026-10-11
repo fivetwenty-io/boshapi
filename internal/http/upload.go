@@ -17,8 +17,10 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // PostStream performs a POST whose body is read from body as it is sent, for
 // an upload that may be gigabytes long. The body is never held in memory, and
 // it goes out with the given content type and a Content-Length of size, as
-// bosh-cli sends a local tarball. The caller keeps ownership of body and
-// closes it. PostStream never closes it.
+// bosh-cli sends a local tarball. Exactly size bytes are read from body and
+// sent, and anything after them is left unread. A body that ends before size
+// bytes fails the request before the director has all of it. The caller keeps
+// ownership of body and closes it. PostStream never closes it.
 //
 // The request goes through the stream client, so HTTPTimeout bounds only the
 // wait for the response headers after the body is written, and ctx bounds
@@ -76,8 +78,10 @@ var (
 // untouched.
 type uploadBody struct {
 	source io.Reader
-	pipeR  *io.PipeReader
-	pipeW  *io.PipeWriter
+	// size is the Content-Length. Exactly size bytes are read from source.
+	size  int64
+	pipeR *io.PipeReader
+	pipeW *io.PipeWriter
 	// start runs exactly once, either to start the copy on the first Read
 	// or, in finish, to mark a copy that never started as done.
 	start sync.Once
@@ -87,13 +91,13 @@ type uploadBody struct {
 	stopAfterFunc func() bool
 }
 
-// newUploadBody returns the body for a stream read from source. When ctx
-// ends, the pipe closes with the context's error, so a transport Read that
-// waits on a blocked source returns at once.
-func newUploadBody(ctx context.Context, source io.Reader) *uploadBody {
+// newUploadBody returns the body for a stream of size bytes read from
+// source. When ctx ends, the pipe closes with the context's error, so a
+// transport Read that waits on a blocked source returns at once.
+func newUploadBody(ctx context.Context, source io.Reader, size int64) *uploadBody {
 	pipeR, pipeW := io.Pipe()
 
-	body := &uploadBody{source: source, pipeR: pipeR, pipeW: pipeW, done: make(chan struct{})}
+	body := &uploadBody{source: source, size: size, pipeR: pipeR, pipeW: pipeW, done: make(chan struct{})}
 	body.stopAfterFunc = context.AfterFunc(ctx, func() {
 		_ = pipeW.CloseWithError(ctx.Err())
 	})
@@ -118,12 +122,20 @@ func (b *uploadBody) Close() error {
 	return nil
 }
 
-// copySource copies the caller's reader into the pipe until the reader ends
-// or the pipe is closed, and passes the reader's error on to the transport.
+// copySource copies size bytes of the caller's reader into the pipe and
+// passes the reader's error on to the transport. It never reads past size, so
+// a longer reader sends exactly size bytes and the rest stays unread. A reader
+// that ends before size fails the request before the body is complete, so the
+// director never gets a whole request.
 func (b *uploadBody) copySource() {
 	defer close(b.done)
 
-	_, err := io.Copy(b.pipeW, b.source)
+	copied, err := io.Copy(b.pipeW, io.LimitReader(b.source, b.size))
+	if err == nil && copied < b.size {
+		err = fmt.Errorf("the reader ended after %d of the %d bytes its size gave, so the body was cut short "+
+			"and the request failed before the director got all of it", copied, b.size)
+	}
+
 	_ = b.pipeW.CloseWithError(err)
 }
 

@@ -397,12 +397,46 @@ func TestPostStreamRefusesABodyItCannotSend(t *testing.T) {
 func TestPostStreamFailsWhenTheReaderIsShorterThanTheSize(t *testing.T) {
 	t.Parallel()
 
-	server, _ := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+	server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
 		_, _ = io.Copy(io.Discard, req.Body)
 		answerWithTask(writer, req)
 	})
 
 	_, err := boshhttp.NewClient(server.URL, nil).PostStream(context.Background(), "/releases", nil,
 		tarballType, strings.NewReader("short"), 100)
-	require.Error(t, err)
+	require.ErrorContains(t, err, "the reader ended after 5 of the 100 bytes")
+	assert.LessOrEqual(t, hits.Load(), int32(1))
+}
+
+// TestPostStreamSendsOnlySizeBytesOfALongerReader gives a reader that holds
+// far more than the size. Exactly size bytes go out and are read from the
+// reader, and the director's 302 still names the task, because the director
+// has a whole request of size bytes and starts a task on it.
+func TestPostStreamSendsOnlySizeBytesOfALongerReader(t *testing.T) {
+	t.Parallel()
+
+	const size = 1024
+
+	var received atomic.Int64
+
+	server, hits := countingServer(t, func(writer http.ResponseWriter, req *http.Request) {
+		n, err := io.Copy(io.Discard, req.Body)
+		assert.NoError(t, err)
+		received.Store(n)
+
+		answerWithTask(writer, req)
+	})
+
+	source := &countingReader{reader: bytes.NewReader(make([]byte, 8<<20))}
+
+	resp, err := boshhttp.NewClient(server.URL, nil).PostStream(context.Background(), "/releases", nil,
+		tarballType, source, size)
+	require.NoError(t, err)
+
+	task, err := resp.RequireTask()
+	require.NoError(t, err)
+	assert.Equal(t, 42, task.ID)
+	assert.EqualValues(t, 1, hits.Load())
+	assert.EqualValues(t, size, received.Load(), "the director got more or less than size bytes")
+	assert.EqualValues(t, size, source.read.Load(), "the reader was read past size")
 }

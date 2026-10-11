@@ -18,7 +18,7 @@ func TestUploadBodyEndsItsCopyWhenTheReaderEnds(t *testing.T) {
 	t.Parallel()
 
 	payload := bytes.Repeat([]byte("u"), 100*1024)
-	body := newUploadBody(context.Background(), bytes.NewReader(payload))
+	body := newUploadBody(context.Background(), bytes.NewReader(payload), int64(len(payload)))
 
 	got, err := io.ReadAll(body)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestUploadBodyThatIsNeverReadLeavesTheReaderUntouched(t *testing.T) {
 	t.Parallel()
 
 	source := &untouchedReader{}
-	body := newUploadBody(context.Background(), source)
+	body := newUploadBody(context.Background(), source, 8)
 
 	body.finish(context.Background())
 

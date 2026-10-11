@@ -270,7 +270,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		// The transport reads the caller's reader through a pipe that the
 		// context and finish can close under it, and the caller closes the
 		// reader itself.
-		stream = newUploadBody(reqCtx, req.Stream)
+		stream = newUploadBody(reqCtx, req.Stream, req.StreamSize)
 		httpReq.Body = stream
 		httpReq.ContentLength = req.StreamSize
 	}

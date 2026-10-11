@@ -91,7 +91,8 @@ type UploadReleaseOptions struct {
 // UploadReleaseFileOptions represents options for uploading a release tarball
 // from the caller's own disk. Body is read as it is sent, never held in
 // memory, and Size is its length in bytes, which goes out as the request's
-// Content-Length. The caller keeps ownership of Body and closes it.
+// Content-Length. Exactly Size bytes are read from Body, and a Body that ends
+// sooner fails the upload. The caller keeps ownership of Body and closes it.
 // Rebase and Fix go in the query. The director reads no SHA-1 for a file
 // upload, so there is none to send.
 type UploadReleaseFileOptions struct {
