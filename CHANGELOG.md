@@ -137,6 +137,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().FetchLogs` now returns `ErrLogFilterInvalid` before sending when a `LogOptions.Filters` entry holds whitespace or a comma. Before, it sent the entry as it was, and the director split it on those characters, so a filter such as `my logs/*.log` arrived as the two filters `my` and `logs/*.log`.
 
+- `Configs().Get` and `Configs().Delete` now return a `*ConfigNotFoundError` that names the method the director answered, in the new `Method` field and in its message, and that unwraps to the `*APIError` of the answer, so `errors.As` finds the status, code, and description, and `IsRouteNotFound` can tell a route the director does not serve from a missing config. Before, the message always said GET, even after a failed delete, and the original error was dropped.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

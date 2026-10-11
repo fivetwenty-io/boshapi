@@ -217,6 +217,50 @@ func TestConfigsClient_Delete_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, boshapi.ErrNotFound)
 }
 
+func TestConfigsClient_Delete_NotFoundNamesTheVerbAndKeepsTheAPIError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":440012,"description":"Config 7 not found"}`)
+	})
+	defer cleanup()
+
+	err := client.Configs().Delete(context.Background(), "7")
+	require.Error(t, err)
+
+	assert.Contains(t, err.Error(), "DELETE")
+	assert.NotContains(t, err.Error(), "GET")
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
+	assert.Equal(t, 440012, apiErr.Code)
+	assert.Equal(t, http.MethodDelete, apiErr.Method)
+}
+
+func TestConfigsClient_Get_NotFoundNamesTheVerbAndKeepsTheAPIError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":440012,"description":"Config 7 not found"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Get(context.Background(), "7")
+	require.Error(t, err)
+
+	assert.Contains(t, err.Error(), "GET")
+	assert.NotContains(t, err.Error(), "DELETE")
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, 440012, apiErr.Code)
+}
+
 func TestConfigsClient_Delete_OtherErrorIsNotConfigNotFound(t *testing.T) {
 	t.Parallel()
 

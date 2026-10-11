@@ -424,19 +424,35 @@ var (
 	ErrInvalidAuthConfig = errors.New("invalid auth configuration")
 )
 
-// ConfigNotFoundError reports that the director answered GET /configs/<id>
-// with HTTP 404, which means it holds no config with the requested ID. It
-// replaces the APIError for that one answer, as bosh-cli does with its "No
-// config" message.
+// ConfigNotFoundError reports that the director answered a request for one
+// config, GET or DELETE /configs/<id>, with HTTP 404, which means it holds no
+// config with the requested ID. It replaces the APIError for that one answer,
+// as bosh-cli does with its "No config" message, and it unwraps to that
+// APIError so errors.As still finds the status, code, and description.
 type ConfigNotFoundError struct {
 	ID string
+	// Method is the HTTP method of the request the director answered, GET or
+	// DELETE.
+	Method string
+	// Err is the *APIError the director's answer produced.
+	Err error
 }
 
 // Error implements the error interface.
 func (e *ConfigNotFoundError) Error() string {
-	return fmt.Sprintf("the director answered GET /configs/<id> with 404 for ID %q. "+
+	method := e.Method
+	if method != "" {
+		method += " "
+	}
+
+	return fmt.Sprintf("the director answered %s/configs/<id> with 404 for ID %q. "+
 		"Check that the ID is right, that it was not deleted or replaced by a "+
-		"newer version, and that the UAA client has the scope to see it", e.ID)
+		"newer version, and that the UAA client has the scope to see it", method, e.ID)
+}
+
+// Unwrap returns the APIError behind the answer.
+func (e *ConfigNotFoundError) Unwrap() error {
+	return e.Err
 }
 
 // Is reports a match with ErrNotFound.

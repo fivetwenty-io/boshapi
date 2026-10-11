@@ -41,7 +41,7 @@ func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.Conf
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
-			return nil, &boshapi.ConfigNotFoundError{ID: configID}
+			return nil, &boshapi.ConfigNotFoundError{ID: configID, Method: nethttp.MethodGet, Err: apiErr}
 		}
 
 		return nil, fmt.Errorf("getting config %s: %w", configID, err)
@@ -76,7 +76,7 @@ func (c *configsClient) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
-			return &boshapi.ConfigNotFoundError{ID: id}
+			return &boshapi.ConfigNotFoundError{ID: id, Method: nethttp.MethodDelete, Err: apiErr}
 		}
 
 		return fmt.Errorf("deleting config %s: %w", id, err)
