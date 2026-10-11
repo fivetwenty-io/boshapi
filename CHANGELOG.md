@@ -15,6 +15,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().SetResurrection` sends `PUT /deployments/<deployment>/jobs/<job>/<index_or_id>/resurrection` with a `resurrection_paused` JSON body and escapes each path segment. It acts on one instance, where `Resurrection().Set` acts on the whole director. Current directors answer this route with 410 Gone, so the call returns an `*APIError` with status 410 against them.
 
+- `Deployments().CertificateExpiry` reads `GET /deployments/<deployment>/certificate_expiry` and escapes the name in the path. It returns a `DeploymentCertificateExpiry` for each certificate variable from the deployment's last successful deploy, with the variable's name and ID, the expiry date, and the days left, which is negative once the certificate has expired.
+
 ### Breaking
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.

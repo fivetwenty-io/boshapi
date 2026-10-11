@@ -12,6 +12,14 @@ type DeploymentsClient interface {
 	Deploy(ctx context.Context, manifest string, opts *DeployOptions) (*Task, error)
 	Delete(ctx context.Context, name string, opts *DeleteDeploymentOptions) (*Task, error)
 	Diff(ctx context.Context, name string, manifest string, opts *DiffOptions) (*DeploymentDiff, error)
+	// CertificateExpiry reads GET /deployments/{name}/certificate_expiry,
+	// which lists the certificates among the deployment's variables from the
+	// last successful deploy, with the expiry time and the days left for each.
+	// A deployment with no certificate variables returns an empty list. It
+	// needs read access to the deployment, and a missing deployment returns an
+	// *APIError with code 70000. Client.GetCertificateExpiry reads the
+	// director's own certificates instead.
+	CertificateExpiry(ctx context.Context, name string) ([]DeploymentCertificateExpiry, error)
 }
 
 // InstancesClient provides access to instance operations.

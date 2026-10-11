@@ -74,6 +74,23 @@ func (c *deploymentsClient) Get(ctx context.Context, name string) (*boshapi.Depl
 	return &manifest, nil
 }
 
+func (c *deploymentsClient) CertificateExpiry(ctx context.Context, name string) ([]boshapi.DeploymentCertificateExpiry, error) {
+	path := "/deployments/" + url.PathEscape(name) + "/certificate_expiry"
+
+	resp, err := c.httpClient.Get(ctx, path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("getting certificate expiry for deployment %s: %w", name, err)
+	}
+
+	var certs []boshapi.DeploymentCertificateExpiry
+
+	if err := json.Unmarshal(resp.Body, &certs); err != nil {
+		return nil, fmt.Errorf("parsing certificate expiry: %w", err)
+	}
+
+	return certs, nil
+}
+
 func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *boshapi.DeployOptions) (*boshapi.Task, error) {
 	if err := validateDeployOptions(opts); err != nil {
 		return nil, err

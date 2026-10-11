@@ -270,3 +270,80 @@ func TestDeploymentsClient_Diff(t *testing.T) {
 	require.Len(t, diff.Diff, 1)
 	assert.Equal(t, []interface{}{"name: cf", "name: cf2"}, diff.Diff[0])
 }
+
+func TestDeploymentsClient_CertificateExpiry(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/deployments/cf/certificate_expiry", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"name":"/dir/cf/router_ca","id":"4","expiry_date":"2027-03-01T12:30:00Z","days_left":141},`+
+			`{"name":"/dir/cf/uaa_ca","id":"9","expiry_date":"2026-10-01T00:00:00Z","days_left":-10}]`)
+	})
+	defer cleanup()
+
+	certs, err := client.Deployments().CertificateExpiry(context.Background(), "cf")
+	require.NoError(t, err)
+	require.Len(t, certs, 2)
+
+	assert.Equal(t, "/dir/cf/router_ca", certs[0].Name)
+	assert.Equal(t, "4", certs[0].ID)
+	assert.Equal(t, "2027-03-01T12:30:00Z", certs[0].ExpiryDate)
+	assert.Equal(t, 141, certs[0].DaysLeft)
+	assert.Equal(t, -10, certs[1].DaysLeft)
+}
+
+func TestDeploymentsClient_CertificateExpiry_Empty(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[]`)
+	})
+	defer cleanup()
+
+	certs, err := client.Deployments().CertificateExpiry(context.Background(), "cf")
+	require.NoError(t, err)
+	assert.Empty(t, certs)
+}
+
+func TestDeploymentsClient_CertificateExpiry_EscapesName(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[]`)
+	})
+	defer cleanup()
+
+	_, err := client.Deployments().CertificateExpiry(context.Background(), "a/b c")
+	require.NoError(t, err)
+
+	assert.Equal(t, "/deployments/a%2Fb%20c/certificate_expiry", gotURI)
+}
+
+func TestDeploymentsClient_CertificateExpiry_DeploymentNotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeString(t, writer, `{"code":70000,"description":"Deployment 'cf' doesn't exist"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Deployments().CertificateExpiry(context.Background(), "cf")
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, boshapi.ErrorCodeDeploymentNotFound, apiErr.Code)
+	assert.True(t, boshapi.IsNotFound(err))
+}

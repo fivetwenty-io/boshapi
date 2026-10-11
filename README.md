@@ -388,6 +388,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Deploy(ctx, manifest string, *DeployOptions) (*Task, error)` |
 | | | `Delete(ctx, name string, *DeleteDeploymentOptions) (*Task, error)` |
 | | | `Diff(ctx, name string, manifest string, *DiffOptions) (*DeploymentDiff, error)` |
+| | | `CertificateExpiry(ctx, name string) ([]DeploymentCertificateExpiry, error)` |
 | `Instances()` | `InstancesClient` | `List(ctx, deployment string) ([]Instance, error)` |
 | | | `ListDetailed(ctx, deployment string) (*Task, error)` |
 | | | `Get(ctx, deployment, job, indexOrID string) (*InstanceSummary, error)` |
