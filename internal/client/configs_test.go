@@ -686,3 +686,61 @@ func TestConfigDiffsSendRawYAML(t *testing.T) {
 		})
 	}
 }
+
+// TestConfigDiffRedactIsAQueryParameter checks that the runtime and CPI
+// diffs send redact=false in the query when redaction is off, since the
+// director redacts unless that parameter is the string false, and that the
+// cloud diff never sends it, since the director has no redact option there.
+func TestConfigDiffRedactIsAQueryParameter(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		route      string
+		sendsFalse bool
+		diff       func(*client.Client, *boshapi.DiffOptions) error
+	}{
+		{"runtime", "/runtime_configs/diff", true, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.RuntimeConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+		{"cpi", "/cpi_configs/diff", true, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.CPIConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+		{"cloud", "/cloud_configs/diff", false, func(c *client.Client, opts *boshapi.DiffOptions) error {
+			_, err := c.CloudConfigs().Diff(context.Background(), "name: x", opts)
+
+			return err
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			var gotBody string
+
+			var gotQuery url.Values
+
+			client, cleanup := setupTestClient(t, yamlDiffDirector(t, testCase.route, &gotBody, &gotQuery))
+			defer cleanup()
+
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{Redact: false}))
+
+			if testCase.sendsFalse {
+				assert.Equal(t, "false", gotQuery.Get("redact"))
+			} else {
+				assert.NotContains(t, gotQuery, "redact")
+			}
+
+			require.NoError(t, testCase.diff(client, &boshapi.DiffOptions{Redact: true}))
+			assert.NotContains(t, gotQuery, "redact")
+
+			require.NoError(t, testCase.diff(client, nil))
+			assert.NotContains(t, gotQuery, "redact")
+		})
+	}
+}

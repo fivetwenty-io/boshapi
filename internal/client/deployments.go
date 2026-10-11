@@ -142,11 +142,8 @@ func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opt
 	path := "/deployments/" + url.PathEscape(name) + "/diff"
 
 	// The director reads the raw manifest from the body of a text/yaml
-	// request and redacts unless the redact query parameter is "false".
-	var query url.Values
-	if opts != nil && !opts.Redact {
-		query = url.Values{"redact": {"false"}}
-	}
+	// request.
+	query := redactQuery(opts)
 
 	resp, err := c.httpClient.PostYAML(ctx, path, manifest, query)
 	if err != nil {

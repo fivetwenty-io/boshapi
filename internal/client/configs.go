@@ -156,8 +156,10 @@ func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *bosh
 	return nil
 }
 
+// Diff ignores opts because the director's cloud config diff has no redact
+// option.
 func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config")
+	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config", nil)
 }
 
 // Runtime configs client.
@@ -202,8 +204,8 @@ func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *bo
 	return nil
 }
 
-func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/runtime_configs/diff", yaml, "runtime config")
+func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/runtime_configs/diff", yaml, "runtime config", redactQuery(opts))
 }
 
 // CPI configs client.
@@ -242,16 +244,18 @@ func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
 	return nil
 }
 
-func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, _ *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config")
+func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config", redactQuery(opts))
 }
 
 // diffConfig posts yaml to a config diff route and decodes the answer. The
 // director declares these routes as YAML-only and reads the raw body as the
 // config, so the body is sent as text/yaml. label names the config kind in
 // errors.
-func diffConfig(ctx context.Context, httpClient *http.Client, path, yaml, label string) (*boshapi.ConfigDiff, error) {
-	resp, err := httpClient.PostYAML(ctx, path, yaml, nil)
+func diffConfig(
+	ctx context.Context, httpClient *http.Client, path, yaml, label string, query url.Values,
+) (*boshapi.ConfigDiff, error) {
+	resp, err := httpClient.PostYAML(ctx, path, yaml, query)
 	if err != nil {
 		return nil, fmt.Errorf("diffing %s: %w", label, err)
 	}
@@ -263,4 +267,15 @@ func diffConfig(ctx context.Context, httpClient *http.Client, path, yaml, label 
 	}
 
 	return &diff, nil
+}
+
+// redactQuery returns the query for a diff that redacts unless the options
+// turn redaction off, since the director redacts unless the redact parameter
+// is the string false.
+func redactQuery(opts *boshapi.DiffOptions) url.Values {
+	if opts != nil && !opts.Redact {
+		return url.Values{"redact": {"false"}}
+	}
+
+	return nil
 }

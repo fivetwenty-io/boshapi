@@ -71,6 +71,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now send `POST /<kind>_configs/diff` with the raw config as a `text/yaml` body. Before, they sent a JSON object with `manifest` and `redact` fields, which the director's YAML-only routes do not match, so every call got a 404.
 
+- `RuntimeConfigs().Diff` and `CPIConfigs().Diff` now send `redact=false` as a query parameter only when `DiffOptions.Redact` is false, and `CloudConfigs().Diff` ignores the options because the director has no redact option for cloud configs. Before, the three calls put a `redact` field in the body, which the director never reads, so the runtime and CPI diffs were always redacted.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
