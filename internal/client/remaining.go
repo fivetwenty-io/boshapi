@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
+	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -220,6 +222,30 @@ func (c *packagesClient) MatchCompiledPackages(ctx context.Context, yaml string)
 	}
 
 	return matches, nil
+}
+
+// DownloadBlob streams the package or compiled package blob with the given
+// blobstore ID. It is a plain read of GET /packages/blobs/{id}, so it follows
+// the same rules as Resources().Download. The director answers 400 for an ID
+// that matches neither a package nor a compiled package.
+func (c *packagesClient) DownloadBlob(ctx context.Context, blobstoreID string) (io.ReadCloser, error) {
+	if strings.TrimSpace(blobstoreID) == "" {
+		return nil, fmt.Errorf("downloading a package blob: %w; nothing was sent. Pass the blobstore ID "+
+			"of a package or compiled package", boshapi.ErrBlobstoreIDRequired)
+	}
+
+	if blobstoreID == "." || blobstoreID == ".." {
+		return nil, fmt.Errorf("downloading package blob %q: a path segment of dots is read as the current "+
+			"or the parent path, so GET /packages/blobs/%s would not reach a blob, and nothing was sent. "+
+			"Pass the blobstore ID of a package or compiled package", blobstoreID, blobstoreID)
+	}
+
+	body, err := c.httpClient.GetStream(ctx, "/packages/blobs/"+url.PathEscape(blobstoreID), nil)
+	if err != nil {
+		return nil, fmt.Errorf("downloading package blob %s: %w", blobstoreID, err)
+	}
+
+	return body, nil
 }
 
 // Variables client.

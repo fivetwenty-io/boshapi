@@ -439,6 +439,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | `StemcellUploads()` | `StemcellUploadsClient` | `CheckUploadNeeded(ctx, name, version string) (bool, error)` |
 | `Packages()` | `PackagesClient` | `MatchPackages(ctx, yaml string) ([]string, error)` |
 | | | `MatchCompiledPackages(ctx, yaml string) ([]string, error)` |
+| | | `DownloadBlob(ctx, blobstoreID string) (io.ReadCloser, error)` |
 
 ### Configuration
 

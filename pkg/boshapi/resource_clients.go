@@ -275,6 +275,15 @@ type SSHClient interface {
 type PackagesClient interface {
 	MatchPackages(ctx context.Context, yaml string) ([]string, error)
 	MatchCompiledPackages(ctx context.Context, yaml string) ([]string, error)
+	// DownloadBlob sends GET /packages/blobs/{blobstoreID} and returns the
+	// package or compiled package archive as it arrives, so a large blob is
+	// never held in memory. The blobstore ID is the one a release's package
+	// or compiled package record carries. It behaves like Resources().Download
+	// for streaming, retries, timeouts, and closing, and the caller must close
+	// the body. An ID that matches no package or compiled package returns an
+	// *APIError with status 400, and an empty ID, or one made of dots, returns
+	// an error before anything is sent.
+	DownloadBlob(ctx context.Context, blobstoreID string) (io.ReadCloser, error)
 }
 
 // VariablesClient provides access to deployment variable operations.

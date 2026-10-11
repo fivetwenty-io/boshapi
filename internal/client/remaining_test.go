@@ -365,3 +365,90 @@ func TestVMsClient_DeleteVM(t *testing.T) {
 	assert.Equal(t, 702, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
 }
+
+func TestPackagesClient_DownloadBlob(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/packages/blobs/blob-1", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
+
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		writer.Header().Set("Content-Disposition", `attachment; filename="package-blob-blob-1"`)
+		writeString(t, writer, "package bytes")
+	})
+	defer cleanup()
+
+	body, err := client.Packages().DownloadBlob(context.Background(), "blob-1")
+	require.NoError(t, err)
+
+	defer func() { assert.NoError(t, body.Close()) }()
+
+	data, err := io.ReadAll(body)
+	require.NoError(t, err)
+	assert.Equal(t, "package bytes", string(data))
+}
+
+func TestPackagesClient_DownloadBlob_EscapesID(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writeString(t, writer, "ok")
+	})
+	defer cleanup()
+
+	body, err := client.Packages().DownloadBlob(context.Background(), "a/b c")
+	require.NoError(t, err)
+	require.NoError(t, body.Close())
+
+	assert.Equal(t, "/packages/blobs/a%2Fb%20c", gotURI)
+}
+
+func TestPackagesClient_DownloadBlob_UnknownBlobIsAPIError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/plain")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, "Package with blobstore id: blob-9 does not exist")
+	})
+	defer cleanup()
+
+	body, err := client.Packages().DownloadBlob(context.Background(), "blob-9")
+	require.Error(t, err)
+	assert.Nil(t, body)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+	assert.Contains(t, apiErr.Description, "blob-9 does not exist")
+}
+
+func TestPackagesClient_DownloadBlob_RejectsUnusableIDsBeforeSending(t *testing.T) {
+	t.Parallel()
+
+	var hits int
+
+	client, cleanup := setupTestClient(t, func(http.ResponseWriter, *http.Request) {
+		hits++
+	})
+	defer cleanup()
+
+	for _, id := range []string{"", "  "} {
+		_, err := client.Packages().DownloadBlob(context.Background(), id)
+		require.ErrorIs(t, err, boshapi.ErrBlobstoreIDRequired, "id %q", id)
+	}
+
+	for _, id := range []string{".", ".."} {
+		_, err := client.Packages().DownloadBlob(context.Background(), id)
+		require.Error(t, err, "id %q", id)
+		assert.Contains(t, err.Error(), "nothing was sent")
+	}
+
+	assert.Zero(t, hits, "nothing is sent for an ID that cannot name a blob")
+}
