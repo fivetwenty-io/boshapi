@@ -390,6 +390,10 @@ var (
 	// any request is sent. The director splits the filters on both, so the
 	// entry would arrive as two filters.
 	ErrLogFilterInvalid = errors.New("log filter must not contain whitespace or a comma")
+	// ErrEventFieldRequired is returned when Events().Create is called with a
+	// nil request, or with an empty Action, ObjectType, or ObjectName, before
+	// any request is sent.
+	ErrEventFieldRequired = errors.New("event request needs an action, an object type, and an object name")
 	// ErrUploadFileInvalid is returned when Releases().UploadFile or
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.

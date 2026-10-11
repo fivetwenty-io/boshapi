@@ -89,9 +89,9 @@ func (o *EventListOptions) ToValues() url.Values {
 }
 
 // CreateEventRequest represents a request to create a custom event. The
-// director requires Action, ObjectType, and ObjectName, so all three are always
-// sent, and an empty ObjectName goes as an empty string. It takes the user from
-// the caller's token.
+// director requires Action, ObjectType, and ObjectName, and Events().Create
+// returns ErrEventFieldRequired before sending when any of them is empty. It
+// takes the user from the caller's token.
 type CreateEventRequest struct {
 	Timestamp      int64                  `json:"timestamp,omitempty"`
 	Action         string                 `json:"action"`

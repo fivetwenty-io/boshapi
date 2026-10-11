@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -135,6 +136,7 @@ func TestEventsClient_Create(t *testing.T) {
 	err := client.Events().Create(ctx, &boshapi.CreateEventRequest{
 		Action:     eventActionCreate,
 		ObjectType: testObjectTypeDeployment,
+		ObjectName: "cf",
 	})
 	require.NoError(t, err)
 }
@@ -183,25 +185,37 @@ func TestEventsClient_CreateWithoutATimestampSendsNone(t *testing.T) {
 	assert.NotContains(t, body, "timestamp")
 }
 
-func TestEventsClient_CreateAlwaysSendsTheObjectName(t *testing.T) {
+func TestEventsClient_CreateRefusesARequestMissingARequiredField(t *testing.T) {
 	t.Parallel()
 
-	var body map[string]any
+	cases := map[string]struct {
+		req   *boshapi.CreateEventRequest
+		field string
+	}{
+		"nil request":    {nil, "request"},
+		"no action":      {&boshapi.CreateEventRequest{ObjectType: testObjectTypeDeployment, ObjectName: "cf"}, "Action"},
+		"no object type": {&boshapi.CreateEventRequest{Action: eventActionCreate, ObjectName: "cf"}, "ObjectType"},
+		"no object name": {&boshapi.CreateEventRequest{Action: eventActionCreate, ObjectType: testObjectTypeDeployment}, "ObjectName"},
+	}
 
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-		writeString(t, writer, "{}")
-	})
-	defer cleanup()
+			var requests atomic.Int32
 
-	err := client.Events().Create(context.Background(), &boshapi.CreateEventRequest{
-		Action:     eventActionCreate,
-		ObjectType: testObjectTypeDeployment,
-	})
-	require.NoError(t, err)
-	assert.Contains(t, body, "object_name")
-	assert.Equal(t, "", body["object_name"])
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				writeString(t, writer, "{}")
+			})
+			defer cleanup()
+
+			err := client.Events().Create(context.Background(), tc.req)
+			require.ErrorIs(t, err, boshapi.ErrEventFieldRequired)
+			assert.Contains(t, err.Error(), tc.field)
+			assert.EqualValues(t, 0, requests.Load())
+		})
+	}
 }
 
 func TestEventsClient_CreateSendsOnlyTheFieldsTheDirectorReads(t *testing.T) {

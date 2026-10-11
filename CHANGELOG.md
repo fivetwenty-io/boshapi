@@ -113,7 +113,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `IsNotFound` is now true for a 404 answer that carries any director code, so a missing task (10000), release, stemcell, job, or config is recognised, and `IsUnauthorized` and `IsForbidden` now read only the HTTP status, 401 and 403. Before, `IsNotFound` matched only the codes 20000, 60000, and 70000, so it missed a real task 404, and `IsUnauthorized` and `IsForbidden` matched the codes 10000 and 10001, so a missing task was reported as an authentication error.
 
-- `Events().Create` now always sends `object_name`, as an empty string when `CreateEventRequest.ObjectName` is empty. Before, it left an empty name out, and the director answers 400 `Action, object_type, object_name are required` when the field is missing.
+- `Events().Create` now returns `ErrEventFieldRequired` before sending when the request is nil or `Action`, `ObjectType`, or `ObjectName` is empty, and sends `object_name` whenever it is set. Before, it left an empty name out and the director answered 400 `Action, object_type, object_name are required`, and the director keeps an empty value but drops it when it reads the event back, so a missing name was never reported.
 
 - `CloudConfigs().Diff` and `RuntimeConfigs().Diff` now send `DiffOptions.Name` as the `name` query parameter, so the diff compares against the config of that name. Before, `DiffOptions` had no name and the director compared every diff against the config named `default`. The CPI and deployment diffs ignore the name, as the director reads none there.
 
