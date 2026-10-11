@@ -50,3 +50,18 @@ func TestCreateEventRequestLeavesOutAZeroTimestamp(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &decoded))
 	assert.Zero(t, decoded.Timestamp)
 }
+
+// AfterTime has been a public field since before it was ever sent. It is a
+// deprecated alias of After, and After wins when both are set.
+func TestEventListOptionsSendsAfterTimeOnlyWhenAfterIsEmpty(t *testing.T) {
+	t.Parallel()
+
+	alias := (&boshapi.EventListOptions{AfterTime: "2026-01-01"}).ToValues()
+	assert.Equal(t, "2026-01-01", alias.Get("after_time"))
+
+	both := (&boshapi.EventListOptions{After: "2026-02-02", AfterTime: "2026-01-01"}).ToValues()
+	assert.Equal(t, []string{"2026-02-02"}, both["after_time"])
+
+	none := (&boshapi.EventListOptions{}).ToValues()
+	assert.False(t, none.Has("after_time"))
+}

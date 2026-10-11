@@ -139,6 +139,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
 
+- `EventListOptions.AfterTime` is now sent as `after_time` when `After` is empty. Before, the field was never read, so a caller who set it got an unfiltered event list with no error. `After` wins when both are set, and `AfterTime` is marked deprecated in favour of `After`.
+
 ### Behaviour changes
 
 These changes compile without edits, but the code now behaves differently, so read them before you upgrade.

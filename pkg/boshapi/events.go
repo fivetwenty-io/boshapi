@@ -22,7 +22,11 @@ type Event struct {
 
 // EventListOptions represents options for listing events.
 type EventListOptions struct {
-	BeforeID   string
+	BeforeID string
+	// AfterTime is a deprecated alias of After.
+	//
+	// Deprecated: use After. AfterTime is sent as after_time only when After
+	// is empty.
 	AfterTime  string
 	Before     string
 	After      string
@@ -53,6 +57,8 @@ func (o *EventListOptions) ToValues() url.Values {
 
 	if o.After != "" {
 		values.Set("after_time", o.After)
+	} else if o.AfterTime != "" {
+		values.Set("after_time", o.AfterTime)
 	}
 
 	if o.Deployment != "" {
