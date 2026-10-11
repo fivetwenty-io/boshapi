@@ -376,6 +376,10 @@ var (
 	// Packages().DownloadBlob is called with an empty blobstore ID, before any
 	// request is sent.
 	ErrBlobstoreIDRequired = errors.New("blobstore ID is required")
+	// ErrJobSelectorRequired is returned when Releases().GetJob is called with
+	// an empty release name, job name, or fingerprint, before any request is
+	// sent.
+	ErrJobSelectorRequired = errors.New("release name, job name, and fingerprint are required")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
@@ -427,6 +431,28 @@ func (e *InstanceNotFoundError) Error() string {
 
 // Is reports a match with ErrNotFound.
 func (e *InstanceNotFoundError) Is(target error) bool {
+	return target == ErrNotFound
+}
+
+// ReleaseJobNotFoundError reports that the director answered GET /jobs with
+// HTTP 404, which means it has no release with that name, or the release has
+// no job with that name and fingerprint. The director sends an empty body for
+// this answer, so the error replaces an APIError that would say nothing.
+type ReleaseJobNotFoundError struct {
+	Release     string
+	Name        string
+	Fingerprint string
+}
+
+// Error implements the error interface.
+func (e *ReleaseJobNotFoundError) Error() string {
+	return fmt.Sprintf("the director answered GET /jobs with 404 for job %q with fingerprint %q in release %q. "+
+		"Check the release name, the job name, and that the fingerprint belongs to an uploaded release version",
+		e.Name, e.Fingerprint, e.Release)
+}
+
+// Is reports a match with ErrNotFound.
+func (e *ReleaseJobNotFoundError) Is(target error) bool {
 	return target == ErrNotFound
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -183,4 +184,122 @@ func TestReleasesClient_ExportRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 203, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+func TestReleasesClient_GetJob(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodGet, req.Method)
+		assert.Equal(t, "/jobs", req.URL.Path)
+		assert.Equal(t, "router", req.URL.Query().Get("name"))
+		assert.Equal(t, "routing", req.URL.Query().Get("release_name"))
+		assert.Equal(t, "abc123", req.URL.Query().Get("fingerprint"))
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"name":"router","fingerprint":"abc123","spec":{"name":"router",`+
+			`"templates":{"ctl.erb":"bin/ctl"},"packages":["router"],"properties":{"port":{"default":80}}}}]`)
+	})
+	defer cleanup()
+
+	job, err := client.Releases().GetJob(context.Background(), "routing", "router", "abc123")
+	require.NoError(t, err)
+
+	assert.Equal(t, "router", job.Name)
+	assert.Equal(t, "abc123", job.Fingerprint)
+	assert.Equal(t, "router", job.Spec["name"])
+	assert.Equal(t, []any{"router"}, job.Spec["packages"])
+	assert.Equal(t, map[string]any{"ctl.erb": "bin/ctl"}, job.Spec["templates"])
+}
+
+func TestReleasesClient_GetJob_EscapesQueryValues(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotQuery = req.URL.Query()
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"name":"a&b","fingerprint":"f=1","spec":{}}]`)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().GetJob(context.Background(), "r s", "a&b", "f=1")
+	require.NoError(t, err)
+
+	assert.Equal(t, "a&b", gotQuery.Get("name"))
+	assert.Equal(t, "r s", gotQuery.Get("release_name"))
+	assert.Equal(t, "f=1", gotQuery.Get("fingerprint"))
+}
+
+func TestReleasesClient_GetJob_NotFound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusNotFound)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().GetJob(context.Background(), "routing", "router", "abc123")
+	require.Error(t, err)
+
+	var notFound *boshapi.ReleaseJobNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "routing", notFound.Release)
+	assert.Equal(t, "router", notFound.Name)
+	assert.Equal(t, "abc123", notFound.Fingerprint)
+	assert.True(t, boshapi.IsNotFound(err))
+	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+}
+
+func TestReleasesClient_GetJob_RequiresAllThreeSelectors(t *testing.T) {
+	t.Parallel()
+
+	var hits int
+
+	client, cleanup := setupTestClient(t, func(http.ResponseWriter, *http.Request) {
+		hits++
+	})
+	defer cleanup()
+
+	for _, args := range [][3]string{{"", "router", "abc"}, {"routing", "", "abc"}, {"routing", "router", ""}} {
+		_, err := client.Releases().GetJob(context.Background(), args[0], args[1], args[2])
+		require.ErrorIs(t, err, boshapi.ErrJobSelectorRequired, "args %v", args)
+	}
+
+	assert.Zero(t, hits, "the director answers 400 without all three, so nothing is sent")
+}
+
+func TestReleasesClient_GetJob_EmptyAnswerIsAParseError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[]`)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().GetJob(context.Background(), "routing", "router", "abc123")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "parsing job")
+}
+
+func TestReleasesClient_GetJob_OtherErrorIsAPIError(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().GetJob(context.Background(), "routing", "router", "abc123")
+	require.Error(t, err)
+
+	var notFound *boshapi.ReleaseJobNotFoundError
+	assert.NotErrorAs(t, err, &notFound)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }

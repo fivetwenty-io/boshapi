@@ -433,6 +433,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Upload(ctx, *UploadReleaseOptions) (*Task, error)` |
 | | | `Delete(ctx, name string, *DeleteReleaseOptions) (*Task, error)` |
 | | | `ExportRelease(ctx, *ExportReleaseRequest) (*Task, error)` |
+| | | `GetJob(ctx, releaseName, jobName, fingerprint string) (*ReleaseJobDetail, error)` |
 | `Stemcells()` | `StemcellsClient` | `List(ctx) ([]Stemcell, error)` |
 | | | `Upload(ctx, *UploadStemcellOptions) (*Task, error)` |
 | | | `Delete(ctx, name, version string, *DeleteStemcellOptions) (*Task, error)` |

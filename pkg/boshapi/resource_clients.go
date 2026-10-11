@@ -81,6 +81,14 @@ type ReleasesClient interface {
 	Upload(ctx context.Context, opts *UploadReleaseOptions) (*Task, error)
 	Delete(ctx context.Context, name string, opts *DeleteReleaseOptions) (*Task, error)
 	ExportRelease(ctx context.Context, req *ExportReleaseRequest) (*Task, error)
+	// GetJob reads one release job, with its spec, from GET /jobs. All three
+	// arguments are required, and an empty one returns ErrJobSelectorRequired
+	// before anything is sent. The director matches the job by release name,
+	// job name, and fingerprint, and answers a one-element list, which GetJob
+	// unwraps. A 404, which means the director has no such release or no job
+	// with that fingerprint, returns a *ReleaseJobNotFoundError. The route
+	// needs the director read scope.
+	GetJob(ctx context.Context, releaseName, jobName, fingerprint string) (*ReleaseJobDetail, error)
 }
 
 // StemcellsClient provides access to stemcell operations.

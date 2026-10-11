@@ -40,6 +40,15 @@ type ReleaseJob struct {
 	SHA1        string `json:"sha1"`
 }
 
+// ReleaseJobDetail is a release job as GET /jobs answers with it. Spec is the
+// job's parsed spec file, whose keys, such as templates, packages, and
+// properties, vary by job, so it stays a generic map.
+type ReleaseJobDetail struct {
+	Name        string         `json:"name"`
+	Fingerprint string         `json:"fingerprint"`
+	Spec        map[string]any `json:"spec"`
+}
+
 // ReleaseGetOptions represents options for getting release details.
 type ReleaseGetOptions struct {
 	Version string

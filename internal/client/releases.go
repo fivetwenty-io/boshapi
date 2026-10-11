@@ -3,7 +3,9 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	nethttp "net/http"
 	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
@@ -55,6 +57,41 @@ func (c *releasesClient) Get(ctx context.Context, name string, opts *boshapi.Rel
 	}
 
 	return &release, nil
+}
+
+func (c *releasesClient) GetJob(ctx context.Context, releaseName, jobName, fingerprint string) (*boshapi.ReleaseJobDetail, error) {
+	if releaseName == "" || jobName == "" || fingerprint == "" {
+		return nil, fmt.Errorf("getting release job: %w; nothing was sent. Pass the release name, the job name, "+
+			"and the job's fingerprint", boshapi.ErrJobSelectorRequired)
+	}
+
+	query := url.Values{
+		"name":         {jobName},
+		"release_name": {releaseName},
+		"fingerprint":  {fingerprint},
+	}
+
+	resp, err := c.httpClient.Get(ctx, "/jobs", query)
+	if err != nil {
+		var apiErr *boshapi.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
+			return nil, &boshapi.ReleaseJobNotFoundError{Release: releaseName, Name: jobName, Fingerprint: fingerprint}
+		}
+
+		return nil, fmt.Errorf("getting job %s of release %s: %w", jobName, releaseName, err)
+	}
+
+	var jobs []boshapi.ReleaseJobDetail
+
+	if err := json.Unmarshal(resp.Body, &jobs); err != nil {
+		return nil, fmt.Errorf("parsing job: %w", err)
+	}
+
+	if len(jobs) != 1 {
+		return nil, fmt.Errorf("parsing job: the director answered GET /jobs with %d jobs, where it sends exactly one", len(jobs))
+	}
+
+	return &jobs[0], nil
 }
 
 func (c *releasesClient) Upload(ctx context.Context, opts *boshapi.UploadReleaseOptions) (*boshapi.Task, error) {

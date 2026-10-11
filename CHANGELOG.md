@@ -21,6 +21,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Packages().DownloadBlob` streams a package or compiled package archive with `GET /packages/blobs/<id>` and escapes the blobstore ID in the path. It follows the rules of `Resources().Download`, so the body is never held in memory and `HTTPTimeout` bounds only the wait for the headers. An unknown ID returns an `*APIError` with status 400, and an empty ID or one made of dots returns an error before anything is sent.
 
+- `Releases().GetJob` reads one release job, with its spec, from `GET /jobs`, which matches the job by release name, job name, and fingerprint. It unwraps the one-element list the director answers with into a `ReleaseJobDetail`, whose `Spec` is the parsed job spec. A 404 returns a `*ReleaseJobNotFoundError`, and an empty argument returns `ErrJobSelectorRequired` before anything is sent.
+
 ### Breaking
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.
