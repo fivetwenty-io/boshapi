@@ -446,3 +446,65 @@ func TestExhaustedRetriesStillReturnAPIError(t *testing.T) {
 	assert.Equal(t, "overloaded", apiErr.Description)
 	assert.EqualValues(t, retryMax+1, hits.Load())
 }
+
+// longJSONErrorBody is the director's diff failure shape, with text of the
+// given length in the error field.
+func longJSONErrorBody(size int) string {
+	return `{"diff":[],"error":"` + strings.Repeat("x", size) + `"}`
+}
+
+// errorDescriptionFor answers path with a 400 whose body is body, sends req
+// with that path, and returns the description of the APIError.
+func errorDescriptionFor(t *testing.T, req *boshhttp.Request, body string) string {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, body)
+	}))
+	defer server.Close()
+
+	client := boshhttp.NewClient(server.URL, nil)
+
+	_, err := client.Do(context.Background(), req)
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+
+	return apiErr.Description
+}
+
+func TestClient_Error_JSONBodyCutAtOneKiBOnOrdinaryRoute(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"/releases/diff", "/deployments/x", "/diff"} {
+		desc := errorDescriptionFor(t,
+			&boshhttp.Request{Method: http.MethodGet, Path: path}, longJSONErrorBody(5000))
+
+		assert.Len(t, desc, 1024+len("…(truncated)"), path)
+		assert.True(t, strings.HasSuffix(desc, "…(truncated)"), path)
+	}
+}
+
+func TestClient_Error_DiffCallKeepsJSONBodyUpToLimit(t *testing.T) {
+	t.Parallel()
+
+	const limit = 64 * 1024
+
+	overhead := len(longJSONErrorBody(0))
+
+	whole := longJSONErrorBody(limit - overhead)
+	require.Len(t, whole, limit)
+
+	desc := errorDescriptionFor(t,
+		&boshhttp.Request{Method: http.MethodPost, Path: "/releases/diff", KeepsDiffError: true}, whole)
+	assert.Equal(t, whole, desc)
+
+	desc = errorDescriptionFor(t,
+		&boshhttp.Request{Method: http.MethodPost, Path: "/releases/diff", KeepsDiffError: true},
+		longJSONErrorBody(limit-overhead+1))
+	assert.Len(t, desc, limit+len("…(truncated)"))
+	assert.True(t, strings.HasSuffix(desc, "…(truncated)"))
+}

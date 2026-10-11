@@ -331,6 +331,26 @@ func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, que
 	})
 }
 
+// PostDiff performs a POST with JSON body to a diff route, whose error
+// answers an APIError keeps up to maxDiffErrorDescription bytes of.
+func (c *Client) PostDiff(ctx context.Context, path string, body interface{}) (*Response, error) {
+	return c.Do(ctx, &Request{Method: http.MethodPost, Path: path, Body: body, KeepsDiffError: true})
+}
+
+// PostYAMLDiff performs a POST with YAML body (Content-Type: text/yaml) to a
+// diff route, whose error answers an APIError keeps up to
+// maxDiffErrorDescription bytes of.
+func (c *Client) PostYAMLDiff(ctx context.Context, path string, yamlBody string, query url.Values) (*Response, error) {
+	return c.Do(ctx, &Request{
+		Method:         http.MethodPost,
+		Path:           path,
+		RawBody:        []byte(yamlBody),
+		ContentType:    "text/yaml",
+		Query:          query,
+		KeepsDiffError: true,
+	})
+}
+
 // PutYAML performs a PUT request with YAML body (Content-Type: text/yaml)
 // and query parameters. An empty yamlBody sends a zero-length body, which
 // the director treats as "use the stored manifest" on state-change routes.
@@ -789,7 +809,7 @@ func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *bosh
 
 	text := sent.hide(strings.TrimSpace(string(respBody)))
 	limit := maxErrorDescription
-	if strings.HasSuffix(req.Path, "/diff") && strings.HasPrefix(text, "{") {
+	if req.KeepsDiffError && strings.HasPrefix(text, "{") {
 		limit = maxDiffErrorDescription
 	}
 

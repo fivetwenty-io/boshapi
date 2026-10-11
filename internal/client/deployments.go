@@ -156,7 +156,7 @@ func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opt
 	// request.
 	query := diffQuery(opts, true, false)
 
-	resp, err := c.httpClient.PostYAML(ctx, path, manifest, query)
+	resp, err := c.httpClient.PostYAMLDiff(ctx, path, manifest, query)
 	if err != nil {
 		return nil, fmt.Errorf("diffing deployment %s: %w", name, err)
 	}

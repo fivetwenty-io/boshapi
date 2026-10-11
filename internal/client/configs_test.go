@@ -1120,3 +1120,62 @@ func TestConfigDiffKeepsAnAPIErrorForAServerErrorWithAnErrorField(t *testing.T) 
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }
+
+// Every diff call keeps the director's long 400 body, so the APIError of the
+// deployment diff and the DiffError of the config diffs hold all of a message
+// that passes 1 KiB.
+func TestEveryDiffCallKeepsALongDirectorMessage(t *testing.T) {
+	t.Parallel()
+
+	long := "Unable to diff content: " + strings.Repeat("x", 1500)
+
+	tests := []struct {
+		name string
+		diff func(*client.Client) error
+	}{
+		{"config", func(c *client.Client) error {
+			_, err := c.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+
+			return err
+		}},
+		{"cloud config", func(c *client.Client) error {
+			_, err := c.CloudConfigs().Diff(context.Background(), "name: x", nil)
+
+			return err
+		}},
+		{"runtime config", func(c *client.Client) error {
+			_, err := c.RuntimeConfigs().Diff(context.Background(), "name: x", nil)
+
+			return err
+		}},
+		{"CPI config", func(c *client.Client) error {
+			_, err := c.CPIConfigs().Diff(context.Background(), "name: x", nil)
+
+			return err
+		}},
+		{"deployment", func(c *client.Client) error {
+			_, err := c.Deployments().Diff(context.Background(), "cf", "name: cf", nil)
+
+			return err
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusBadRequest)
+				writeString(t, writer, `{"diff":[],"error":"`+long+`"}`)
+			})
+			defer cleanup()
+
+			err := testCase.diff(client)
+
+			var apiErr *boshapi.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Contains(t, apiErr.Description, long)
+		})
+	}
+}

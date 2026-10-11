@@ -128,7 +128,7 @@ func (c *configsClient) DeleteByTypeAndName(ctx context.Context, configType, nam
 }
 
 func (c *configsClient) Diff(ctx context.Context, req *boshapi.ConfigDiffRequest) (*boshapi.ConfigDiff, error) {
-	resp, err := c.httpClient.Post(ctx, "/configs/diff", req)
+	resp, err := c.httpClient.PostDiff(ctx, "/configs/diff", req)
 	if err != nil {
 		return nil, diffFailure("config", err)
 	}
@@ -283,7 +283,7 @@ func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.
 func diffConfig(
 	ctx context.Context, httpClient *http.Client, path, yaml, label string, query url.Values,
 ) (*boshapi.ConfigDiff, error) {
-	resp, err := httpClient.PostYAML(ctx, path, yaml, query)
+	resp, err := httpClient.PostYAMLDiff(ctx, path, yaml, query)
 	if err != nil {
 		return nil, diffFailure(label, err)
 	}

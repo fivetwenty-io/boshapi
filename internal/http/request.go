@@ -38,8 +38,15 @@ type Request struct {
 	NoTaskRedirect bool
 	// NoAuth sends the request without credentials, such as the GET /info
 	// that reads how the director authenticates.
-	NoAuth  bool
-	isRetry bool
+	NoAuth bool
+	// KeepsDiffError marks a diff request. The director answers one it
+	// cannot compute with {"diff":[],"error":"..."}, whose text can run long
+	// and which the caller reads, so an APIError keeps up to
+	// maxDiffErrorDescription bytes of that body in place of the shorter cut
+	// every other route gets. Only the diff calls set it, because a path
+	// that merely ends in "/diff" may be a name the caller supplied.
+	KeepsDiffError bool
+	isRetry        bool
 }
 
 // Response represents an HTTP response.
