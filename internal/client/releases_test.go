@@ -88,8 +88,18 @@ func TestReleasesClient_GetWithVersion(t *testing.T) {
 
 		writer.Header().Set("Content-Type", "application/json")
 		writeString(t, writer, `{
-			"jobs": [{"name": "api", "blobstore_id": "b1", "sha1": "s2", "fingerprint": "f2"}],
-			"packages": [{"name": "ruby", "blobstore_id": "b2", "sha1": "s1", "fingerprint": "f1", "compiled_packages": []}]
+			"jobs": [{
+				"name": "api", "blobstore_id": "b1", "sha1": "s2", "fingerprint": "f2",
+				"consumes": [{"name": "db", "type": "database"}],
+				"provides": [{"name": "api", "type": "api"}]
+			}],
+			"packages": [{
+				"name": "ruby", "blobstore_id": "b2", "sha1": "s1", "fingerprint": "f1",
+				"compiled_packages": [
+					{"stemcell": "ubuntu-noble/1.100", "sha1": "c1", "blobstore_id": "cb1"},
+					{"stemcell": "ubuntu-noble/1.101", "sha1": "c2", "blobstore_id": "cb2"}
+				]
+			}]
 		}`)
 	})
 	defer cleanup()
@@ -100,8 +110,18 @@ func TestReleasesClient_GetWithVersion(t *testing.T) {
 	assert.Empty(t, release.Versions)
 	require.Len(t, release.Jobs, 1)
 	assert.Equal(t, "f2", release.Jobs[0].Fingerprint)
+	assert.Equal(t, "b1", release.Jobs[0].BlobstoreID)
+	require.Len(t, release.Jobs[0].Consumes, 1)
+	assert.Equal(t, "db", release.Jobs[0].Consumes[0]["name"])
+	require.Len(t, release.Jobs[0].Provides, 1)
+	assert.Equal(t, "api", release.Jobs[0].Provides[0]["name"])
 	require.Len(t, release.Packages, 1)
 	assert.Equal(t, "f1", release.Packages[0].Fingerprint)
+	assert.Equal(t, "b2", release.Packages[0].BlobstoreID)
+	assert.Equal(t, []boshapi.CompiledPackage{
+		{Stemcell: "ubuntu-noble/1.100", SHA1: "c1", BlobstoreID: "cb1"},
+		{Stemcell: "ubuntu-noble/1.101", SHA1: "c2", BlobstoreID: "cb2"},
+	}, release.Packages[0].CompiledPackages)
 }
 
 func TestReleasesClient_Upload(t *testing.T) {

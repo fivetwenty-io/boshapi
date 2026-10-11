@@ -25,21 +25,42 @@ type ReleaseDetail struct {
 	Jobs     []ReleaseJob     `json:"jobs,omitempty"`
 }
 
-// ReleasePackage represents a package within a release.
+// ReleasePackage represents a package within a release. The director fills
+// different fields for the two views of a release. Without a version it sends
+// Name, SHA1, Version, and Dependencies. With a version it sends Name,
+// BlobstoreID, SHA1, Fingerprint, and CompiledPackages.
 type ReleasePackage struct {
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	Fingerprint  string   `json:"fingerprint"`
-	SHA1         string   `json:"sha1"`
-	Dependencies []string `json:"dependencies"`
+	Name             string            `json:"name"`
+	Version          string            `json:"version"`
+	Fingerprint      string            `json:"fingerprint"`
+	SHA1             string            `json:"sha1"`
+	Dependencies     []string          `json:"dependencies"`
+	BlobstoreID      string            `json:"blobstore_id,omitempty"`
+	CompiledPackages []CompiledPackage `json:"compiled_packages,omitempty"`
 }
 
-// ReleaseJob represents a job within a release.
-type ReleaseJob struct {
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	Fingerprint string `json:"fingerprint"`
+// CompiledPackage is a package compiled for one stemcell. Stemcell names the
+// stemcell as <os>/<version>, such as "ubuntu-noble/1.100".
+type CompiledPackage struct {
+	Stemcell    string `json:"stemcell"`
 	SHA1        string `json:"sha1"`
+	BlobstoreID string `json:"blobstore_id"`
+}
+
+// ReleaseJob represents a job within a release. Without a version the
+// director sends Name, SHA1, Version, and Packages, the names of the packages
+// that the job uses. With a version it sends Name, BlobstoreID, SHA1,
+// Fingerprint, Consumes, and Provides, whose entries are the link
+// declarations of the job spec.
+type ReleaseJob struct {
+	Name        string           `json:"name"`
+	Version     string           `json:"version"`
+	Fingerprint string           `json:"fingerprint"`
+	SHA1        string           `json:"sha1"`
+	Packages    []string         `json:"packages,omitempty"`
+	BlobstoreID string           `json:"blobstore_id,omitempty"`
+	Consumes    []map[string]any `json:"consumes,omitempty"`
+	Provides    []map[string]any `json:"provides,omitempty"`
 }
 
 // ReleaseJobDetail is a release job as GET /jobs answers with it. Spec is the

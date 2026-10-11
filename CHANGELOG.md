@@ -107,6 +107,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `CloudConfigs().Diff`, `RuntimeConfigs().Diff`, and `CPIConfigs().Diff` now return an error that carries the director's message when the answer holds an `error` field, and return no diff. Before, they returned an empty diff with a nil error, because the director reports a failed diff with a 200.
 
+- `Releases().Get` now decodes everything the director sends for a version. A `ReleaseJob` has `BlobstoreID`, `Consumes`, and `Provides`, and a `ReleasePackage` has `BlobstoreID` and `CompiledPackages`, a list of the new `CompiledPackage` type with the stemcell, SHA1, and blobstore ID of each compiled package. A `ReleaseJob` also has `Packages`, the names of the packages a job uses, which the director sends when no version is given. Before, the types dropped these fields, so a caller could not find a blobstore ID or a compiled package.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
