@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -128,6 +129,56 @@ func TestReleasesClient_Upload(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 200, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+// TestReleasesClient_UploadReadsRebaseAndFixFromTheQuery mimics the director,
+// which reads rebase and fix only from the query and location and sha1 only
+// from the JSON body.
+func TestReleasesClient_UploadReadsRebaseAndFixFromTheQuery(t *testing.T) {
+	t.Parallel()
+
+	var gotBody map[string]any
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/releases", req.URL.Path)
+
+		gotQuery = req.URL.Query()
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
+
+		writeTaskRedirect(writer, 202)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().Upload(context.Background(), &boshapi.UploadReleaseOptions{
+		URL:    "https://example.com/release.tgz",
+		SHA1:   "abc123",
+		Rebase: true,
+		Fix:    true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "true", gotQuery.Get("rebase"))
+	assert.Equal(t, "true", gotQuery.Get("fix"))
+	assert.Equal(t, map[string]any{"location": "https://example.com/release.tgz", "sha1": "abc123"}, gotBody)
+}
+
+func TestReleasesClient_UploadSendsNoQueryByDefault(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery url.Values
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotQuery = req.URL.Query()
+
+		writeTaskRedirect(writer, 203)
+	})
+	defer cleanup()
+
+	_, err := client.Releases().Upload(context.Background(), &boshapi.UploadReleaseOptions{URL: "https://example.com/r.tgz"})
+	require.NoError(t, err)
+	assert.Empty(t, gotQuery)
 }
 
 func TestReleasesClient_Delete(t *testing.T) {

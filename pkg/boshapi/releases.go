@@ -54,12 +54,14 @@ type ReleaseGetOptions struct {
 	Version string
 }
 
-// UploadReleaseOptions represents options for uploading a release.
+// UploadReleaseOptions represents options for uploading a release. URL and
+// SHA1 go in the request body, and Rebase and Fix go in the query, which is
+// the only place the director reads them.
 type UploadReleaseOptions struct {
 	URL    string `json:"location,omitempty"`
 	SHA1   string `json:"sha1,omitempty"`
-	Rebase bool   `json:"rebase,omitempty"`
-	Fix    bool   `json:"fix,omitempty"`
+	Rebase bool   `json:"-"`
+	Fix    bool   `json:"-"`
 }
 
 // DeleteReleaseOptions represents options for deleting a release.
