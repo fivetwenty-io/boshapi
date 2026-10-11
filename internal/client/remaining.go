@@ -322,7 +322,7 @@ func (c *deploymentConfigsClient) List(ctx context.Context, opts *boshapi.Deploy
 	query := url.Values{}
 
 	if opts != nil && opts.DeploymentName != "" {
-		query.Set("deployment_name", opts.DeploymentName)
+		query.Add("deployment[]", opts.DeploymentName)
 	}
 
 	resp, err := c.httpClient.Get(ctx, "/deployment_configs", query)

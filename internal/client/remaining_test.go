@@ -369,6 +369,26 @@ func TestDeploymentConfigsClient_List(t *testing.T) {
 	assert.Equal(t, testConfigTypeCloud, configs[0].Type)
 }
 
+func TestDeploymentConfigsClient_List_SendsDeploymentNameInQuery(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/deployment_configs", req.URL.Path)
+		assert.Equal(t, []string{"cf"}, req.URL.Query()["deployment[]"])
+		assert.False(t, req.URL.Query().Has("deployment_name"))
+		assert.False(t, req.URL.Query().Has("deployment"))
+
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`[]`))
+	})
+	defer cleanup()
+
+	_, err := client.DeploymentConfigs().List(context.Background(), &boshapi.DeploymentConfigListOptions{
+		DeploymentName: "cf",
+	})
+	require.NoError(t, err)
+}
+
 func TestVMsClient_List(t *testing.T) {
 	t.Parallel()
 
