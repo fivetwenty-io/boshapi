@@ -703,6 +703,9 @@ func TestInstancesClient_Get_NotFound(t *testing.T) {
 	assert.Equal(t, "cf", notFound.Deployment)
 	assert.Equal(t, "web", notFound.Job)
 	assert.Equal(t, "9", notFound.IndexOrID)
+	assert.Contains(t, notFound.Error(), `"cf"`)
+	assert.Contains(t, notFound.Error(), "web/9")
+	assert.Contains(t, err.Error(), "web/9")
 	assert.True(t, boshapi.IsNotFound(err))
 	assert.ErrorIs(t, err, boshapi.ErrNotFound)
 }

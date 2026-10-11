@@ -322,6 +322,10 @@ func TestReleasesClient_GetJob_NotFound(t *testing.T) {
 	assert.Equal(t, "routing", notFound.Release)
 	assert.Equal(t, "router", notFound.Name)
 	assert.Equal(t, "abc123", notFound.Fingerprint)
+	assert.Contains(t, notFound.Error(), `"router"`)
+	assert.Contains(t, notFound.Error(), `"abc123"`)
+	assert.Contains(t, notFound.Error(), `"routing"`)
+	assert.Contains(t, err.Error(), `"abc123"`)
 	assert.True(t, boshapi.IsNotFound(err))
 	assert.ErrorIs(t, err, boshapi.ErrNotFound)
 }
