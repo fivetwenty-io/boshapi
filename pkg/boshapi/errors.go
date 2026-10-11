@@ -525,11 +525,11 @@ func (e *InstanceNotFoundError) Is(target error) bool {
 }
 
 // DiffError reports a diff that the director could not compute. The director
-// answers such a diff with HTTP 200 and a body that holds an empty diff and an
-// error message, which for a deployment ends with the Ruby backtrace of the
-// failure. Deployments().Diff and the Diff methods of CloudConfigs(),
-// RuntimeConfigs(), and CPIConfigs() return it, and callers test for it with
-// errors.As.
+// answers such a diff with HTTP 200, or with HTTP 400 on the generic config
+// route, and a body that holds an empty diff and an error message, which for a
+// deployment ends with the Ruby backtrace of the failure. Deployments().Diff
+// and the Diff methods of Configs(), CloudConfigs(), RuntimeConfigs(), and
+// CPIConfigs() return it, and callers test for it with errors.As.
 type DiffError struct {
 	// Target names what was diffed, such as "deployment cf" or "cloud config".
 	Target string

@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -901,4 +902,92 @@ func TestIsRouteNotFound_FalseForAMissingConfig(t *testing.T) {
 		assert.False(t, boshapi.IsRouteNotFound(err), "%s: a missing config is not a missing route", name)
 		assert.True(t, boshapi.IsNotFound(err), name)
 	}
+}
+
+// The generic config diff route answers a config it cannot diff with a 400
+// whose body holds an empty diff and an error message. It comes back as a
+// DiffError, the same as the 200 form of the other diffs, while a 400 that
+// carries the director's error code stays an APIError.
+func TestConfigDiffsReturnADiffErrorForTheDirectors400(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		diff func(*client.Client) (*boshapi.ConfigDiff, error)
+	}{
+		{"config", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+		}},
+		{"cloud config", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.CloudConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+		{"runtime config", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.RuntimeConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+		{"CPI config", func(c *client.Client) (*boshapi.ConfigDiff, error) {
+			return c.CPIConfigs().Diff(context.Background(), "name: x", nil)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusBadRequest)
+				writeString(t, writer, `{"diff":[],"error":"Unable to diff config content: boom"}`)
+			})
+			defer cleanup()
+
+			diff, err := testCase.diff(client)
+			assert.Nil(t, diff)
+
+			var diffErr *boshapi.DiffError
+			require.ErrorAs(t, err, &diffErr)
+			assert.Equal(t, "Unable to diff config content: boom", diffErr.Message)
+			assert.Equal(t, testCase.name, diffErr.Target)
+			assert.Contains(t, err.Error(), "Unable to diff config content: boom")
+		})
+	}
+}
+
+func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutADiffMessage(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"code":440010,"description":"The following request formats are allowed"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
+
+	var diffErr *boshapi.DiffError
+	assert.False(t, errors.As(err, &diffErr))
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, 440010, apiErr.Code)
+}
+
+func TestConfigDiffKeepsAnAPIErrorForAServerErrorWithAnErrorField(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusInternalServerError)
+		writeString(t, writer, `{"diff":[],"error":"boom"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
+
+	var diffErr *boshapi.DiffError
+	assert.False(t, errors.As(err, &diffErr))
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }

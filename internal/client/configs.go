@@ -130,7 +130,7 @@ func (c *configsClient) DeleteByTypeAndName(ctx context.Context, configType, nam
 func (c *configsClient) Diff(ctx context.Context, req *boshapi.ConfigDiffRequest) (*boshapi.ConfigDiff, error) {
 	resp, err := c.httpClient.Post(ctx, "/configs/diff", req)
 	if err != nil {
-		return nil, fmt.Errorf("diffing config: %w", err)
+		return nil, diffFailure("config", err)
 	}
 
 	var diff boshapi.ConfigDiff
@@ -285,7 +285,7 @@ func diffConfig(
 ) (*boshapi.ConfigDiff, error) {
 	resp, err := httpClient.PostYAML(ctx, path, yaml, query)
 	if err != nil {
-		return nil, fmt.Errorf("diffing %s: %w", label, err)
+		return nil, diffFailure(label, err)
 	}
 
 	// The director reports a diff it cannot compute with a 200 whose body
@@ -305,6 +305,27 @@ func diffConfig(
 	}
 
 	return &answer.ConfigDiff, nil
+}
+
+// diffFailure turns the error of a diff request into the error to return. The
+// generic config diff route answers a config it cannot diff with a 400 whose
+// body is {"diff":[],"error":"..."}, so that answer becomes a DiffError, as
+// the 200 form does. Any other failure, including a 400 that carries the
+// director's own error code, keeps its APIError.
+func diffFailure(label string, err error) error {
+	var apiErr *boshapi.APIError
+
+	if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusBadRequest && apiErr.Code == 0 {
+		var body struct {
+			Error string `json:"error"`
+		}
+
+		if json.Unmarshal([]byte(apiErr.Description), &body) == nil && body.Error != "" {
+			return &boshapi.DiffError{Target: label, Message: body.Error}
+		}
+	}
+
+	return fmt.Errorf("diffing %s: %w", label, err)
 }
 
 // diffQuery returns the query of a config diff. The director redacts unless
