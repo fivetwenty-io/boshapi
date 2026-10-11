@@ -394,6 +394,10 @@ var (
 	// nil request, or with an empty Action, ObjectType, or ObjectName, before
 	// any request is sent.
 	ErrEventFieldRequired = errors.New("event request needs an action, an object type, and an object name")
+	// ErrAttachDiskOptionsInvalid is returned when Disks().AttachDisk is
+	// called with nil options, or with an empty DiskCID, Deployment, Job, or
+	// InstanceID, before any request is sent.
+	ErrAttachDiskOptionsInvalid = errors.New("attach disk needs a disk CID, a deployment, a job, and an instance ID")
 	// ErrUploadFileInvalid is returned when Releases().UploadFile or
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -111,6 +112,41 @@ func TestDisksClient_AttachDisk_OmitsEmptyDiskProperties(t *testing.T) {
 		DiskCID:    "disk-123",
 	})
 	require.NoError(t, err)
+}
+
+func TestDisksClient_AttachDisk_RefusesIncompleteOptions(t *testing.T) {
+	t.Parallel()
+
+	full := func() boshapi.AttachDiskOptions {
+		return boshapi.AttachDiskOptions{Deployment: "cf", Job: "diego-cell", InstanceID: "abc-def", DiskCID: "disk-123"}
+	}
+
+	cases := map[string]func() *boshapi.AttachDiskOptions{
+		"nil options":    func() *boshapi.AttachDiskOptions { return nil },
+		"no disk CID":    func() *boshapi.AttachDiskOptions { o := full(); o.DiskCID = ""; return &o },
+		"no deployment":  func() *boshapi.AttachDiskOptions { o := full(); o.Deployment = ""; return &o },
+		"no job":         func() *boshapi.AttachDiskOptions { o := full(); o.Job = ""; return &o },
+		"no instance ID": func() *boshapi.AttachDiskOptions { o := full(); o.InstanceID = ""; return &o },
+	}
+
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var requests atomic.Int32
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				writeTaskRedirect(writer, 205)
+			})
+			defer cleanup()
+
+			task, err := client.Disks().AttachDisk(context.Background(), build())
+			require.ErrorIs(t, err, boshapi.ErrAttachDiskOptionsInvalid)
+			assert.Nil(t, task)
+			assert.EqualValues(t, 0, requests.Load())
+		})
+	}
 }
 
 func TestDisksClient_AttachDisk_EscapesDiskCID(t *testing.T) {

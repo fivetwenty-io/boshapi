@@ -69,7 +69,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ### Fixed
 
-- `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
+- `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. It returns `ErrAttachDiskOptionsInvalid` before sending when the options are nil or `DiskCID`, `Deployment`, `Job`, or `InstanceID` is empty. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
 
 - `Configs().Delete` now sends `DELETE /configs/<id>`, escapes the ID in the path, and returns a `*ConfigNotFoundError` for a 404. Before, it sent `DELETE /configs?id=<id>`, which the director rejects because that route requires `type` and `name`.
 

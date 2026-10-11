@@ -51,6 +51,11 @@ func (c *disksClient) DeleteOrphanDisk(ctx context.Context, diskCID string) (*bo
 }
 
 func (c *disksClient) AttachDisk(ctx context.Context, opts *boshapi.AttachDiskOptions) (*boshapi.Task, error) {
+	if opts == nil || opts.DiskCID == "" || opts.Deployment == "" || opts.Job == "" || opts.InstanceID == "" {
+		return nil, fmt.Errorf("attaching disk: %w; nothing was sent. Pass the disk CID, the deployment, the job, "+
+			"and the instance ID", boshapi.ErrAttachDiskOptionsInvalid)
+	}
+
 	path := "/disks/" + url.PathEscape(opts.DiskCID) + "/attachments"
 
 	query := url.Values{

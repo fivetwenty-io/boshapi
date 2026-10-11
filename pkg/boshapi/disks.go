@@ -13,7 +13,9 @@ type OrphanDisk struct {
 
 // AttachDiskOptions represents options for attaching a disk. The director
 // reads Deployment, Job, InstanceID, and DiskProperties as query parameters
-// and takes DiskCID from the request path.
+// and takes DiskCID from the request path. Disks().AttachDisk returns
+// ErrAttachDiskOptionsInvalid before sending when DiskCID, Deployment, Job, or
+// InstanceID is empty.
 type AttachDiskOptions struct {
 	Deployment string
 	Job        string
