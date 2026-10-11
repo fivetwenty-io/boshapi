@@ -29,7 +29,7 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Problem.InstanceGroup` holds the instance group a problem belongs to, which the director lists as `instance_group`. It is the key `ResolveProblemsRequest.MaxInFlightOverrides` uses, and it is empty for a problem that belongs to no group.
 
-- `Instance.ExpectsVM` holds the director's `expects_vm` for each instance of the listing, so a caller can tell an instance that expects no VM from one whose VM is missing Only `Instances().List` sets it, because only `GET /deployments/{deployment}/instances` sends `expects_vm`, so it reads false in an `InstanceDetail` and when the director is too old to send it.
+- `Instance.ExpectsVM` holds the director's `expects_vm` for each instance of the listing, so a caller can tell an instance that expects no VM from one whose VM is missing. Only `Instances().List` sets it, because only `GET /deployments/{deployment}/instances` sends `expects_vm`, so it reads false in an `InstanceDetail` and when the director is too old to send it.
 
 - `ErrExportRequestRequired` is returned by `Releases().ExportRelease` for a nil request, before anything is sent. Before, a nil request went out as the JSON `null` and the director failed on it.
 
