@@ -70,7 +70,7 @@ type TransportError struct {
 	// stopped because its reader ended or failed before the size the caller
 	// gave. The director never got a whole request, so it cannot have
 	// accepted it. Err wraps the cause, io.ErrUnexpectedEOF or the reader's
-	// own error.
+	// own error. IsOutcomeUnknown is false for such an error.
 	BodyCutShort bool
 	// Timeout is true when the HTTP client's timeout or a transport
 	// deadline fired. It is false when the caller's own context ended.
@@ -296,15 +296,18 @@ func (e *TaskAnswerError) Error() string {
 // IsOutcomeUnknown reports whether a request that is not safe to resend may
 // have reached the director even though no usable answer came back, so the
 // director may have acted on it. That is the case for a TransportError on a
-// mutation whose request may have reached the director, and for an APIError with status 502 or
-// 504 on a mutation, because a gateway answered and the director may already
-// have accepted the request. A RedirectError on a mutation and a
-// TaskAnswerError are also outcome-unknown, because the director answered a
-// request that starts a task with something that holds no task ID. Such a request is never resent automatically.
+// mutation whose request may have reached the director, unless the error says
+// the body was cut short, because the director cannot accept a body that ended
+// early. It is also the case for an APIError with status 502 or 504 on a
+// mutation, because a gateway answered and the director may already have
+// accepted the request. A RedirectError on a mutation and a TaskAnswerError
+// are also outcome-unknown, because the director answered a request that
+// starts a task with something that holds no task ID. Such a request is never
+// resent automatically.
 func IsOutcomeUnknown(err error) bool {
 	var transportErr *TransportError
 	if errors.As(err, &transportErr) {
-		return transportErr.Mutation && transportErr.Sent
+		return transportErr.Mutation && transportErr.Sent && !transportErr.BodyCutShort
 	}
 
 	var redirectErr *RedirectError

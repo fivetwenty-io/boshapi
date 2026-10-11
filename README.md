@@ -1199,7 +1199,7 @@ A request that gets no answer returns a `*boshapi.TransportError`. It carries th
 
 `boshapi.IsOutcomeUnknown(err)` is true when a mutation may have reached the director without a usable answer. The client counts the three task-creating reads as mutations, because each one starts a task. The function is true in four cases.
 
-- A `*TransportError` on a mutation whose headers were handed to the connection, so the director may have received the request, because the connection failed or timed out before an answer came.
+- A `*TransportError` on a mutation whose headers were handed to the connection, so the director may have received the request, because the connection failed or timed out before an answer came. It is false when `BodyCutShort` is set, because a streamed body that ended early never gave the director a whole request.
 
 - An `*APIError` with status 502 or 504 on a mutation, because a gateway answered and the director may already have accepted the request.
 

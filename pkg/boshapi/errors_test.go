@@ -170,6 +170,17 @@ func TestIsOutcomeUnknownForASentMutation(t *testing.T) {
 	assert.False(t, boshapi.IsOutcomeUnknown(nil))
 }
 
+func TestIsOutcomeUnknownIsFalseWhenTheBodyWasCutShort(t *testing.T) {
+	t.Parallel()
+
+	cut := &boshapi.TransportError{
+		Method: http.MethodPost, Path: "/releases", Mutation: true, Sent: true, BodyCutShort: true, Err: io.ErrUnexpectedEOF,
+	}
+
+	assert.False(t, boshapi.IsOutcomeUnknown(cut))
+	assert.False(t, boshapi.IsOutcomeUnknown(fmt.Errorf("uploading: %w", cut)))
+}
+
 func TestIsOutcomeUnknownForAGatewayAnswerToAMutation(t *testing.T) {
 	t.Parallel()
 
