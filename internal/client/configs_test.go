@@ -1035,6 +1035,52 @@ func TestConfigDiffCutsALongAnswerThatIsNotJSONAtOneKiB(t *testing.T) {
 	assert.Less(t, len(apiErr.Description), 1100)
 }
 
+// A 400 that carries the director's error code stays an APIError, even when
+// its description happens to be a JSON object with an error field.
+func TestConfigDiffKeepsAnAPIErrorForABadRequestWithADirectorCode(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"code":440010,"description":"{\"diff\":[],\"error\":\"boom\"}"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
+
+	var diffErr *boshapi.DiffError
+	assert.False(t, errors.As(err, &diffErr))
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, 440010, apiErr.Code)
+}
+
+// A 400 whose JSON body has no error field is no failed diff, so it stays an
+// APIError.
+func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutAnErrorField(t *testing.T) {
+	t.Parallel()
+
+	for _, body := range []string{`{"diff":[]}`, `{"diff":[],"error":""}`} {
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(http.StatusBadRequest)
+			writeString(t, writer, body)
+		})
+
+		_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
+
+		var diffErr *boshapi.DiffError
+		assert.False(t, errors.As(err, &diffErr), body)
+
+		var apiErr *boshapi.APIError
+		require.ErrorAs(t, err, &apiErr, body)
+		assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+		cleanup()
+	}
+}
+
 func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutADiffMessage(t *testing.T) {
 	t.Parallel()
 
