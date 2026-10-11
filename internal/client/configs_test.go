@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 
+	"github.com/fivetwenty-io/boshapi/internal/client"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -564,4 +566,108 @@ func TestConfigVersion_DecodesTeam(t *testing.T) {
 			assert.Equal(t, testCase.want, configs[0].Team)
 		})
 	}
+}
+
+// limitedConfigDirector mimics the config list routes, which answer 400
+// unless the limit query parameter is present and an integer. It records the
+// query and answers with one version.
+func limitedConfigDirector(t *testing.T, route string, got *url.Values) http.HandlerFunc {
+	t.Helper()
+
+	return func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, route, req.URL.Path)
+
+		*got = req.URL.Query()
+
+		if _, err := strconv.Atoi(req.URL.Query().Get("limit")); err != nil {
+			writer.WriteHeader(http.StatusBadRequest)
+			writeString(t, writer, "limit is required")
+
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"properties":"azs: []","created_at":"2026-01-02 15:04:05 UTC"}]`)
+	}
+}
+
+func TestConfigGetsSendALimit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		route string
+		get   func(*client.Client, int) error
+	}{
+		{"cloud", "/cloud_configs", func(c *client.Client, limit int) error {
+			return getCloudConfigs(c, limit)
+		}},
+		{"runtime", "/runtime_configs", func(c *client.Client, limit int) error {
+			return getRuntimeConfigs(c, limit)
+		}},
+		{"cpi", "/cpi_configs", func(c *client.Client, limit int) error {
+			return getCPIConfigs(c, limit)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name+" defaults to the latest one", func(t *testing.T) {
+			t.Parallel()
+
+			var got url.Values
+
+			client, cleanup := setupTestClient(t, limitedConfigDirector(t, testCase.route, &got))
+			defer cleanup()
+
+			require.NoError(t, testCase.get(client, -1))
+			assert.Equal(t, "1", got.Get("limit"))
+		})
+
+		t.Run(testCase.name+" sends a chosen limit", func(t *testing.T) {
+			t.Parallel()
+
+			var got url.Values
+
+			client, cleanup := setupTestClient(t, limitedConfigDirector(t, testCase.route, &got))
+			defer cleanup()
+
+			require.NoError(t, testCase.get(client, 5))
+			assert.Equal(t, "5", got.Get("limit"))
+		})
+	}
+}
+
+// getCloudConfigs lists cloud configs, passing nil options when limit is
+// negative and the limit otherwise.
+func getCloudConfigs(client *client.Client, limit int) error {
+	var opts *boshapi.CloudConfigListOptions
+	if limit >= 0 {
+		opts = &boshapi.CloudConfigListOptions{Limit: limit}
+	}
+
+	_, err := client.CloudConfigs().Get(context.Background(), opts)
+
+	return err
+}
+
+func getRuntimeConfigs(client *client.Client, limit int) error {
+	var opts *boshapi.RuntimeConfigListOptions
+	if limit >= 0 {
+		opts = &boshapi.RuntimeConfigListOptions{Limit: limit}
+	}
+
+	_, err := client.RuntimeConfigs().Get(context.Background(), opts)
+
+	return err
+}
+
+func getCPIConfigs(client *client.Client, limit int) error {
+	var opts *boshapi.CPIConfigListOptions
+	if limit >= 0 {
+		opts = &boshapi.CPIConfigListOptions{Limit: limit}
+	}
+
+	_, err := client.CPIConfigs().Get(context.Background(), opts)
+
+	return err
 }

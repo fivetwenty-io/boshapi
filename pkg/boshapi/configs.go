@@ -5,6 +5,11 @@ import (
 	"strconv"
 )
 
+// defaultConfigVersionLimit is the number of versions the cloud, runtime, and
+// CPI config lists return when the caller names none. It is the limit bosh-cli
+// sends for bosh cloud-config, so the newest version comes back.
+const defaultConfigVersionLimit = 1
+
 // ConfigEntry represents a BOSH config entry (cloud, runtime, cpi, or generic).
 type ConfigEntry struct {
 	ID        string `json:"id,omitempty"`
@@ -95,15 +100,21 @@ type ConfigDiffRequest struct {
 type CloudConfigListOptions struct {
 	Name   string
 	Latest bool
+	// Limit is the number of versions to return, newest first. Zero or a
+	// negative value sends 1, the limit bosh-cli sends, because the
+	// director rejects a list request that has none.
+	Limit int
 }
 
-// ToValues converts CloudConfigListOptions to url.Values.
+// ToValues converts CloudConfigListOptions to url.Values. It always sends a
+// limit, because the director answers 400 without one. A nil receiver behaves
+// like the zero value.
 func (o *CloudConfigListOptions) ToValues() url.Values {
 	if o == nil {
-		return nil
+		o = &CloudConfigListOptions{}
 	}
 
-	values := url.Values{}
+	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	if o.Name != "" {
 		values.Set("name", o.Name)
@@ -120,15 +131,21 @@ func (o *CloudConfigListOptions) ToValues() url.Values {
 type RuntimeConfigListOptions struct {
 	Name   string
 	Latest bool
+	// Limit is the number of versions to return, newest first. Zero or a
+	// negative value sends 1, the limit bosh-cli sends, because the
+	// director rejects a list request that has none.
+	Limit int
 }
 
-// ToValues converts RuntimeConfigListOptions to url.Values.
+// ToValues converts RuntimeConfigListOptions to url.Values. It always sends a
+// limit, because the director answers 400 without one. A nil receiver behaves
+// like the zero value.
 func (o *RuntimeConfigListOptions) ToValues() url.Values {
 	if o == nil {
-		return nil
+		o = &RuntimeConfigListOptions{}
 	}
 
-	values := url.Values{}
+	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	if o.Name != "" {
 		values.Set("name", o.Name)
@@ -145,15 +162,21 @@ func (o *RuntimeConfigListOptions) ToValues() url.Values {
 type CPIConfigListOptions struct {
 	Name   string
 	Latest bool
+	// Limit is the number of versions to return, newest first. Zero or a
+	// negative value sends 1, the limit bosh-cli sends, because the
+	// director rejects a list request that has none.
+	Limit int
 }
 
-// ToValues converts CPIConfigListOptions to url.Values.
+// ToValues converts CPIConfigListOptions to url.Values. It always sends a
+// limit, because the director answers 400 without one. A nil receiver behaves
+// like the zero value.
 func (o *CPIConfigListOptions) ToValues() url.Values {
 	if o == nil {
-		return nil
+		o = &CPIConfigListOptions{}
 	}
 
-	values := url.Values{}
+	values := url.Values{"limit": {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
 
 	if o.Name != "" {
 		values.Set("name", o.Name)

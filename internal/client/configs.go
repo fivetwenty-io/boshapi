@@ -129,11 +129,7 @@ func NewCloudConfigsClient(httpClient *http.Client) boshapi.CloudConfigsClient {
 }
 
 func (c *cloudConfigsClient) Get(ctx context.Context, opts *boshapi.CloudConfigListOptions) ([]boshapi.ConfigVersion, error) {
-	var query url.Values
-
-	if opts != nil {
-		query = opts.ToValues()
-	}
+	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/cloud_configs", query)
 	if err != nil {
@@ -196,11 +192,7 @@ func NewRuntimeConfigsClient(httpClient *http.Client) boshapi.RuntimeConfigsClie
 }
 
 func (c *runtimeConfigsClient) Get(ctx context.Context, opts *boshapi.RuntimeConfigListOptions) ([]boshapi.ConfigVersion, error) {
-	var query url.Values
-
-	if opts != nil {
-		query = opts.ToValues()
-	}
+	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/runtime_configs", query)
 	if err != nil {
@@ -263,11 +255,7 @@ func NewCPIConfigsClient(httpClient *http.Client) boshapi.CPIConfigsClient {
 }
 
 func (c *cpiConfigsClient) Get(ctx context.Context, opts *boshapi.CPIConfigListOptions) ([]boshapi.ConfigVersion, error) {
-	var query url.Values
-
-	if opts != nil {
-		query = opts.ToValues()
-	}
+	query := opts.ToValues()
 
 	resp, err := c.httpClient.Get(ctx, "/cpi_configs", query)
 	if err != nil {

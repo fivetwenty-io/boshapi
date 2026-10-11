@@ -65,6 +65,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `StemcellUploads().CheckUploadNeeded` now sends `{"stemcell": {"name": ..., "version": ...}}`, and `StemcellUploadCheck` encodes itself in that shape. Before, it sent `stemcell_name` and `stemcell_version` at the top level, which the director rejects as a missing `stemcell` field, so the call always failed with a 400.
 
+- `CloudConfigs().Get`, `RuntimeConfigs().Get`, and `CPIConfigs().Get` now always send a `limit` query parameter, which is 1 unless the new `Limit` field of the list options is positive, so a nil options value returns the latest version as `bosh cloud-config` does. Before, they sent no limit, and the director answers 400 `limit is required` to a list request that has none.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking
