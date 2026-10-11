@@ -633,3 +633,76 @@ func TestInstancesClient_Get_MissingDeploymentIsAPIError(t *testing.T) {
 	assert.Equal(t, boshapi.ErrorCodeDeploymentNotFound, apiErr.Code)
 	assert.True(t, boshapi.IsNotFound(err))
 }
+
+func TestInstancesClient_SetResurrection(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPut, req.Method)
+		assert.Equal(t, "/deployments/cf/jobs/web/0/resurrection", req.URL.Path)
+		assert.Empty(t, req.URL.RawQuery)
+		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{"resurrection_paused":true}`, string(body))
+
+		writer.WriteHeader(http.StatusOK)
+	})
+	defer cleanup()
+
+	err := client.Instances().SetResurrection(context.Background(), "cf", testJobWeb, "0", true)
+	require.NoError(t, err)
+}
+
+func TestInstancesClient_SetResurrection_SendsFalse(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{"resurrection_paused":false}`, string(body))
+
+		writer.WriteHeader(http.StatusOK)
+	})
+	defer cleanup()
+
+	err := client.Instances().SetResurrection(context.Background(), "cf", testJobWeb, "0", false)
+	require.NoError(t, err)
+}
+
+func TestInstancesClient_SetResurrection_EscapesSegments(t *testing.T) {
+	t.Parallel()
+
+	var gotURI string
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		gotURI = req.RequestURI
+
+		writer.WriteHeader(http.StatusOK)
+	})
+	defer cleanup()
+
+	err := client.Instances().SetResurrection(context.Background(), "a b", "c/d", "e?f", true)
+	require.NoError(t, err)
+
+	assert.Equal(t, "/deployments/a%20b/jobs/c%2Fd/e%3Ff/resurrection", gotURI)
+}
+
+func TestInstancesClient_SetResurrection_Gone(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusGone)
+		writeString(t, writer, "This endpoint has been removed. Please use resurrection config.")
+	})
+	defer cleanup()
+
+	err := client.Instances().SetResurrection(context.Background(), "cf", testJobWeb, "0", true)
+	require.Error(t, err)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusGone, apiErr.StatusCode)
+	assert.Contains(t, apiErr.Description, "has been removed")
+}

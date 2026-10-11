@@ -269,6 +269,18 @@ func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup,
 	return nil
 }
 
+func (c *instancesClient) SetResurrection(ctx context.Context, deployment, job, indexOrID string, paused bool) error {
+	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" +
+		url.PathEscape(indexOrID) + "/resurrection"
+
+	_, err := c.httpClient.Put(ctx, path, &boshapi.ResurrectionRequest{ResurrectionPaused: paused})
+	if err != nil {
+		return fmt.Errorf("setting resurrection for instance %s/%s in %s: %w", job, indexOrID, deployment, err)
+	}
+
+	return nil
+}
+
 func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.LogOptions) (*boshapi.Task, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID) + "/logs"
 

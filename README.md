@@ -402,6 +402,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `RestartInstance(ctx, deployment, instanceGroup, indexOrID string, *RestartInstanceOptions) (*Task, error)` |
 | | | `RecreateInstance(ctx, deployment, instanceGroup, indexOrID string, *RecreateInstanceOptions) (*Task, error)` |
 | | | `Ignore(ctx, deployment, instanceGroup, indexOrID string, ignore bool) error` |
+| | | `SetResurrection(ctx, deployment, job, indexOrID string, paused bool) error` |
 | | | `FetchLogs(ctx, deployment, job, indexOrID string, *LogOptions) (*Task, error)` |
 | `VMs()` | `VMsClient` | `List(ctx, deployment string) ([]VM, error)` |
 | | | `ListDetailed(ctx, deployment string) (*Task, error)` |
