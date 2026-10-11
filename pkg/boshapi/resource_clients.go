@@ -119,8 +119,11 @@ type TasksClient interface {
 	// every task that matches it, in one request. The director answers 204
 	// whether or not any task matched, and it skips a task that has left a
 	// cancellable state in the meantime, so the call reports no count. Cancel
-	// targets one task by ID instead. A nil request, or one with no States,
-	// selects queued tasks only. States may hold only "queued" and
+	// targets one task by ID instead. A nil request, or one that sets no
+	// States, no Types, and no Deployment, returns ErrCancelSelectorRequired
+	// before anything is sent, because the director would cancel every queued
+	// task of every deployment. Pass States: []string{"queued"} to do that
+	// on purpose. States may hold only "queued" and
 	// "processing", and the director answers 400 for any other state. Any
 	// 3xx answer is returned as a *RedirectError, because only a 2xx confirms
 	// the cancel. The route needs the director admin scope.

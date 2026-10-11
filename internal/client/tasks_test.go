@@ -800,14 +800,42 @@ func TestCancelMatchingPostsTheSelectorAsJSON(t *testing.T) {
 	assert.JSONEq(t, `{"states":["queued","processing"],"types":["update_deployment"],"deployment":"cf"}`, gotBody)
 }
 
-func TestCancelMatchingWithNilRequestSendsAnEmptyObject(t *testing.T) {
+func TestCancelMatchingRefusesARequestThatSelectsNothing(t *testing.T) {
+	t.Parallel()
+
+	requests := map[string]*boshapi.CancelTasksRequest{
+		"nil":          nil,
+		"zero":         {},
+		"empty fields": {States: []string{}, Types: []string{}},
+	}
+
+	for name, request := range requests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var posts atomic.Int32
+
+			handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				posts.Add(1)
+				writer.WriteHeader(http.StatusNoContent)
+			})
+
+			client, cleanup := setupTestClient(t, handler)
+			defer cleanup()
+
+			err := client.Tasks().CancelMatching(context.Background(), request)
+			require.ErrorIs(t, err, boshapi.ErrCancelSelectorRequired)
+			assert.EqualValues(t, 0, posts.Load())
+		})
+	}
+}
+
+func TestCancelMatchingSendsQueuedWhenTheCallerAsksForIt(t *testing.T) {
 	t.Parallel()
 
 	var gotBody string
 
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
-
 		raw, err := io.ReadAll(req.Body)
 		assert.NoError(t, err)
 
@@ -819,8 +847,34 @@ func TestCancelMatchingWithNilRequestSendsAnEmptyObject(t *testing.T) {
 	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
-	require.NoError(t, client.Tasks().CancelMatching(context.Background(), nil))
-	assert.JSONEq(t, `{}`, gotBody)
+	require.NoError(t, client.Tasks().CancelMatching(context.Background(), &boshapi.CancelTasksRequest{States: []string{"queued"}}))
+	assert.JSONEq(t, `{"states":["queued"]}`, gotBody)
+}
+
+func TestCancelMatchingAcceptsADeploymentAloneOrTypesAlone(t *testing.T) {
+	t.Parallel()
+
+	for body, request := range map[string]*boshapi.CancelTasksRequest{
+		`{"deployment":"cf"}`:      {Deployment: "cf"},
+		`{"types":["run_errand"]}`: {Types: []string{"run_errand"}},
+	} {
+		var gotBody string
+
+		handler := http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			raw, err := io.ReadAll(req.Body)
+			assert.NoError(t, err)
+
+			gotBody = string(raw)
+
+			writer.WriteHeader(http.StatusNoContent)
+		})
+
+		client, cleanup := setupTestClient(t, handler)
+
+		require.NoError(t, client.Tasks().CancelMatching(context.Background(), request))
+		assert.JSONEq(t, body, gotBody)
+		cleanup()
+	}
 }
 
 func TestCancelMatchingTreatsOnlyA2xxAsAccepted(t *testing.T) {
@@ -834,7 +888,7 @@ func TestCancelMatchingTreatsOnlyA2xxAsAccepted(t *testing.T) {
 	client, cleanup := setupTestClient(t, handler)
 	defer cleanup()
 
-	err := client.Tasks().CancelMatching(context.Background(), nil)
+	err := client.Tasks().CancelMatching(context.Background(), &boshapi.CancelTasksRequest{States: []string{"queued"}})
 	require.Error(t, err)
 
 	var redirectErr *boshapi.RedirectError

@@ -381,6 +381,10 @@ var (
 	// an empty release name, job name, or fingerprint, before any request is
 	// sent.
 	ErrJobSelectorRequired = errors.New("release name, job name, and fingerprint are required")
+	// ErrCancelSelectorRequired is returned when Tasks().CancelMatching is
+	// called with a nil request, or one that sets no States, no Types, and no
+	// Deployment, before any request is sent.
+	ErrCancelSelectorRequired = errors.New("cancel request must select by state, type, or deployment")
 	// ErrUploadFileInvalid is returned when Releases().UploadFile or
 	// Stemcells().UploadFile is called without options, without a reader, or
 	// with a size that is not above zero, before any request is sent.
