@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -183,6 +184,96 @@ func TestClient_RefusesAnEmptyOrDotPathSegment(t *testing.T) {
 
 			return err
 		},
+		"DynamicDisks.Attach": func(c *Client, s string) error {
+			_, err := c.DynamicDisks().Attach(ctx, s, &boshapi.AttachDynamicDiskRequest{InstanceID: "abc"})
+
+			return err
+		},
+		"DynamicDisks.Detach": func(c *Client, s string) error {
+			_, err := c.DynamicDisks().Detach(ctx, s)
+
+			return err
+		},
+		"Snapshots.ListForInstance": func(c *Client, s string) error {
+			_, err := c.Snapshots().ListForInstance(ctx, "cf", s, 0)
+
+			return err
+		},
+		"Snapshots.ListForInstance deployment": func(c *Client, s string) error {
+			_, err := c.Snapshots().ListForInstance(ctx, s, "web", 0)
+
+			return err
+		},
+		"Snapshots.Create": func(c *Client, s string) error {
+			_, err := c.Snapshots().Create(ctx, s)
+
+			return err
+		},
+		"Snapshots.CreateForInstance deployment": func(c *Client, s string) error {
+			_, err := c.Snapshots().CreateForInstance(ctx, s, "web", "0")
+
+			return err
+		},
+		"Snapshots.CreateForInstance job": func(c *Client, s string) error {
+			_, err := c.Snapshots().CreateForInstance(ctx, "cf", s, "0")
+
+			return err
+		},
+		"Snapshots.CreateForInstance index": func(c *Client, s string) error {
+			_, err := c.Snapshots().CreateForInstance(ctx, "cf", "web", s)
+
+			return err
+		},
+		"Snapshots.DeleteAll": func(c *Client, s string) error {
+			_, err := c.Snapshots().DeleteAll(ctx, s)
+
+			return err
+		},
+		"Instances.StopInstance deployment": func(c *Client, s string) error {
+			_, err := c.Instances().StopInstance(ctx, s, "web", "0", nil)
+
+			return err
+		},
+		"Instances.StopInstance group": func(c *Client, s string) error {
+			_, err := c.Instances().StopInstance(ctx, "cf", s, "0", nil)
+
+			return err
+		},
+		"Instances.StopInstance index": func(c *Client, s string) error {
+			_, err := c.Instances().StopInstance(ctx, "cf", "web", s, nil)
+
+			return err
+		},
+		"Instances.StartInstance": func(c *Client, s string) error {
+			_, err := c.Instances().StartInstance(ctx, s, "web", "0")
+
+			return err
+		},
+		"Instances.RestartInstance": func(c *Client, s string) error {
+			_, err := c.Instances().RestartInstance(ctx, s, "web", "0", nil)
+
+			return err
+		},
+		"Instances.RecreateInstance": func(c *Client, s string) error {
+			_, err := c.Instances().RecreateInstance(ctx, s, "web", "0", nil)
+
+			return err
+		},
+		"VMs.ListDetailed": func(c *Client, s string) error {
+			_, err := c.VMs().ListDetailed(ctx, s)
+
+			return err
+		},
+		"CloudCheck.ResolveProblems": func(c *Client, s string) error {
+			_, err := c.CloudCheck().ResolveProblems(ctx, s, &boshapi.ResolveProblemsRequest{Resolutions: map[string]*string{"1": nil}})
+
+			return err
+		},
+		"CloudCheck.ScanAndFix": func(c *Client, s string) error {
+			_, err := c.CloudCheck().ScanAndFix(ctx, s, &boshapi.ScanAndFixRequest{})
+
+			return err
+		},
 	}
 
 	for name, call := range calls {
@@ -201,7 +292,7 @@ func TestClient_RefusesAnEmptyOrDotPathSegment(t *testing.T) {
 				want = boshapi.ErrAttachDiskOptionsInvalid // its own guard answers first
 			}
 
-			if name == "DynamicDisks.Delete" && segment == "" {
+			if segment == "" && strings.HasPrefix(name, "DynamicDisks.") {
 				want = boshapi.ErrDiskNameRequired // its own guard answers first
 			}
 
