@@ -538,7 +538,7 @@ func TestInstancesClient_FetchLogsDefaultsTheTypeToJob(t *testing.T) {
 func TestInstancesClient_FetchLogsRejectsAFilterTheDirectorWouldSplit(t *testing.T) {
 	t.Parallel()
 
-	for _, filter := range []string{"my logs/*.log", "a.log,b.log", "a.log\n", "\ttab.log", " lead.log"} {
+	for _, filter := range []string{"my logs/*.log", "a.log,b.log", "a.log\n", "\ttab.log", " lead.log", "a\r.log", "a\f.log", "a\v.log"} {
 		var requests atomic.Int32
 
 		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
