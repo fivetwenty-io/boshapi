@@ -198,6 +198,20 @@ func TestIsOutcomeUnknownForAGatewayAnswerToAMutation(t *testing.T) {
 	}
 }
 
+func TestDiffErrorUnwrapsToItsAPIErrorOnlyWhenThereIsOne(t *testing.T) {
+	t.Parallel()
+
+	api := &boshapi.APIError{StatusCode: http.StatusBadRequest, Method: http.MethodPost, Path: "/configs/diff"}
+	from400 := &boshapi.DiffError{Target: "config", Message: "boom", Cause: api}
+	from200 := &boshapi.DiffError{Target: "config", Message: "boom"}
+
+	assert.Same(t, api, errors.Unwrap(from400))
+	assert.NoError(t, errors.Unwrap(from200))
+
+	var found *boshapi.APIError
+	assert.False(t, errors.As(from200, &found))
+}
+
 func TestTransportErrorUnwrapsToItsCause(t *testing.T) {
 	t.Parallel()
 

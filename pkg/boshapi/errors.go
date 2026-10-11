@@ -538,6 +538,21 @@ type DiffError struct {
 	Target string
 	// Message is the whole text the director sent, backtrace included.
 	Message string
+	// Cause is the APIError the director's HTTP 400 answer became, and it is
+	// nil when the director answered a failed diff with HTTP 200. Unwrap
+	// returns it, so errors.As finds the APIError.
+	Cause *APIError
+}
+
+// Unwrap returns the APIError behind the error, or nil when the director
+// answered with HTTP 200, so errors.As(err, &apiErr) keeps working for a
+// caller that tested a config diff for an APIError.
+func (e *DiffError) Unwrap() error {
+	if e.Cause == nil {
+		return nil
+	}
+
+	return e.Cause
 }
 
 // Error implements the error interface. It gives the first line of the

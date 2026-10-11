@@ -952,6 +952,28 @@ func TestConfigDiffsReturnADiffErrorForTheDirectors400(t *testing.T) {
 	}
 }
 
+// A DiffError from the 400 form unwraps to the APIError it came from, so a
+// caller that tested a config diff for an APIError before keeps matching.
+func TestConfigDiffErrorUnwrapsToTheAPIErrorOfTheDirectors400(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"diff":[],"error":"Unable to diff config content: boom"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+
+	var diffErr *boshapi.DiffError
+	require.ErrorAs(t, err, &diffErr)
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+}
+
 func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutADiffMessage(t *testing.T) {
 	t.Parallel()
 

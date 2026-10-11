@@ -321,7 +321,7 @@ func diffFailure(label string, err error) error {
 		}
 
 		if json.Unmarshal([]byte(apiErr.Description), &body) == nil && body.Error != "" {
-			return &boshapi.DiffError{Target: label, Message: body.Error}
+			return &boshapi.DiffError{Target: label, Message: body.Error, Cause: apiErr}
 		}
 	}
 
