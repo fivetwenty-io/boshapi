@@ -73,7 +73,7 @@ func (c StemcellUploadCheck) MarshalJSON() ([]byte, error) {
 
 	data, err := json.Marshal(struct {
 		Stemcell stemcell `json:"stemcell"`
-	}{Stemcell: stemcell{Name: c.Name, Version: c.Version}})
+	}{Stemcell: stemcell(c)})
 	if err != nil {
 		return nil, fmt.Errorf("encoding stemcell upload check: %w", err)
 	}
