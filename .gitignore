@@ -4,3 +4,4 @@ coverage.out
 coverage.html
 test.cov
 /artifacts/
+/examples/*/example
