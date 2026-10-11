@@ -227,6 +227,41 @@ func TestCleanupClient_DryRun(t *testing.T) {
 	assert.Equal(t, []string{"dns-1"}, result.DNSBlobs)
 }
 
+func TestCleanupClient_DryRun_SendsOptionsInQuery(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, "/cleanup/dryrun", req.URL.Path)
+		assert.Equal(t, "true", req.URL.Query().Get("remove_all"))
+		assert.Equal(t, "true", req.URL.Query().Get("keep_orphaned_disks"))
+
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{}`))
+	})
+	defer cleanup()
+
+	_, err := client.Cleanup().DryRun(context.Background(), &boshapi.CleanupDryRunOptions{
+		RemoveAll:         true,
+		KeepOrphanedDisks: true,
+	})
+	require.NoError(t, err)
+}
+
+func TestCleanupClient_DryRun_OmitsUnsetOptions(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Empty(t, req.URL.RawQuery)
+
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{}`))
+	})
+	defer cleanup()
+
+	_, err := client.Cleanup().DryRun(context.Background(), &boshapi.CleanupDryRunOptions{})
+	require.NoError(t, err)
+}
+
 func TestPackagesClient_MatchPackages(t *testing.T) {
 	t.Parallel()
 

@@ -83,6 +83,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Networks().ListOrphaned` now sends `GET /networks?orphaned=true`. Before, it sent `GET /networks` with no query, and the director answers 500 `listing active networks is not implemented` unless the `orphaned` parameter is set.
 
+- `Cleanup().DryRun` now sends `keep_orphaned_disks=true` when the new `CleanupDryRunOptions.KeepOrphanedDisks` is set, so the preview leaves orphaned disks out as a cleanup that keeps them would. Before, the options had no such field, so a caller could not preview a cleanup that keeps its disks and was shown every orphaned disk.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

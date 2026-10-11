@@ -172,6 +172,10 @@ func (c *cleanupClient) DryRun(ctx context.Context, opts *boshapi.CleanupDryRunO
 		query.Set("remove_all", "true")
 	}
 
+	if opts != nil && opts.KeepOrphanedDisks {
+		query.Set("keep_orphaned_disks", "true")
+	}
+
 	resp, err := c.httpClient.Get(ctx, "/cleanup/dryrun", query)
 	if err != nil {
 		return nil, fmt.Errorf("cleanup dry run: %w", err)

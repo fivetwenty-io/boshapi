@@ -13,9 +13,14 @@ type CleanupConfig struct {
 	KeepOrphanedNetworks bool `json:"keep_orphaned_networks,omitempty"`
 }
 
-// CleanupDryRunOptions represents options for cleanup dry run.
+// CleanupDryRunOptions represents options for cleanup dry run. The director
+// reads both as query parameters.
 type CleanupDryRunOptions struct {
 	RemoveAll bool `json:"remove_all"`
+
+	// KeepOrphanedDisks leaves orphaned disks out of the preview, as a
+	// cleanup that keeps them would.
+	KeepOrphanedDisks bool `json:"keep_orphaned_disks,omitempty"`
 }
 
 // CleanupDryRunResult lists what a cleanup would remove. The director sends
