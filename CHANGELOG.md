@@ -25,6 +25,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Releases().GetJob` reads one release job, with its spec, from `GET /jobs`, which matches the job by release name, job name, and fingerprint. It unwraps the one-element list the director answers with into a `ReleaseJobDetail`, whose `Spec` is the parsed job spec. A 404 returns a `*ReleaseJobNotFoundError`, and an empty argument returns `ErrJobSelectorRequired` before anything is sent.
 
+- `Problem.InstanceGroup` holds the instance group a problem belongs to, which the director lists as `instance_group`. It is the key `ResolveProblemsRequest.MaxInFlightOverrides` uses, and it is empty for a problem that belongs to no group.
+
 ### Breaking
 
 - `AttachDiskOptions.DiskProperties` is now a `string`, such as `"copy"`, and the struct no longer carries JSON tags because nothing is sent as a body. Before, it was a `map[string]interface{}`, but the director reads `disk_properties` as a string that defaults to empty.

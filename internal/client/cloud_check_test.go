@@ -66,6 +66,25 @@ func TestCloudCheckClient_ListProblems(t *testing.T) {
 	assert.Equal(t, "recreate_vm", problems[0].Resolutions[0].Plan)
 }
 
+func TestCloudCheckClient_ListProblemsDecodesTheInstanceGroup(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `[{"id":7,"type":"unresponsive_agent","data":{},`+
+			`"description":"web/0 (abc) is not responding","instance_group":"web",`+
+			`"resolutions":[{"name":"ignore","plan":"Skip for now"}]},`+
+			`{"id":8,"type":"missing_disk","data":{},"description":"disk is gone","instance_group":null,"resolutions":[]}]`)
+	})
+	defer cleanup()
+
+	problems, err := client.CloudCheck().ListProblems(context.Background(), "cf")
+	require.NoError(t, err)
+	require.Len(t, problems, 2)
+	assert.Equal(t, "web", problems[0].InstanceGroup)
+	assert.Empty(t, problems[1].InstanceGroup)
+}
+
 func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 	t.Parallel()
 

@@ -2,11 +2,15 @@ package boshapi
 
 // Problem represents a cloud consistency check problem.
 type Problem struct {
-	ID          int                    `json:"id"`
-	Type        string                 `json:"type"`
-	Description string                 `json:"description"`
-	Data        map[string]interface{} `json:"data,omitempty"`
-	Resolutions []Resolution           `json:"resolutions"`
+	ID          int    `json:"id"`
+	Type        string `json:"type"`
+	Description string `json:"description"`
+	// InstanceGroup is the name of the instance group the problem belongs
+	// to, which is the key MaxInFlightOverrides uses. It is empty for a
+	// problem that belongs to no instance group.
+	InstanceGroup string                 `json:"instance_group"`
+	Data          map[string]interface{} `json:"data,omitempty"`
+	Resolutions   []Resolution           `json:"resolutions"`
 }
 
 // Resolution represents a possible resolution for a problem.
