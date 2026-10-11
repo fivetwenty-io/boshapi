@@ -182,3 +182,59 @@ func TestEventsClient_CreateWithoutATimestampSendsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, body, "timestamp")
 }
+
+func TestEventsClient_CreateAlwaysSendsTheObjectName(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeString(t, writer, "{}")
+	})
+	defer cleanup()
+
+	err := client.Events().Create(context.Background(), &boshapi.CreateEventRequest{
+		Action:     eventActionCreate,
+		ObjectType: testObjectTypeDeployment,
+	})
+	require.NoError(t, err)
+	assert.Contains(t, body, "object_name")
+	assert.Equal(t, "", body["object_name"])
+}
+
+func TestEventsClient_CreateSendsOnlyTheFieldsTheDirectorReads(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+
+		writeString(t, writer, "{}")
+	})
+	defer cleanup()
+
+	err := client.Events().Create(context.Background(), &boshapi.CreateEventRequest{
+		Timestamp:      1234567890,
+		Action:         eventActionCreate,
+		ObjectType:     testObjectTypeDeployment,
+		ObjectName:     "cf",
+		DeploymentName: "cf",
+		Instance:       "web/0",
+		Context:        map[string]interface{}{"reason": "test"},
+		Error:          "boom",
+	})
+	require.NoError(t, err)
+
+	keys := make([]string, 0, len(body))
+	for key := range body {
+		keys = append(keys, key)
+	}
+
+	assert.ElementsMatch(t, []string{
+		"timestamp", "action", "object_type", "object_name",
+		"deployment", "instance", "context", "error",
+	}, keys)
+}
