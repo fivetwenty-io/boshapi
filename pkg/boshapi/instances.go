@@ -2,21 +2,24 @@ package boshapi
 
 // Instance represents a BOSH deployment instance.
 type Instance struct {
-	AgentID     string    `json:"agent_id"`
-	CID         string    `json:"cid"`
-	Job         string    `json:"job"`
-	Index       int       `json:"index"`
-	ID          string    `json:"id"`
-	AZ          string    `json:"az"`
-	IPs         []string  `json:"ips"`
-	VMType      string    `json:"vm_type"`
-	VMCreatedAt string    `json:"vm_created_at"`
-	DiskCIDs    []string  `json:"disk_cids"`
-	State       string    `json:"state"`
-	Bootstrap   bool      `json:"bootstrap"`
-	Ignore      bool      `json:"ignore"`
-	Processes   []Process `json:"processes,omitempty"`
-	Vitals      *Vitals   `json:"vitals,omitempty"`
+	AgentID     string   `json:"agent_id"`
+	CID         string   `json:"cid"`
+	Job         string   `json:"job"`
+	Index       int      `json:"index"`
+	ID          string   `json:"id"`
+	AZ          string   `json:"az"`
+	IPs         []string `json:"ips"`
+	VMType      string   `json:"vm_type"`
+	VMCreatedAt string   `json:"vm_created_at"`
+	DiskCIDs    []string `json:"disk_cids"`
+	State       string   `json:"state"`
+	Bootstrap   bool     `json:"bootstrap"`
+	Ignore      bool     `json:"ignore"`
+	// ExpectsVM is true when the director expects the instance to have a VM,
+	// which tells an instance that needs none from one whose VM is missing.
+	ExpectsVM bool      `json:"expects_vm"`
+	Processes []Process `json:"processes,omitempty"`
+	Vitals    *Vitals   `json:"vitals,omitempty"`
 }
 
 // InstanceSummary is the short record that GET

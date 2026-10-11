@@ -29,6 +29,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Problem.InstanceGroup` holds the instance group a problem belongs to, which the director lists as `instance_group`. It is the key `ResolveProblemsRequest.MaxInFlightOverrides` uses, and it is empty for a problem that belongs to no group.
 
+- `Instance.ExpectsVM` holds the director's `expects_vm` for each instance of the listing, so a caller can tell an instance that expects no VM from one whose VM is missing.
+
 ### Breaking
 
 - `ErrandResult.ExitCode` is now an `*int`. A nil value means the director reported no exit code, because the `exit_code` key was missing or null, and callers must stop reading 0 as success when the code is missing. Before, it was an `int`, so a missing or null code decoded as 0, which looks like a passing errand.

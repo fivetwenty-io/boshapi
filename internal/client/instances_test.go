@@ -728,3 +728,21 @@ func TestInstancesClient_Get_MissingDeploymentIsAPIError(t *testing.T) {
 	assert.Equal(t, boshapi.ErrorCodeDeploymentNotFound, apiErr.Code)
 	assert.True(t, boshapi.IsNotFound(err))
 }
+
+// The director adds expects_vm to each instance of the listing, so a caller can
+// tell an instance that expects no VM from one whose VM is missing.
+func TestInstancesClient_ListDecodesExpectsVM(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`[{"job":"web","index":0,"expects_vm":true},{"job":"errand","index":0,"expects_vm":false}]`))
+	})
+	defer cleanup()
+
+	instances, err := client.Instances().List(context.Background(), "cf")
+	require.NoError(t, err)
+	require.Len(t, instances, 2)
+	assert.True(t, instances[0].ExpectsVM)
+	assert.False(t, instances[1].ExpectsVM)
+}
