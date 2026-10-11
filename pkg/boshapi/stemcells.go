@@ -1,5 +1,10 @@
 package boshapi
 
+import (
+	"encoding/json"
+	"fmt"
+)
+
 // Stemcell represents a BOSH stemcell.
 type Stemcell struct {
 	Name            string               `json:"name"`
@@ -32,9 +37,29 @@ type DeleteStemcellOptions struct {
 }
 
 // StemcellUploadCheck represents the request body for stemcell upload check.
+// It encodes as {"stemcell": {"name": ..., "version": ...}}, the only shape
+// the director accepts.
 type StemcellUploadCheck struct {
-	Name    string `json:"stemcell_name"`
-	Version string `json:"stemcell_version"`
+	Name    string
+	Version string
+}
+
+// MarshalJSON encodes the check with the name and version nested in a
+// stemcell object.
+func (c StemcellUploadCheck) MarshalJSON() ([]byte, error) {
+	type stemcell struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+
+	data, err := json.Marshal(struct {
+		Stemcell stemcell `json:"stemcell"`
+	}{Stemcell: stemcell{Name: c.Name, Version: c.Version}})
+	if err != nil {
+		return nil, fmt.Errorf("encoding stemcell upload check: %w", err)
+	}
+
+	return data, nil
 }
 
 // StemcellUploadNeeded represents the response for stemcell upload check.

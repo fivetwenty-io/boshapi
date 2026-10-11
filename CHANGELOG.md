@@ -61,6 +61,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Stemcells().Upload` now sends `fix=true` as a query parameter and keeps `location` and `sha1` in the JSON body. Before, it put `fix` in the body, but the director reads it only from the query, so the option was silently ignored.
 
+- `StemcellUploads().CheckUploadNeeded` now sends `{"stemcell": {"name": ..., "version": ...}}`, and `StemcellUploadCheck` encodes itself in that shape. Before, it sent `stemcell_name` and `stemcell_version` at the top level, which the director rejects as a missing `stemcell` field, so the call always failed with a 400.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

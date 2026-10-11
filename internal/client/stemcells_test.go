@@ -134,9 +134,21 @@ func TestStemcellsClient_Delete(t *testing.T) {
 func TestStemcellUploadsClient_CheckUploadNeeded(t *testing.T) {
 	t.Parallel()
 
+	var gotBody map[string]any
+
+	// The director requires the name and version inside a stemcell object
+	// and answers 400 for any other shape.
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Equal(t, "/stemcell_uploads", req.URL.Path)
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
+
+		stemcell, ok := gotBody["stemcell"].(map[string]any)
+		if !ok || stemcell["name"] == nil || stemcell["version"] == nil {
+			writer.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
 
 		writer.Header().Set("Content-Type", "application/json")
 		writeJSON(t, writer, boshapi.StemcellUploadNeeded{
@@ -153,4 +165,10 @@ func TestStemcellUploadsClient_CheckUploadNeeded(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, needed)
+	assert.Equal(t, map[string]any{
+		"stemcell": map[string]any{
+			"name":    "bosh-warden-boshlite-ubuntu-jammy-go_agent",
+			"version": "1.100",
+		},
+	}, gotBody)
 }
