@@ -974,6 +974,67 @@ func TestConfigDiffErrorUnwrapsToTheAPIErrorOfTheDirectors400(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
 }
 
+// The director builds the message from the inspected content, so a long
+// config can make it pass the 1 KiB that an APIError keeps of other bodies.
+// The message still comes back whole as a DiffError, up to 64 KiB.
+func TestConfigDiffErrorKeepsALongDirectorMessage(t *testing.T) {
+	t.Parallel()
+
+	long := "Unable to diff config content: " + strings.Repeat("x", 1500)
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"diff":[],"error":"`+long+`"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+
+	var diffErr *boshapi.DiffError
+	require.ErrorAs(t, err, &diffErr)
+	assert.Equal(t, long, diffErr.Message)
+}
+
+// An answer past the 64 KiB bound is cut, so it no longer parses and the
+// caller gets the APIError with the start of the text.
+func TestConfigDiffKeepsAnAPIErrorForAnAnswerPastTheBound(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, `{"diff":[],"error":"`+strings.Repeat("x", 70*1024)+`"}`)
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+
+	var diffErr *boshapi.DiffError
+	assert.False(t, errors.As(err, &diffErr))
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+	assert.Contains(t, apiErr.Description, "(truncated)")
+}
+
+func TestConfigDiffCutsALongAnswerThatIsNotJSONAtOneKiB(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadRequest)
+		writeString(t, writer, "<html>"+strings.Repeat("x", 5000)+"</html>")
+	})
+	defer cleanup()
+
+	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
+
+	var apiErr *boshapi.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Less(t, len(apiErr.Description), 1100)
+}
+
 func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutADiffMessage(t *testing.T) {
 	t.Parallel()
 

@@ -24,7 +24,8 @@ type APIError struct {
 	Code int `json:"code" yaml:"code"`
 	// Description is the director's description. When the body was not the
 	// director's JSON error shape, it holds the body, trimmed and cut to
-	// 1 KiB. A body that was cut ends in "…(truncated)".
+	// 1 KiB, or 64 KiB for the JSON body of a diff route. A body that was cut
+	// ends in "…(truncated)".
 	Description string `json:"description" yaml:"description"`
 	// Mutation is true when the request was not safe to resend: a POST,
 	// PUT, PATCH, or DELETE, or a GET that starts a director task.

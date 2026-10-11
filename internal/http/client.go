@@ -743,6 +743,12 @@ func (c *Client) buildURL(path string, query url.Values) (string, error) {
 // an HTML page.
 const maxErrorDescription = 1024
 
+// maxDiffErrorDescription is the most of a JSON error body that an APIError
+// keeps for a diff route. The director sends {"diff":[],"error":"..."} with
+// text built from the content it failed to diff, which can pass
+// maxErrorDescription, and the caller reads that text from the body.
+const maxDiffErrorDescription = 64 * 1024
+
 // truncationMarker ends a description that was cut to maxErrorDescription
 // bytes, so a reader can tell the page was longer.
 const truncationMarker = "…(truncated)"
@@ -782,8 +788,13 @@ func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *bosh
 	}
 
 	text := sent.hide(strings.TrimSpace(string(respBody)))
-	if len(text) > maxErrorDescription {
-		text = strings.ToValidUTF8(text[:maxErrorDescription], "") + truncationMarker
+	limit := maxErrorDescription
+	if strings.HasSuffix(req.Path, "/diff") && strings.HasPrefix(text, "{") {
+		limit = maxDiffErrorDescription
+	}
+
+	if len(text) > limit {
+		text = strings.ToValidUTF8(text[:limit], "") + truncationMarker
 	}
 
 	apiErr.Description = text
