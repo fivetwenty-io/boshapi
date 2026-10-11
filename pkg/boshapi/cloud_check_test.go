@@ -1,28 +1,25 @@
 package boshapi_test
 
 import (
-	"reflect"
+	"encoding/json"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// TestScanAndFixTypesCarryNoJSONTags checks that ScanAndFixRequest and
-// ScanAndFixJob have no JSON tags, since ScanAndFix builds the jobs object
-// itself and nothing encodes the structs, so a tag would suggest a wire format
-// that is never sent.
-func TestScanAndFixTypesCarryNoJSONTags(t *testing.T) {
+// ScanAndFix builds the jobs object itself, so nothing should encode
+// ScanAndFixRequest or ScanAndFixJob into the director's format. A caller who
+// encodes them anyway gets the Go field names. If a JSON tag came back, the
+// output would use its lowercase name and look like a wire format that is
+// never sent.
+func TestScanAndFixTypesEncodeWithTheirGoFieldNames(t *testing.T) {
 	t.Parallel()
 
-	for _, structType := range []reflect.Type{
-		reflect.TypeOf(boshapi.ScanAndFixRequest{}),
-		reflect.TypeOf(boshapi.ScanAndFixJob{}),
-	} {
-		for i := range structType.NumField() {
-			field := structType.Field(i)
-
-			assert.Empty(t, field.Tag.Get("json"), "%s.%s must carry no json tag", structType.Name(), field.Name)
-		}
-	}
+	encoded, err := json.Marshal(boshapi.ScanAndFixRequest{
+		Jobs: []boshapi.ScanAndFixJob{{Name: "web", Instances: []string{"0"}}},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"Jobs":[{"Name":"web","Instances":["0"]}]}`, string(encoded))
 }
