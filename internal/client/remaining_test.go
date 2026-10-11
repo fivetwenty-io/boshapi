@@ -284,6 +284,44 @@ func TestPackagesClient_MatchPackages(t *testing.T) {
 	assert.Equal(t, "pkg2", matches[1])
 }
 
+func TestPackagesClient_MatchCompiledPackages(t *testing.T) {
+	t.Parallel()
+
+	const manifest = "- name: pkg1\n  fingerprint: fp1\n  sha1: s1\n  stemcell: ubuntu-noble/1.100\n"
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/packages/matches_compiled", req.URL.Path)
+		assert.Equal(t, "text/yaml", req.Header.Get("Content-Type"))
+
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
+		assert.Equal(t, manifest, string(body))
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, []string{"fp1", "fp3"})
+	})
+	defer cleanup()
+
+	matches, err := client.Packages().MatchCompiledPackages(context.Background(), manifest)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp1", "fp3"}, matches)
+}
+
+func TestPackagesClient_MatchCompiledPackages_RejectsAnAnswerThatIsNotAList(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writeString(t, writer, `{"matches":["fp1"]}`)
+	})
+	defer cleanup()
+
+	_, err := client.Packages().MatchCompiledPackages(context.Background(), "[]")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "parsing compiled package matches")
+}
+
 func TestVariablesClient_List(t *testing.T) {
 	t.Parallel()
 
