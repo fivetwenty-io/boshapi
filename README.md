@@ -710,7 +710,7 @@ for _, p := range problems {
 resolutions := make(map[string]string)
 for _, p := range problems {
 	if len(p.Resolutions) > 0 {
-		resolutions[fmt.Sprintf("%d", p.ID)] = p.Resolutions[0].Plan
+		resolutions[fmt.Sprintf("%d", p.ID)] = p.Resolutions[0].Name
 	}
 }
 

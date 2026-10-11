@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -45,8 +46,8 @@ func TestCloudCheckClient_ListProblems(t *testing.T) {
 				Description: "VM is unresponsive",
 				Resolutions: []boshapi.Resolution{
 					{
-						Name: "Recreate VM",
-						Plan: "recreate_vm",
+						Name: "recreate_vm",
+						Plan: "Recreate VM",
 					},
 				},
 			},
@@ -62,8 +63,8 @@ func TestCloudCheckClient_ListProblems(t *testing.T) {
 	assert.Equal(t, "unresponsive_agent", problems[0].Type)
 	assert.Equal(t, "VM is unresponsive", problems[0].Description)
 	require.Len(t, problems[0].Resolutions, 1)
-	assert.Equal(t, "Recreate VM", problems[0].Resolutions[0].Name)
-	assert.Equal(t, "recreate_vm", problems[0].Resolutions[0].Plan)
+	assert.Equal(t, "recreate_vm", problems[0].Resolutions[0].Name)
+	assert.Equal(t, "Recreate VM", problems[0].Resolutions[0].Plan)
 }
 
 func TestCloudCheckClient_ListProblemsDecodesTheInstanceGroup(t *testing.T) {
@@ -103,6 +104,41 @@ func TestCloudCheckClient_ResolveProblems(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 102, task.ID)
 	assert.Equal(t, taskStateQueued, task.State)
+}
+
+// The director looks a resolution up by its name, such as "recreate_vm", and
+// lists the display text as the plan, so a caller answers with the name of a
+// listed resolution.
+func TestCloudCheckClient_ResolveWithTheNameOfAListedResolution(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			writer.Header().Set("Content-Type", "application/json")
+			writeString(t, writer, `[{"id":3,"type":"unresponsive_agent","data":{},"description":"d",`+
+				`"instance_group":"web","resolutions":[{"name":"recreate_vm","plan":"Recreate VM"}]}]`)
+
+			return
+		}
+
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		writeTaskRedirect(writer, 120)
+	})
+	defer cleanup()
+
+	problems, err := client.CloudCheck().ListProblems(context.Background(), "cf")
+	require.NoError(t, err)
+
+	answers := map[string]string{}
+	for _, problem := range problems {
+		answers[strconv.Itoa(problem.ID)] = problem.Resolutions[0].Name
+	}
+
+	_, err = client.CloudCheck().ResolveProblems(context.Background(), "cf", &boshapi.ResolveProblemsRequest{Resolutions: answers})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"resolutions": map[string]any{"3": "recreate_vm"}}, body)
 }
 
 func TestCloudCheckClient_ResolveProblemsSendsMaxInFlightOverrides(t *testing.T) {

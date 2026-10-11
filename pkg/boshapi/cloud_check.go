@@ -15,7 +15,12 @@ type Problem struct {
 
 // Resolution represents a possible resolution for a problem.
 type Resolution struct {
+	// Name is the key the director looks the resolution up by, such as
+	// "recreate_vm" or "ignore". ResolveProblemsRequest.Resolutions must
+	// carry it.
 	Name string `json:"name"`
+	// Plan is the text that describes what the resolution does, such as
+	// "Recreate VM". The director does not accept it as an answer.
 	Plan string `json:"plan"`
 }
 
