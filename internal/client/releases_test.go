@@ -583,3 +583,20 @@ func TestReleasesClient_UploadRefusesMissingLocation(t *testing.T) {
 
 	assert.Zero(t, requests.Load(), "the director queues a task that fails later, so nothing may be sent")
 }
+
+func TestReleasesClient_ExportReleaseRejectsANilRequestBeforeSending(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		writeTaskRedirect(writer, 204)
+	})
+	defer cleanup()
+
+	task, err := client.Releases().ExportRelease(context.Background(), nil)
+	require.ErrorIs(t, err, boshapi.ErrExportRequestRequired)
+	assert.Nil(t, task)
+	assert.EqualValues(t, 0, requests.Load())
+}

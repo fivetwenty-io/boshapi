@@ -31,6 +31,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Instance.ExpectsVM` holds the director's `expects_vm` for each instance of the listing, so a caller can tell an instance that expects no VM from one whose VM is missing.
 
+- `ErrExportRequestRequired` is returned by `Releases().ExportRelease` for a nil request, before anything is sent. Before, a nil request went out as the JSON `null` and the director failed on it.
+
 ### Breaking
 
 - `ErrandResult.ExitCode` is now an `*int`. A nil value means the director reported no exit code, because the `exit_code` key was missing or null, and callers must stop reading 0 as success when the code is missing. Before, it was an `int`, so a missing or null code decoded as 0, which looks like a passing errand.
@@ -142,6 +144,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
 
 - `EventListOptions.AfterTime` is now sent as `after_time` when `After` is empty. Before, the field was never read, so a caller who set it got an unfiltered event list with no error. `After` wins when both are set, and `AfterTime` is marked deprecated in favour of `After`.
+
+- `Cleanup().Cleanup` now treats a nil request as the zero `CleanupRequest`, which is `remove_all` false. Before, it sent the JSON `null`, and the director read its options from nothing.
 
 ### Behaviour changes
 

@@ -199,6 +199,10 @@ func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.
 }
 
 func (c *releasesClient) ExportRelease(ctx context.Context, req *boshapi.ExportReleaseRequest) (*boshapi.Task, error) {
+	if req == nil {
+		return nil, boshapi.ErrExportRequestRequired
+	}
+
 	resp, err := c.httpClient.Post(ctx, "/releases/export", req)
 	if err != nil {
 		return nil, fmt.Errorf("exporting release: %w", err)

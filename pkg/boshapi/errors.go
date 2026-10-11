@@ -445,6 +445,10 @@ var (
 	// tarball from the request body and queues a task that fails when it is
 	// missing. To upload a tarball from disk, use UploadFile.
 	ErrUploadLocationRequired = errors.New("upload needs the URL of a tarball")
+	// ErrExportRequestRequired is returned when ExportRelease is called with a
+	// nil request, before anything is sent. The director reads the release and
+	// stemcell from the request body and has nothing to export without them.
+	ErrExportRequestRequired = errors.New("export release request is required")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

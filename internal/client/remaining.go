@@ -152,6 +152,10 @@ func NewCleanupClient(httpClient *http.Client) boshapi.CleanupClient {
 }
 
 func (c *cleanupClient) Cleanup(ctx context.Context, req *boshapi.CleanupRequest) (*boshapi.Task, error) {
+	if req == nil {
+		req = &boshapi.CleanupRequest{}
+	}
+
 	resp, err := c.httpClient.Post(ctx, "/cleanup", req)
 	if err != nil {
 		return nil, fmt.Errorf("running cleanup: %w", err)

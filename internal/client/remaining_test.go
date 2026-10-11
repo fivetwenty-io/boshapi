@@ -692,3 +692,22 @@ func TestNetworksClient_ListOrphanedAsksForOrphans(t *testing.T) {
 	require.Len(t, networks, 1)
 	assert.Equal(t, "net-1", networks[0].Name)
 }
+
+// A nil request is the zero request. Sending the JSON null would leave the
+// director reading remove_all from nothing.
+func TestCleanupClient_CleanupSendsTheZeroRequestForNil(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"config":{"remove_all":false}}`, string(body))
+
+		writeTaskRedirect(writer, 502)
+	})
+	defer cleanup()
+
+	task, err := client.Cleanup().Cleanup(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, 502, task.ID)
+}
