@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/url"
 	"testing"
@@ -63,6 +64,62 @@ func TestLinksClient_Create(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "1", link.ID)
 	assert.Equal(t, "db", link.Name)
+}
+
+func TestLinksClient_CreateSendsTheExternalConsumerShape(t *testing.T) {
+	t.Parallel()
+
+	var raw []byte
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		var err error
+
+		raw, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Link{ID: "9"})
+	})
+	defer cleanup()
+
+	_, err := client.Links().Create(context.Background(), &boshapi.CreateLinkRequest{
+		LinkProviderID: "12",
+		ConsumerName:   "my-app",
+		Network:        "private",
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"link_provider_id": "12",
+		"link_consumer": {"owner_object": {"name": "my-app", "type": "external"}},
+		"network": "private"
+	}`, string(raw))
+}
+
+func TestLinksClient_CreateOmitsAnEmptyNetwork(t *testing.T) {
+	t.Parallel()
+
+	var raw []byte
+
+	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+		var err error
+
+		raw, err = io.ReadAll(req.Body)
+		assert.NoError(t, err)
+
+		writer.Header().Set("Content-Type", "application/json")
+		writeJSON(t, writer, boshapi.Link{ID: "9"})
+	})
+	defer cleanup()
+
+	_, err := client.Links().Create(context.Background(), &boshapi.CreateLinkRequest{
+		LinkProviderID: "12",
+		ConsumerName:   "my-app",
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"link_provider_id": "12",
+		"link_consumer": {"owner_object": {"name": "my-app", "type": "external"}}
+	}`, string(raw))
 }
 
 func TestLinksClient_Delete(t *testing.T) {

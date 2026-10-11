@@ -31,6 +31,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `ResolveProblemsRequest.MaxInFlight`, a string, is replaced by `MaxInFlightOverrides`, a `map[string]string` from an instance group name to its `max_in_flight` value, such as `"2"` or `"50%"`. Before, the field held one value for the whole deployment, which the director never read.
 
+- `CreateLinkRequest.LinkConsumerID` is replaced by `ConsumerName`, the name of the external consumer, and the struct no longer carries JSON tags because it encodes itself. `LinkProviderID` is still a string. Before, the request named the consumer by an ID, which the director has no field for.
+
 ### Fixed
 
 - `Disks().AttachDisk` now sends `PUT /disks/<disk_cid>/attachments`, escapes the disk CID in the path, sends `deployment`, `job`, `instance_id`, and a non-empty `disk_properties` as query parameters, and sends no body. Before, it sent `PUT /disks` with a JSON body, a route the director does not declare, so the call always failed.
@@ -46,6 +48,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 - `CloudCheck().ScanAndFix` now sends `jobs` as an object from instance group name to an array of indices, and merges two entries that name the same group. Before, it sent an array of `name` and `indices` objects, which makes the director fail with a 500.
 
 - `Links().GetAddress` now sends each availability zone as its own `azs[]` query parameter, as in `azs[]=z1&azs[]=z2`. Before, it sent one `azs` parameter with the zones joined by commas, which the director rejects with a `LinkInvalidAzsError` because it accepts only an array.
+
+- `Links().Create` now sends `link_provider_id` and a `link_consumer` object that holds `owner_object` with the consumer name and the type `external`, plus `network` when it is set. Before, it sent a `link_consumer_id` that the director ignores, so the director rejected every request because `link_consumer` was missing.
 
 ## [0.283.7] - 2026-10-07
 
