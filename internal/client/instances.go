@@ -273,7 +273,10 @@ func (c *instancesClient) Ignore(ctx context.Context, deployment, instanceGroup,
 func (c *instancesClient) FetchLogs(ctx context.Context, deployment, job, indexOrID string, opts *boshapi.LogOptions) (*boshapi.Task, error) {
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + jobPathSegment(job) + "/" + jobPathSegment(indexOrID) + "/logs"
 
-	query := url.Values{}
+	// The director passes a missing type on as an empty string, which the
+	// agent refuses as an invalid log type, so the default is sent here as
+	// bosh-cli does.
+	query := url.Values{"type": {"job"}}
 
 	if opts != nil {
 		if opts.Type != "" {

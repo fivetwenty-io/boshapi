@@ -159,6 +159,9 @@ type RecreateInstanceOptions struct {
 
 // LogOptions represents options for fetching instance logs.
 type LogOptions struct {
-	Type    string   `json:"type,omitempty"`    // "job" or "agent"
+	// Type is the kind of logs to fetch. The director also accepts "agent"
+	// and "system", and a comma-separated list of kinds. FetchLogs sends
+	// "job" when it is empty, or when the options are nil.
+	Type    string   `json:"type,omitempty"`
 	Filters []string `json:"filters,omitempty"` // glob patterns
 }

@@ -115,6 +115,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - `Releases().Get` now decodes everything the director sends for a version. A `ReleaseJob` has `BlobstoreID`, `Consumes`, and `Provides`, and a `ReleasePackage` has `BlobstoreID` and `CompiledPackages`, a list of the new `CompiledPackage` type with the stemcell, SHA1, and blobstore ID of each compiled package. A `ReleaseJob` also has `Packages`, the names of the packages a job uses, which the director sends when no version is given. Before, the types dropped these fields, so a caller could not find a blobstore ID or a compiled package.
 
+- `Instances().FetchLogs` now sends `type=job` when `LogOptions.Type` is empty or the options are nil, as `bosh logs` does. Before, it sent no `type`, the director passed an empty log type to the agent, and the log task failed with an invalid log type.
+
 ## [0.283.7] - 2026-10-07
 
 ### Breaking

@@ -501,6 +501,39 @@ func TestInstancesClient_FetchLogsWithoutFiltersSendsNoFiltersParameter(t *testi
 	assert.Equal(t, url.Values{"type": {"agent"}}, query)
 }
 
+func TestInstancesClient_FetchLogsDefaultsTheTypeToJob(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		opts *boshapi.LogOptions
+		want url.Values
+	}{
+		"nil options":    {nil, url.Values{"type": {"job"}}},
+		"empty options":  {&boshapi.LogOptions{}, url.Values{"type": {"job"}}},
+		"filters only":   {&boshapi.LogOptions{Filters: []string{"*.stdout.log"}}, url.Values{"type": {"job"}, "filters": {"*.stdout.log"}}},
+		"explicit agent": {&boshapi.LogOptions{Type: "agent"}, url.Values{"type": {"agent"}}},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var query url.Values
+
+			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
+				query = req.URL.Query()
+
+				writeTaskRedirect(writer, 109)
+			})
+			defer cleanup()
+
+			_, err := client.Instances().FetchLogs(context.Background(), "cf", testJobWeb, "0", tc.opts)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, query)
+		})
+	}
+}
+
 func TestInstancesClient_FetchLogs_EscapesSegments(t *testing.T) {
 	t.Parallel()
 
