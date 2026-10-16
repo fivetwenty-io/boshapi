@@ -9,6 +9,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Fixed
+
+- A task-creating mutation that the director answers with a 303 to `/tasks/<id>` now returns its task, as a 302 does. Before, it failed as an unknown outcome. A director sends a 303 for every request other than a GET over HTTP/1.1, so calls such as `POST /deployments` and `PUT /deployments/<d>/jobs/*` failed against a real director even though it had started the task. A 301, 307, 308, or any other redirect is still refused, and the `*RedirectError` for one now names the refused status, where it used to claim that Location held no task ID.
+
 ## [0.283.8] - 2026-10-11
 
 ### Added

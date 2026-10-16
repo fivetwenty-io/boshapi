@@ -73,8 +73,15 @@ func setupTestClient(t *testing.T, handler http.HandlerFunc) (*Client, func()) {
 // writeTaskRedirect answers the way the director answers every request that
 // starts a task, with a 302 whose Location is the task.
 func writeTaskRedirect(writer http.ResponseWriter, taskID int) {
+	writeTaskRedirectWithStatus(writer, http.StatusFound, taskID)
+}
+
+// writeTaskRedirectWithStatus answers with status and a Location that is the
+// task. A director answers a task-creating POST, PUT, or DELETE with a 303 over
+// HTTP/1.1, and some proxies and older directors answer with a 302.
+func writeTaskRedirectWithStatus(writer http.ResponseWriter, status, taskID int) {
 	writer.Header().Set("Location", fmt.Sprintf("/tasks/%d", taskID))
-	writer.WriteHeader(http.StatusFound)
+	writer.WriteHeader(status)
 }
 
 // writeJSON encodes value as JSON to writer, failing the test on error.
