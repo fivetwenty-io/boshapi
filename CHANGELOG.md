@@ -13,6 +13,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 - Raised the Go floor to `go 1.27.4`, the latest Go release, and the README now says "Requires Go 1.27.4 or later."
 
+- Bumped the indirect `go.yaml.in/yaml/v3` from v3.0.5 to v3.0.6. Only `testify` pulls it in, so it reaches the tests and not the library.
+
 ## [0.283.9] - 2026-10-16
 
 ### Fixed
