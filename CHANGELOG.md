@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.283.11] - 2026-12-14
+
 ### Added
 
 - `Config.HTTPClient` supplies the `*http.Client` that sends every request, so a caller can bring a transport of its own, such as one that dials through a tunnel or a proxy, or one that trusts a CA pool the caller manages. The director's API calls, the `GET /info` that discovers UAA, and the token requests to UAA all go through it. The library works on copies of the client and never changes the one it was given. It takes the client's `Transport`, `Jar`, and `Timeout`, and `HTTPTimeout` applies only when the client's own `Timeout` is zero. A download still has no whole-request timeout, and the client never follows a redirect, whatever its `CheckRedirect` says. The client carries its own TLS settings, so a config that sets `HTTPClient` together with `CACert` or `SkipTLSVerify` fails with the new `ErrInvalidHTTPConfig`, because those fields would be ignored. A GET that makes the director start a task, such as `VMs().ListDetailed`, is sent through a copy of the transport that opens a fresh connection, so the transport must be an `*http.Transport`, or nil for the default. With any other transport such a GET fails before it is sent, and every other call works.
