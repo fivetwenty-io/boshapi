@@ -302,6 +302,44 @@ func (e *TaskAnswerError) Error() string {
 	return msg.String()
 }
 
+// ResponseTooLargeError reports a success answer whose body is larger than
+// Config.MaxResponseBytes. The client read no more than the limit and never
+// parsed the body, so the caller gets none of it. The director answered with a
+// 2xx status, so the request took effect and IsOutcomeUnknown is false: a
+// mutation that drew this error was accepted. The request is never retried.
+// A download that has a body in the caller's hands returns the same error
+// from Read, after the limit's worth of bytes.
+type ResponseTooLargeError struct {
+	// Method is the HTTP method of the request.
+	Method string
+	// Path is the request path, without the query string.
+	Path string
+	// Status is the HTTP status of the answer.
+	Status int
+	// Limit is the Config.MaxResponseBytes the body passed.
+	Limit int64
+	// ContentLength is the size the director announced in Content-Length, or
+	// -1 when it announced none and the client found out by reading.
+	ContentLength int64
+}
+
+// Error implements the error interface.
+func (e *ResponseTooLargeError) Error() string {
+	var msg strings.Builder
+
+	fmt.Fprintf(&msg, "%s %s answered %d with a body larger than Config.MaxResponseBytes, which is %d bytes",
+		e.Method, e.Path, e.Status, e.Limit)
+
+	if e.ContentLength >= 0 {
+		fmt.Fprintf(&msg, " (the director announced %d bytes)", e.ContentLength)
+	}
+
+	msg.WriteString(", so the rest of the body was not read. The answer was a success, so the request took " +
+		"effect. Ask for less, such as a byte range of task output or a smaller page, or raise MaxResponseBytes.")
+
+	return msg.String()
+}
+
 // IsOutcomeUnknown reports whether a request that is not safe to resend may
 // have reached the director even though no usable answer came back, so the
 // director may have acted on it. That is the case for a TransportError on a

@@ -102,6 +102,17 @@ type Config struct {
 	// before it is sent, with an error that says so. Nil means the library
 	// builds its own transport.
 	HTTPClient *http.Client
+	// MaxResponseBytes caps the body of every success answer, 2xx, that the
+	// client reads, so a director or a proxy that answers with far more than
+	// expected cannot fill the caller's memory. A body over the cap returns a
+	// *ResponseTooLargeError and is never retried. The cap covers API calls,
+	// the GET /info that discovers UAA, and the downloads that return a
+	// stream, which hand out MaxResponseBytes bytes and then fail with the
+	// same error. It does not cover the token request, which UAA answers with
+	// a short body that the client already limits, and it never changes an
+	// error answer: those keep their own, shorter, limits. Zero means no cap,
+	// and a negative value fails with ErrInvalidHTTPConfig.
+	MaxResponseBytes int64
 	// HTTPTimeout: timeout for one HTTP request, and for the director to start
 	// answering it. Zero means 60 seconds.
 	HTTPTimeout time.Duration

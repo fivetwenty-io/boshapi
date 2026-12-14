@@ -38,6 +38,11 @@ type Clients struct {
 // NewClients builds the JSON and stream clients for the given configuration.
 // It fails with boshapi.ErrInvalidCACert when CACert cannot be used.
 func NewClients(cfg *boshapi.Config) (*Clients, error) {
+	if cfg.MaxResponseBytes < 0 {
+		return nil, fmt.Errorf("%w for director %s: Config.MaxResponseBytes is %d, and a cap cannot be negative. "+
+			"Use zero for no cap", boshapi.ErrInvalidHTTPConfig, cfg.DirectorURL, cfg.MaxResponseBytes)
+	}
+
 	if cfg.HTTPClient != nil {
 		return clientsFromCaller(cfg)
 	}

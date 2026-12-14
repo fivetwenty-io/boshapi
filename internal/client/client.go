@@ -194,6 +194,10 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 		httpOpts = append(httpOpts, http.WithUserAgent(config.UserAgent))
 	}
 
+	if config.MaxResponseBytes > 0 {
+		httpOpts = append(httpOpts, http.WithMaxResponseBytes(config.MaxResponseBytes))
+	}
+
 	// RetryMax 0 means a single attempt. There is no implicit retry count.
 	retryWaitMin, retryWaitMax := retryWaits(config)
 

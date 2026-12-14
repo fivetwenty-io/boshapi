@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -56,6 +57,8 @@ type Client struct {
 	logger    Logger
 	debug     bool
 	userAgent string
+	// maxBody caps the body of a success answer. Zero means no cap.
+	maxBody int64
 }
 
 // Option configures the HTTP client.
@@ -74,6 +77,16 @@ func WithDebug(debug bool) Option {
 // WithUserAgent sets the User-Agent header value.
 func WithUserAgent(userAgent string) Option {
 	return func(c *Client) { c.userAgent = userAgent }
+}
+
+// WithMaxResponseBytes caps the body of every success answer at limit bytes.
+// A body over the cap returns a *boshapi.ResponseTooLargeError. A limit that
+// is zero or negative means no cap. An error answer is never capped by it.
+func WithMaxResponseBytes(limit int64) Option {
+	return func(c *Client) {
+		// LimitReader needs limit+1 to tell a body at the cap from one over it.
+		c.maxBody = min(max(limit, 0), math.MaxInt64-1)
+	}
 }
 
 // WithClients makes the client send requests through the given HTTP clients,
@@ -529,8 +542,13 @@ func (c *Client) executeRequest(
 		}
 	}()
 
-	respBody, err := io.ReadAll(httpResp.Body)
+	respBody, err := c.readBody(httpResp, req)
 	if err != nil {
+		var tooLarge *boshapi.ResponseTooLargeError
+		if errors.As(err, &tooLarge) {
+			return nil, err
+		}
+
 		return nil, newTransportError(httpReq.Request, req, state, fmt.Errorf("reading response body: %w", err))
 	}
 
@@ -545,6 +563,54 @@ func (c *Client) executeRequest(
 	}
 
 	return response, nil
+}
+
+// readBody reads the whole body of an answer. With a cap, a success body
+// over it returns a *boshapi.ResponseTooLargeError, and a Content-Length over
+// it does so before a byte is read. An error or redirect answer is cut to the
+// cap and returned whole otherwise, because its description is cut again
+// when the APIError is built.
+func (c *Client) readBody(httpResp *http.Response, req *Request) ([]byte, error) {
+	if c.maxBody == 0 {
+		body, err := io.ReadAll(httpResp.Body)
+		if err != nil {
+			return nil, fmt.Errorf("reading the body: %w", err)
+		}
+
+		return body, nil
+	}
+
+	success := httpResp.StatusCode < http.StatusMultipleChoices
+
+	if success && httpResp.ContentLength > c.maxBody {
+		return nil, c.tooLarge(httpResp, req)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(httpResp.Body, c.maxBody+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading the body: %w", err)
+	}
+
+	if int64(len(body)) <= c.maxBody {
+		return body, nil
+	}
+
+	if success {
+		return nil, c.tooLarge(httpResp, req)
+	}
+
+	return body[:c.maxBody], nil
+}
+
+// tooLarge builds the error for a success body over the cap.
+func (c *Client) tooLarge(httpResp *http.Response, req *Request) *boshapi.ResponseTooLargeError {
+	return &boshapi.ResponseTooLargeError{
+		Method:        req.Method,
+		Path:          req.Path,
+		Status:        httpResp.StatusCode,
+		Limit:         c.maxBody,
+		ContentLength: httpResp.ContentLength,
+	}
 }
 
 // handleResponse processes the response, handling redirects and errors.

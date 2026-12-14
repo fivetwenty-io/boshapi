@@ -89,12 +89,21 @@ func (c *Client) doStream(ctx context.Context, req *Request) (io.ReadCloser, err
 	}
 
 	if httpResp.StatusCode >= http.StatusOK && httpResp.StatusCode < http.StatusMultipleChoices {
+		if c.maxBody > 0 && httpResp.ContentLength > c.maxBody {
+			_ = httpResp.Body.Close()
+
+			return nil, c.tooLarge(httpResp, req)
+		}
+
 		return &streamBody{
-			body:    httpResp.Body,
-			ctx:     ctx,
-			method:  req.Method,
-			path:    req.Path,
-			baseURL: c.baseURL,
+			body:     httpResp.Body,
+			ctx:      ctx,
+			method:   req.Method,
+			path:     req.Path,
+			baseURL:  c.baseURL,
+			limit:    c.maxBody,
+			status:   httpResp.StatusCode,
+			announce: httpResp.ContentLength,
 		}, nil
 	}
 
@@ -186,6 +195,13 @@ type streamBody struct {
 	path    string
 	baseURL string
 	read    int64
+	// limit is the most bytes the body hands out, or zero for no cap.
+	// status and announce describe the answer, for the error that follows
+	// a body over the cap, and exceeded keeps that error for later reads.
+	limit    int64
+	status   int
+	announce int64
+	exceeded *boshapi.ResponseTooLargeError
 }
 
 // Read reads from the director's body. io.EOF is returned as it is, and any
@@ -193,8 +209,28 @@ type streamBody struct {
 // what to check. The wrapped error still matches the underlying one under
 // errors.Is, so context.Canceled and io.ErrUnexpectedEOF stay detectable.
 func (b *streamBody) Read(buf []byte) (int, error) {
+	if b.exceeded != nil {
+		return 0, b.exceeded
+	}
+
+	// One byte past the cap is read, so a body at the cap ends cleanly and a
+	// body over it is noticed. That byte is never handed out.
+	if b.limit > 0 && int64(len(buf)) > b.limit+1-b.read {
+		buf = buf[:b.limit+1-b.read]
+	}
+
 	count, err := b.body.Read(buf)
 	b.read += int64(count)
+
+	if b.limit > 0 && b.read > b.limit {
+		count -= int(b.read - b.limit)
+		b.read = b.limit
+		b.exceeded = &boshapi.ResponseTooLargeError{
+			Method: b.method, Path: b.path, Status: b.status, Limit: b.limit, ContentLength: b.announce,
+		}
+
+		return count, b.exceeded
+	}
 
 	if err == nil || errors.Is(err, io.EOF) {
 		return count, err //nolint:wrapcheck // io.EOF must reach the caller unchanged

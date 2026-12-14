@@ -294,6 +294,7 @@ The `boshapi.Config` struct accepts the following fields:
 | `CACert` | `string` | A private CA, as PEM text or as the path to a PEM file, trusted in addition to the system roots |
 | `SkipTLSVerify` | `bool` | Skip TLS certificate verification for the director and for UAA (development only) |
 | `HTTPClient` | `*http.Client` | A client of your own that sends every request, including the `GET /info` that discovers UAA and the token requests. It supplies the transport, so it carries its own TLS trust, and setting it together with `CACert` or `SkipTLSVerify` fails with `ErrInvalidHTTPConfig`. See the field's documentation for the timeout rules |
+| `MaxResponseBytes` | `int64` | Caps the body of every success answer, including downloads. A body over the cap returns a `*boshapi.ResponseTooLargeError`. 0, the default, means no cap |
 | `HTTPTimeout` | `time.Duration` | How long one request attempt may take, and how long the director may take to start answering it (default: 60s) |
 | `RetryMax` | `int` | Maximum number of retries for a request that is safe to resend. 0, the zero value, means one attempt and no retry, so set it explicitly. A value of 3 suits most directors |
 | `RetryWaitMin` | `time.Duration` | Minimum wait time between retries |
