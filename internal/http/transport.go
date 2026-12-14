@@ -38,6 +38,10 @@ type Clients struct {
 // NewClients builds the JSON and stream clients for the given configuration.
 // It fails with boshapi.ErrInvalidCACert when CACert cannot be used.
 func NewClients(cfg *boshapi.Config) (*Clients, error) {
+	if cfg.HTTPClient != nil {
+		return clientsFromCaller(cfg)
+	}
+
 	transport, err := newTransport(cfg)
 	if err != nil {
 		return nil, err
@@ -52,6 +56,46 @@ func NewClients(cfg *boshapi.Config) (*Clients, error) {
 		JSON:   &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: noRedirect},
 		Stream: &http.Client{Transport: transport, CheckRedirect: noRedirect},
 	}, nil
+}
+
+// clientsFromCaller builds the JSON and stream clients from copies of
+// cfg.HTTPClient, so the caller's transport, jar, and timeout carry every
+// request and the caller's client is never written to. The JSON client keeps
+// the caller's Timeout, or cfg.HTTPTimeout, or 60 seconds, in that order. The
+// stream client has no whole-request timeout. CACert and SkipTLSVerify would
+// be ignored, so setting either one is an error.
+func clientsFromCaller(cfg *boshapi.Config) (*Clients, error) {
+	var ignored string
+
+	switch {
+	case cfg.CACert != "":
+		ignored = "CACert"
+	case cfg.SkipTLSVerify:
+		ignored = "SkipTLSVerify"
+	}
+
+	if ignored != "" {
+		return nil, fmt.Errorf("%w for director %s: Config.HTTPClient sends every request and carries its own "+
+			"TLS settings, so the config's %s would be ignored. Configure the trust on the HTTPClient's "+
+			"transport and leave %s unset", boshapi.ErrInvalidHTTPConfig, cfg.DirectorURL, ignored, ignored)
+	}
+
+	jsonClient := *cfg.HTTPClient
+	jsonClient.CheckRedirect = noRedirect
+
+	if jsonClient.Timeout <= 0 {
+		jsonClient.Timeout = cfg.HTTPTimeout
+	}
+
+	if jsonClient.Timeout <= 0 {
+		jsonClient.Timeout = defaultRequestWindow
+	}
+
+	streamClient := *cfg.HTTPClient
+	streamClient.CheckRedirect = noRedirect
+	streamClient.Timeout = 0
+
+	return &Clients{JSON: &jsonClient, Stream: &streamClient}, nil
 }
 
 // noRedirect stops net/http following a redirect. The director answers a

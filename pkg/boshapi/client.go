@@ -2,6 +2,7 @@ package boshapi
 
 import (
 	"context"
+	"net/http"
 	"time"
 )
 
@@ -80,6 +81,27 @@ type Config struct {
 	Auth AuthMode
 
 	// Optional configurations
+	// HTTPClient: the HTTP client that sends every request, which covers the
+	// director's API calls, the GET /info that discovers UAA, and the token
+	// requests to UAA. Use it to supply a transport of your own, such as one
+	// that dials through a tunnel or a proxy, or one that trusts a CA pool
+	// the caller manages. The library takes its Transport, Jar, and Timeout.
+	// It never follows a redirect, whatever CheckRedirect the client holds,
+	// and it never changes the client the caller passed, because it works on
+	// copies. HTTPClient carries its own TLS settings, so a config that sets
+	// it together with CACert or SkipTLSVerify is refused with
+	// ErrInvalidHTTPConfig, because those two fields would be ignored.
+	// HTTPTimeout applies as the client's Timeout only when the client's own
+	// Timeout is zero. It does not bound the wait for the director to start
+	// answering, which the library's own transport does, so set
+	// ResponseHeaderTimeout on your own transport for that bound. A GET that
+	// makes the director start a task, such as VMs().ListDetailed, is sent
+	// through a copy of the transport that opens a fresh connection for the
+	// request, so the Transport must be an *http.Transport, or nil for
+	// http.DefaultTransport. With any other transport such a GET fails
+	// before it is sent, with an error that says so. Nil means the library
+	// builds its own transport.
+	HTTPClient *http.Client
 	// HTTPTimeout: timeout for one HTTP request, and for the director to start
 	// answering it. Zero means 60 seconds.
 	HTTPTimeout time.Duration

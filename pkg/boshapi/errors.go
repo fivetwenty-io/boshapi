@@ -476,6 +476,10 @@ var (
 	// asks for an auth mode it cannot use, such as AuthDiscover without
 	// ClientID and ClientSecret.
 	ErrInvalidAuthConfig = errors.New("invalid auth configuration")
+	// ErrInvalidHTTPConfig is returned when building a client whose Config
+	// sets HTTPClient together with CACert or SkipTLSVerify, which the
+	// caller's client would override, or sets a negative MaxResponseBytes.
+	ErrInvalidHTTPConfig = errors.New("invalid HTTP configuration")
 )
 
 // ConfigNotFoundError reports that the director answered a request for one
