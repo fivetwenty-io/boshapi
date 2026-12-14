@@ -514,6 +514,14 @@ var (
 	// asks for an auth mode it cannot use, such as AuthDiscover without
 	// ClientID and ClientSecret.
 	ErrInvalidAuthConfig = errors.New("invalid auth configuration")
+	// ErrOutputRangeInvalid is returned by Tasks().GetOutputRange, before
+	// anything is sent, when from is negative or to is below from.
+	ErrOutputRangeInvalid = errors.New("task output range is invalid")
+	// ErrContentRangeInvalid is returned by Tasks().GetOutputRange when the
+	// director answers 206 with a Content-Range that is missing, cannot be
+	// read, or does not match the range asked for or the body it came with,
+	// so the offset of the bytes cannot be trusted.
+	ErrContentRangeInvalid = errors.New("content range of the answer is invalid")
 	// ErrInvalidHTTPConfig is returned when building a client whose Config
 	// sets HTTPClient together with CACert or SkipTLSVerify, which the
 	// caller's client would override, or sets a negative MaxResponseBytes.

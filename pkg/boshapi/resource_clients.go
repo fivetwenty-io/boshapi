@@ -133,6 +133,20 @@ type TasksClient interface {
 	List(ctx context.Context, opts *TaskListOptions) ([]Task, error)
 	Get(ctx context.Context, id int) (*Task, error)
 	GetOutput(ctx context.Context, id int, opts *TaskOutputOptions) (string, error)
+	// GetOutputRange reads bytes from through to, both inclusive, of a
+	// task's output with GET /tasks/<id>/output and a Range header. It
+	// reports whether the director honored the range, so a caller that pages
+	// through a long log knows whether Data holds the page or the whole
+	// output, and it reads the total size from Content-Range. The director
+	// does not align a range to whole lines, so a caller that wants lines
+	// cuts them itself. A range that starts past the end of the output is
+	// not an error: it returns an empty, honored result with the total. A
+	// negative from, or a to below from, returns ErrOutputRangeInvalid before
+	// anything is sent, and a 206 whose Content-Range is missing, malformed,
+	// or at odds with the body returns ErrContentRangeInvalid. With
+	// Config.MaxResponseBytes set, an ignored range that sends a whole
+	// output over the cap returns a *ResponseTooLargeError.
+	GetOutputRange(ctx context.Context, id int, opts *TaskOutputOptions, from, to int64) (*TaskOutputRange, error)
 	// Cancel sends DELETE /task/{id}. A task that is no longer queued or
 	// processing returns a *TaskStateError naming its state.
 	Cancel(ctx context.Context, id int) error

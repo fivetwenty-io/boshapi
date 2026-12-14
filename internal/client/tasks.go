@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fivetwenty-io/boshapi/internal/constants"
@@ -80,6 +81,116 @@ func (c *tasksClient) GetOutput(ctx context.Context, id int, opts *boshapi.TaskO
 	}
 
 	return string(resp.Body), nil
+}
+
+// contentRangePattern matches the Content-Range of a 206, "bytes 10-19/1234",
+// whose total is a number or "*".
+var contentRangePattern = regexp.MustCompile(`^bytes ([0-9]+)-([0-9]+)/([0-9]+|\*)$`)
+
+// unsatisfiedRangePattern matches the Content-Range of a 416, "bytes */1234".
+var unsatisfiedRangePattern = regexp.MustCompile(`^bytes \*/([0-9]+)$`)
+
+// maxHeaderExcerpt is the most of a director's header that an error quotes.
+const maxHeaderExcerpt = 80
+
+// GetOutputRange reads bytes from through to of a task's output, as
+// boshapi.TasksClient describes. It sends the range as the director's own
+// Rack range handling reads it, and reads the answer by status: a 206 is the
+// range, with its offset and total taken from Content-Range, a 416 with a
+// "bytes */total" Content-Range is a range past the end, and any other
+// success is the whole output with the range ignored.
+func (c *tasksClient) GetOutputRange(
+	ctx context.Context, taskID int, opts *boshapi.TaskOutputOptions, from, last int64,
+) (*boshapi.TaskOutputRange, error) {
+	if from < 0 || last < from {
+		return nil, fmt.Errorf("%w: from is %d and to is %d, and the range needs 0 <= from <= to; nothing was sent",
+			boshapi.ErrOutputRangeInvalid, from, last)
+	}
+
+	path := "/tasks/" + strconv.Itoa(taskID) + "/output"
+
+	var query url.Values
+	if opts != nil {
+		query = opts.ToValues()
+	}
+
+	resp, err := c.httpClient.GetWithRange(ctx, path, query, from, last)
+	if err != nil {
+		var apiErr *boshapi.APIError
+		if resp != nil && errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusRequestedRangeNotSatisfiable {
+			if total, ok := unsatisfiedTotal(resp.Headers.Get("Content-Range")); ok {
+				return &boshapi.TaskOutputRange{From: from, Total: total, Honored: true}, nil
+			}
+		}
+
+		return nil, fmt.Errorf("getting task %d output bytes %d-%d: %w", taskID, from, last, err)
+	}
+
+	if resp.StatusCode != nethttp.StatusPartialContent {
+		return &boshapi.TaskOutputRange{Data: resp.Body, Total: int64(len(resp.Body))}, nil
+	}
+
+	return partialOutput(taskID, from, resp)
+}
+
+// unsatisfiedTotal reads the total size from the Content-Range of a 416.
+func unsatisfiedTotal(header string) (int64, bool) {
+	match := unsatisfiedRangePattern.FindStringSubmatch(header)
+	if match == nil {
+		return 0, false
+	}
+
+	total, err := strconv.ParseInt(match[1], 10, 64)
+
+	return total, err == nil
+}
+
+// partialOutput turns a 206 answer into a TaskOutputRange. The offset comes
+// from Content-Range, and it must be the offset asked for and agree with the
+// length of the body, or the bytes could not be placed in the output.
+func partialOutput(taskID int, from int64, resp *http.Response) (*boshapi.TaskOutputRange, error) {
+	header := resp.Headers.Get("Content-Range")
+
+	invalid := func(why string) error {
+		return fmt.Errorf("%w: task %d output answered 206 with Content-Range %q, which %s",
+			boshapi.ErrContentRangeInvalid, taskID, excerpt(header), why)
+	}
+
+	match := contentRangePattern.FindStringSubmatch(header)
+	if match == nil {
+		return nil, invalid("is missing or is not of the form \"bytes first-last/total\"")
+	}
+
+	first, firstErr := strconv.ParseInt(match[1], 10, 64)
+	last, lastErr := strconv.ParseInt(match[2], 10, 64)
+	total := int64(-1)
+
+	var totalErr error
+	if match[3] != "*" {
+		total, totalErr = strconv.ParseInt(match[3], 10, 64)
+	}
+
+	switch {
+	case firstErr != nil || lastErr != nil || totalErr != nil:
+		return nil, invalid("holds a number that is too large")
+	case last < first || (total >= 0 && last >= total):
+		return nil, invalid("is not a range inside the output")
+	case first != from:
+		return nil, invalid(fmt.Sprintf("starts at byte %d, not at the %d that was asked for", first, from))
+	case int64(len(resp.Body)) != last-first+1:
+		return nil, invalid(fmt.Sprintf("spans %d bytes, but the body holds %d", last-first+1, len(resp.Body)))
+	}
+
+	return &boshapi.TaskOutputRange{Data: resp.Body, From: first, Total: total, Honored: true}, nil
+}
+
+// excerpt cuts a director's header to maxHeaderExcerpt bytes for an error.
+func excerpt(text string) string {
+	if len(text) <= maxHeaderExcerpt {
+		return text
+	}
+
+	return strings.ToValidUTF8(text[:maxHeaderExcerpt], "") + "..."
 }
 
 // Cancel asks the director to cancel a queued or processing task. The

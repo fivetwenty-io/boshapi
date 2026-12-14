@@ -44,6 +44,32 @@ func (o *TaskOutputOptions) ToValues() url.Values {
 	return values
 }
 
+// TaskOutputRange is the answer to TasksClient.GetOutputRange.
+type TaskOutputRange struct {
+	// Data holds the bytes the director sent. When Honored is true they are
+	// the bytes asked for, clamped to the end of the output. When it is
+	// false they are the whole output from byte zero, because the director
+	// ignored the range, and the caller cuts out what it wants. Data is
+	// empty for a range past the end of the output and for a task with no
+	// output.
+	Data []byte
+	// From is the offset in the output where Data begins. It is the first
+	// byte asked for when Honored is true, and zero when it is false.
+	From int64
+	// Total is the whole size of the output in bytes. It comes from the
+	// Content-Range header of an honored range, or from the length of the
+	// whole output when the range was ignored. It is -1 when the director
+	// answered a range but did not say the total, with "bytes 0-9/*".
+	Total int64
+	// Honored is true when the director read the Range header and answered
+	// for it, either with the bytes (206) or by saying the range starts past
+	// the end of the output (416). It is false when the director sent the
+	// whole output with a 200, or sent nothing with a 204. The director
+	// ignores a range for some task output, such as the event output of a
+	// task that is still running.
+	Honored bool
+}
+
 // PollOptions represents options for polling a task until completion.
 type PollOptions struct {
 	// Interval is the wait between checks of the task. The first check runs
