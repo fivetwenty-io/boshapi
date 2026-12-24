@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.284.0] - 2026-12-24
+
 ### Changed
 
 - boshapi now tracks BOSH Director v284.0.3, the latest release, and the README says so. The director's REST API is the same in v284.0.3 as it was in v283.1.8, because no controller, route, or model changed between them. The library's types and calls therefore stay as they were, and a program built on v0.283.12 works unchanged against a v284 director. The director's new major version comes from rewriting bosh-nats-sync in Go, and no caller of the API sees that change.
