@@ -38,7 +38,7 @@ The `Client` interface follows a composite hierarchy. At the top level, `Client`
 go get github.com/fivetwenty-io/boshapi
 ```
 
-Requires Go 1.27.4 or later.
+Requires Go 1.27.5 or later.
 
 ## Quick Start
 

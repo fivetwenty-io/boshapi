@@ -9,6 +9,10 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Changed
+
+- Raised the Go floor to `go 1.27.5`, the latest Go release, and the README now says "Requires Go 1.27.5 or later."
+
 ## [0.283.11] - 2026-12-14
 
 ### Added

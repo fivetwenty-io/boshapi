@@ -1,6 +1,6 @@
 module github.com/fivetwenty-io/boshapi
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
