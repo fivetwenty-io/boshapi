@@ -6,7 +6,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Features
 
-- Complete API coverage with 31 typed resource client interfaces (BOSH Director v283.1.8)
+- Complete API coverage with 31 typed resource client interfaces (BOSH Director v284.0.3)
 
 - Type-safe interfaces for every BOSH Director endpoint
 
@@ -26,7 +26,7 @@ Go client library for the [BOSH Director API](https://bosh.io/docs/director-api-
 
 ## Overview
 
-boshapi provides a complete, type-safe Go client for all BOSH Director REST API endpoints, tracking BOSH Director v283.1.8. It covers 31 resource client interfaces spanning deployments, releases, stemcells, configs, tasks, events, dynamic disks, and more. The library handles OAuth2 and Basic authentication, automatic UAA endpoint discovery, async task polling, retry with backoff, and TLS configuration, with only two direct dependencies (`go-retryablehttp` and `testify`). The module's minor version tracks the director's API version, so v0.283.x follows director v283, and the patch version is boshapi's own. While the module is below 1.0, a patch release can change the API, so read the [CHANGELOG](CHANGELOG.md) before you upgrade.
+boshapi provides a complete, type-safe Go client for all BOSH Director REST API endpoints, tracking BOSH Director v284.0.3. It covers 31 resource client interfaces spanning deployments, releases, stemcells, configs, tasks, events, dynamic disks, and more. The library handles OAuth2 and Basic authentication, automatic UAA endpoint discovery, async task polling, retry with backoff, and TLS configuration, with only two direct dependencies (`go-retryablehttp` and `testify`). The module's minor version tracks the director's API version, so v0.284.x follows director v284, and the patch version is boshapi's own. While the module is below 1.0, a patch release can change the API, so read the [CHANGELOG](CHANGELOG.md) before you upgrade.
 
 The library uses a two-package design. The `boshapi` package (`pkg/boshapi`) defines all public types, interfaces, error helpers, and option structs. The `boshclient` package (`pkg/boshclient`) provides constructor functions that wire configuration, transport, authentication, and API endpoint discovery into a concrete `boshapi.Client`. Consumers import both packages: `boshapi` for types and `boshclient` for construction.
 
