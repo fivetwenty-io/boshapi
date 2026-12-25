@@ -1,4 +1,5 @@
 # Colors for terminal output
+RED    := \033[1;31m
 GREEN  := \033[1;32m
 YELLOW := \033[1;33m
 BLUE   := \033[1;34m
@@ -48,7 +49,7 @@ test-race: ## Run tests with race condition detection
 .PHONY: coverage
 coverage: ## Generate test coverage report
 	@echo "$(GREEN)Generating coverage report...$(RESET)"
-	@go test -coverprofile=coverage.out $(shell go list ./... | grep -v vendor)
+	@go test -coverprofile=coverage.out -coverpkg=./internal/...,./pkg/... $(shell go list ./... | grep -v vendor)
 	@go tool cover -func=coverage.out
 	@echo "$(GREEN)✓ Coverage report generated$(RESET)"
 
@@ -77,6 +78,17 @@ fmt: ## Format all Go source files
 	@echo "$(GREEN)Formatting code...$(RESET)"
 	@go fmt $(shell go list ./... | grep -v vendor)
 	@echo "$(GREEN)✓ Code formatted$(RESET)"
+
+.PHONY: fmt-check
+fmt-check: ## Fail on unformatted Go files without editing them
+	@echo "$(GREEN)Checking formatting...$(RESET)"
+	@unformatted="$$(gofmt -l $(GO_FILES))" || exit 1; \
+	if [ -n "$$unformatted" ]; then \
+		echo "$(RED)These files need 'make fmt':$(RESET)"; \
+		echo "$$unformatted"; \
+		exit 1; \
+	fi
+	@echo "$(GREEN)✓ Formatting is correct$(RESET)"
 
 .PHONY: vet
 vet: ## Run go vet on all source files
@@ -179,7 +191,7 @@ examples: ## Build example programs
 		for example in examples/*/; do \
 			if [ -f "$$example/main.go" ]; then \
 				echo "Building $$example..."; \
-				go build -o "$$example/example" "$$example/main.go"; \
+				go build -o "$$example/example" "$$example/main.go" || exit 1; \
 			fi \
 		done; \
 		echo "$(GREEN)✓ Examples built$(RESET)"; \
@@ -220,7 +232,7 @@ clean: ## Clean build artifacts and test cache
 tag: ## Create a new version tag (use VERSION=vX.Y.Z)
 	@echo "$(BLUE)Creating new tag...$(RESET)"
 	@echo "Checking that VERSION was defined in the calling environment"
-	@test -n "$(VERSION)" || { echo "$(RED)ERROR: VERSION not set. Use: make tag VERSION=vX.Y.Z$(RESET)"; exit 1; }
+	@echo "$(VERSION)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "$(RED)ERROR: VERSION is not set to a release version. Use: make tag VERSION=vX.Y.Z$(RESET)"; exit 1; }
 	@echo "$(GREEN)Creating tag $(VERSION)...$(RESET)"
 	@git tag -a $(VERSION) -m "Release $(VERSION)"
 	@echo "$(GREEN)✓ Tag created. Push with: git push origin $(VERSION)$(RESET)"
@@ -278,10 +290,10 @@ setup: deps ## Initial project setup
 	@echo "$(GREEN)✓ Project setup complete$(RESET)"
 
 .PHONY: ci
-ci: lint vet test-race coverage security ## Run all CI checks
+ci: fmt-check vet staticcheck golangci test-race coverage security ## Run all CI checks
 	@echo "$(GREEN)✓ All CI checks passed$(RESET)"
 
 # Include all phony targets
-.PHONY: help test test-short test-race test-all coverage coverage-html report benchmark fmt vet lint \
+.PHONY: help test test-short test-race test-all coverage coverage-html report benchmark fmt fmt-check vet lint \
         govulncheck gosec staticcheck golangci trivy security check check-all docs godoc examples run-example \
         clean tag release-notes version deps deps-update deps-tidy deps-graph setup ci
