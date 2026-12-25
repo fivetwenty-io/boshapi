@@ -9,6 +9,90 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+### Added
+
+- `DeployOptions.Context` pins a deploy to the cloud and runtime configs that a diff was made against.
+
+- `CreateConfigRequest.ExpectedLatestID` guards a config write. When the newest version the director holds has a different ID, `Configs().Create` returns a `*ConfigConflictError` that carries the newest ID, and nothing is stored.
+
+- `DeleteDeploymentOptions.KeepSnapshots`, `DeploymentListOptions.ExcludeLock`, `LinkConsumer.Optional`, and `LinkConsumer.LinkConsumerDefinition` expose more of what the director accepts and returns. The last one has the new type `LinkConsumerDefinition`.
+
+- `boshapi.ErrInvalidDirectorURL` is returned when a client is built with a `DirectorURL` that the client cannot use whole.
+
+- `AuthError.ContextErr` holds the caller's context error when the caller's context had ended by the time authentication failed, and it is nil otherwise.
+
+- `EventNotFoundError` is returned for a missing event, and the new sentinels `ErrEventIDInvalid`, `ErrScanAndFixInstancesRequired`, `ErrLinkRequestRequired`, `ErrLinkAddressOptionsRequired`, `ErrSSHRequestRequired`, `ErrNewStateRequired`, and `ErrTaskStateMissing` name the new refusals.
+
+### Changed
+
+- A `DirectorURL` with a path, a query, or a fragment is now refused with `ErrInvalidDirectorURL`, and so is one that cannot be parsed, names no host, or has a scheme other than `http` or `https`. The client used to drop a path, a query, or a fragment without a word and send its requests to the root of the host. A single trailing slash is still accepted, but `https://host//` counts as a URL with a path.
+
+- A config that sets only one half of a pair, such as `ClientID` without `ClientSecret`, is now refused with `ErrInvalidAuthConfig`. The client used to ignore the half it was given, so requests could go out with no credentials at all. A half that comes after a complete method in the order of use is still ignored.
+
+- Discovery now fails when a director reached over `https` names a UAA at an `http` URL, because the token request would send the client secret unencrypted. To use that UAA anyway, set `TokenURL` and leave `Auth` at `AuthFromConfig`.
+
+- Calls that wait while another call authenticates now share its failure, where each of them used to send a request of its own. A waiting call still tries for itself when the other call's context had ended, or when the other call ran without retries and the waiting one allows them. A later call always tries again.
+
+- `HTTPTimeout` now also limits how long the answer to an upload and the error answer to a download may take to arrive once their headers have. A director that stalled halfway through one used to hold the call until its context ended.
+
+- `CloudCheck().ScanAndFix` now refuses a nil request, a request with no jobs, and a job with no instances. The director reported these as a completed fix that had checked nothing.
+
+- `Instances().UpdateState` now refuses nil options or an empty `NewState` before it sends anything.
+
+- `Events().Get` now refuses an ID that is not a decimal integer, and it returns `*EventNotFoundError` for a missing event.
+
+- `Configs().DeleteByTypeAndName` now returns `*ConfigNotFoundError` when the director holds no config with that type and name.
+
+- `InstanceNotFoundError` and `ReleaseJobNotFoundError` now unwrap to the director's `*APIError`.
+
+- `PollUntilComplete` now stops with `ErrTaskStateMissing` when a task check answers without a state.
+
+- The errors for a lost answer now promise a lookup by context ID only for deploys, deployment deletes, instance state changes, and errand runs, which are the calls whose task records the ID.
+
+- `ParseSSHResults` has new error text for empty output, and it now refuses `null`, which it used to accept as an empty list of results.
+
+- The errors from `ParseVMDetails` and `ParseErrandResults` for an object that cannot be decoded now read "decoding the object: " in front of the cause. The rest of each error is unchanged.
+
+- The path segment errors from the per-instance actions and the SSH calls now name the public method.
+
+- The documentation now says what the director really does in several cases. An empty `States` in `CancelTasksRequest` cancels queued tasks only. A `TaskListOptions.Verbose` below 2 hides many task types. `Events().List` returns at most 200 events. The cloud config diff is never redacted. In `ConfigListOptions`, a positive `Limit` wins over `Latest`.
+
+### Deprecated
+
+- The `Instance` fields `VMType`, `DiskCIDs`, `State`, `Bootstrap`, `Ignore`, `Processes`, and `Vitals` are deprecated, because `Instances().List` never sets them. Read them from `VMDetails` with `Instances().ListDetailed` and `ParseVMDetails`.
+
+- `PackageMatch`, `QueryParams`, `NewQueryParams`, `InstanceDetail`, `Expects`, and `ParseAPIError` are deprecated, because no client method uses them.
+
+### Fixed
+
+- `MaxResponseBytes` no longer cuts error answers. A small cap could remove the director's error code, which made a missing deployment look like a missing route and a scope denial look like an expired token.
+
+- An error or redirect answer whose body breaks off now keeps its status, so a deploy whose redirect arrived still returns its task, and a request the director refused is no longer reported as having an unknown outcome. This also holds when the caller's context ends while the body of an error answer is being read, and the call then returns an `*APIError`.
+
+- An upload whose reader fails after it has handed over its last byte now reports an unknown outcome, because the director may already have the whole body.
+
+- An `AuthError` caused by the client's own timeout no longer says that the caller's context ended. It points at the server that did not answer and at `HTTPTimeout`.
+
+- A call whose context was canceled with a cause now matches `context.Canceled` as well as the cause.
+
+- A `DirectorURL` with an uppercase scheme, such as `HTTPS://`, now works.
+
+- A failed call no longer closes the idle connections of the transport in `Config.HTTPClient`.
+
+- A response body that fails to close is now reported to the configured `Logger` instead of being printed to standard error.
+
+- `Links().GetAddress`, `Links().Create`, `SSHClient().Setup`, and `SSHClient().Cleanup` now refuse a nil argument before they send anything.
+
+- `Instances().Stop`, `Start`, `Restart`, and `Recreate` no longer write to the caller's options.
+
+- `make tag` now refuses to run without a `VERSION` of the form `vX.Y.Z`. It used to create a tag named after the branch and commit.
+
+### Security
+
+- Credentials in `DirectorURL` no longer appear in any error or log line. They are still sent as HTTP Basic on each request to the director that has no other credentials.
+
+- The debug log now hides the `Set-Cookie` header, and it hides the request's credentials when a response header repeats them.
+
 ## [0.284.0] - 2026-12-24
 
 ### Changed

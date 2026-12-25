@@ -186,6 +186,8 @@ With `Config.Auth` left at its zero value, `boshapi.AuthFromConfig`, the client 
 | 3 | HTTP Basic Authentication | `Username`, `Password` |
 | 4 | No credentials | _(none)_ |
 
+A pair with only one half set, such as `ClientID` without `ClientSecret`, is refused with an error that wraps `boshapi.ErrInvalidAuthConfig`, unless a method higher in the table is already completely set.
+
 When the config holds client credentials and no `TokenURL`, the client reads the UAA URL from the director's `/info` on the first request that needs a token. Building a client never sends a request, and `New` works on a copy of the config, so it never writes into the caller's struct.
 
 ### Convenience Constructors
@@ -231,7 +233,6 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	CACert:        "/path/to/ca.pem",
 	SkipTLSVerify: false,
 	RetryMax:      3,
-	Debug:         true,
 })
 ```
 
@@ -240,6 +241,8 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 When the config holds client credentials and no `TokenURL`, the first request that needs credentials sends `GET /info` to the director without credentials, under that request's context and through the client's own transport, so a private `CACert` is trusted. The client reads the UAA URL from `user_authentication.options.url` and appends `/oauth/token`. You only need the director URL and client credentials.
 
 A discovery that succeeds is kept for the life of the client. One that fails, including one whose context ended, is not kept, so the next request tries again, and the client never falls back to other credentials. When many requests start together, one of them discovers and the others wait for it, each only as long as its own context lasts. A failed discovery returns a `*boshapi.AuthError` with `Stage` set to `discovery`, and the request is never sent. `GetInfo` also sends no credentials, so it never triggers discovery, and the director leaves `Info.User` empty.
+
+When a discovery or a token request fails, the calls that were waiting for it get the same error, and a later call tries again. There are two exceptions. If the attempt failed after its own caller's context had ended, one of the waiting calls tries instead. A waiting call that allows retries also tries for itself when the failed attempt was made under `boshapi.WithoutRetries`.
 
 A director whose `/info` names HTTP Basic instead of UAA fails discovery with an error that points at `AuthDiscover`. Set `Auth` to `boshapi.AuthDiscover` to send `ClientID` and `ClientSecret` the way the director asks, as UAA client credentials or as HTTP Basic:
 
@@ -254,6 +257,8 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 ```
 
 `AuthDiscover` needs `ClientID` and `ClientSecret`, and it refuses a config that also sets `AccessToken`, `TokenURL`, `Username`, or `Password`, with an error that wraps `boshapi.ErrInvalidAuthConfig`.
+
+A director reached over `https` that names a UAA at an `http` URL also fails discovery, because the token request would send the client secret unencrypted. If you want to use that UAA anyway, set `TokenURL` to its `/oauth/token` endpoint and leave `Auth` at `boshapi.AuthFromConfig`.
 
 To skip discovery (e.g., when the Director is behind a proxy that requires auth for `/info`), set `TokenURL` explicitly:
 
@@ -283,7 +288,7 @@ The `boshapi.Config` struct accepts the following fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `DirectorURL` | `string` | **Required.** BOSH Director URL (e.g., `https://bosh:25555`) |
+| `DirectorURL` | `string` | **Required.** BOSH Director URL (e.g., `https://bosh:25555`). It gets `https://` when it has no scheme. It may not have a path other than a single trailing slash, and it may not have a query or a fragment |
 | `ClientID` | `string` | OAuth2 client ID for UAA authentication |
 | `ClientSecret` | `string` | OAuth2 client secret for UAA authentication |
 | `Username` | `string` | Username for HTTP Basic Authentication |
@@ -301,7 +306,7 @@ The `boshapi.Config` struct accepts the following fields:
 | `RetryWaitMax` | `time.Duration` | Maximum wait time between retries |
 | `UserAgent` | `string` | Custom User-Agent header |
 | `Logger` | `boshapi.Logger` | Custom logger implementation |
-| `Debug` | `bool` | Enable debug logging |
+| `Debug` | `bool` | Log each request and response to `Logger`. It does nothing without a `Logger` |
 
 ### TLS Configuration
 
@@ -353,17 +358,19 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 
 A download from `Resources().Download` is the exception. `HTTPTimeout` bounds only the wait for the response headers, and the context you pass bounds the body, so a large resource is not cut off after 60 seconds.
 
+`HTTPTimeout` still limits the bodies that the client reads itself once their headers have arrived, which include the answer to an upload and the error answer to a download.
+
 ### Operation Tracking
 
-Put a context ID in the request's `context.Context` with `boshapi.WithContextID`, and the client sends it in the `X-Bosh-Context-Id` header of every request made with that context. The BOSH Director records the value on tasks it creates, so you can find a task whose answer you lost. The director accepts at most 64 characters, and the client refuses to send a longer ID. `WithContextID` panics on an empty ID. When a request fails, the `TransportError`, `RedirectError`, and `TaskAnswerError` it returns carry the ID in their `ContextID` field and name it in their message.
+Put a context ID in the request's `context.Context` with `boshapi.WithContextID`, and the client sends it in the `X-Bosh-Context-Id` header of every request made with that context. The BOSH Director records the value on the task for some calls only. They are `Deployments().Deploy` and `Delete`, the instance state changes (`UpdateState`, `UpdateJobState`, `Stop`, `Start`, `Restart`, `Recreate`, and the four `...Instance` actions), and `Errands().Run`. You can find one of those tasks by its context ID when you lose the answer. The director accepts at most 64 characters, and the client refuses to send a longer ID. `WithContextID` panics on an empty ID. When a request fails, the `TransportError`, `RedirectError`, and `TaskAnswerError` it returns carry the ID in their `ContextID` field. When the outcome is unknown, their message also says whether a lookup by that ID can work.
 
 ```go
 ctx = boshapi.WithContextID(ctx, "pipeline-deploy-cf-20260219")
 
 task, err := cli.Deployments().Deploy(ctx, manifest, nil)
 
-// Later, find the tasks that carried the ID. Verbose 2 also shows the
-// director's internal tasks.
+// Later, find the tasks that carried the ID. Verbose 2 lists every type
+// of task.
 tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
 	ContextID: "pipeline-deploy-cf-20260219",
 	Verbose:   2,
@@ -465,7 +472,7 @@ GetCertificateExpiry(ctx context.Context) ([]CertificateExpiry, error)
 | | | `Update(ctx, yaml string) error` |
 | | | `Diff(ctx, yaml string, *DiffOptions) (*ConfigDiff, error)` |
 
-`Configs().List` always sends the `latest` query parameter, true or false, and it sends `limit` when `ConfigListOptions.Limit` is positive. A nil options value, or one with `Latest` false, lists every version of every config, so set `Latest: true` to get only the current ones.
+`Configs().List` always sends the `latest` query parameter, true or false, and it sends `limit` when `ConfigListOptions.Limit` is positive. A nil options value, or one with `Latest` false, lists every version of every config, so set `Latest: true` and leave `Limit` at zero to get only the current ones. A positive `Limit` wins over `Latest`.
 
 ### Service Discovery
 
@@ -569,10 +576,10 @@ if err != nil {
 	// wait that stopped before the task did)
 	var taskErr *boshapi.TaskError
 	if errors.As(err, &taskErr) {
-		fmt.Printf("Task #%d ended %s: %s\n", taskErr.Task.ID, taskErr.Task.State, taskErr.Task.Result)
-	} else {
-		log.Fatalf("Polling error: %v", err)
+		log.Fatalf("Task #%d ended %s: %s", taskErr.Task.ID, taskErr.Task.State, taskErr.Task.Result)
 	}
+
+	log.Fatalf("Polling error: %v", err)
 }
 
 fmt.Printf("Task #%d completed: %s\n", completed.ID, completed.State)
@@ -718,38 +725,43 @@ for _, p := range problems {
 	}
 }
 
-// Resolve all problems with chosen resolutions
-// A nil value asks the director for the automatic resolution of that problem
+// Recreate the VM for each problem that offers it, and leave the other
+// problems alone. Choose resolutions by name, because the first one listed
+// is usually "ignore". A nil value would ask the director for its automatic
+// resolution, which for some problem types is also to ignore it.
 resolutions := make(map[string]*string)
 for _, p := range problems {
-	if len(p.Resolutions) > 0 {
-		name := p.Resolutions[0].Name
-		resolutions[fmt.Sprintf("%d", p.ID)] = &name
-	} else {
-		resolutions[fmt.Sprintf("%d", p.ID)] = nil
+	for _, r := range p.Resolutions {
+		if r.Name == "recreate_vm" {
+			name := r.Name
+			resolutions[fmt.Sprintf("%d", p.ID)] = &name
+		}
 	}
 }
 
-resolveTask, err := cli.CloudCheck().ResolveProblems(ctx, deployment, &boshapi.ResolveProblemsRequest{
-	Resolutions: resolutions,
-})
-if err != nil {
-	log.Fatal(err)
-}
+if len(resolutions) > 0 {
+	resolveTask, err := cli.CloudCheck().ResolveProblems(ctx, deployment, &boshapi.ResolveProblemsRequest{
+		Resolutions: resolutions,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 
-_, err = cli.Tasks().PollUntilComplete(ctx, resolveTask.ID, nil)
-if err != nil {
-	log.Fatal(err)
+	_, err = cli.Tasks().PollUntilComplete(ctx, resolveTask.ID, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
 ### Monitor Tasks
 
 ```go
-// List recent failed tasks
+// List recent failed tasks of every type
 tasks, err := cli.Tasks().List(ctx, &boshapi.TaskListOptions{
-	State: "error",
-	Limit: 10,
+	State:   "error",
+	Limit:   10,
+	Verbose: 2,
 })
 if err != nil {
 	log.Fatal(err)
@@ -769,17 +781,19 @@ if err != nil {
 }
 
 // Get task output (debug, event, result, or cpi)
-output, err := cli.Tasks().GetOutput(ctx, tasks[0].ID, &boshapi.TaskOutputOptions{
-	Type: "event",
-})
-if err != nil {
-	log.Fatal(err)
+if len(tasks) > 0 {
+	output, err := cli.Tasks().GetOutput(ctx, tasks[0].ID, &boshapi.TaskOutputOptions{
+		Type: "event",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println(output)
 }
 
-fmt.Println(output)
-
 // Cancel a running task. The director serves the cancel on DELETE /task/42.
-// A task that has already finished, or is already being cancelled, comes
+// A task that has already finished, or is already being canceled, comes
 // back as a *TaskStateError naming its state rather than as a failure.
 err = cli.Tasks().Cancel(ctx, 42)
 
@@ -1036,7 +1050,7 @@ fmt.Printf("Task #%d is %s\n", current.ID, current.State)
 | `done` | Task completed successfully |
 | `error` | Task completed with an error |
 | `cancelling` | Task cancellation is in progress |
-| `cancelled` | Task was cancelled |
+| `cancelled` | Task was canceled |
 | `timeout` | The director timed the task out |
 
 `done`, `error`, `cancelled`, and `timeout` are terminal. `PollUntilComplete` keeps polling on every other state, including one the client does not know.
@@ -1063,7 +1077,7 @@ if err != nil {
 
 ### AuthError
 
-A request that could not be authenticated is never sent, and its error is a `*boshapi.AuthError`. `Stage` says whether reading the director's `/info` (`discovery`) or asking UAA for a token (`token`) failed. The error names the director and the token URL, carries UAA's status, error code, and description when UAA answered, and unwraps to the cause, such as a `*TransportError` or an `x509.UnknownAuthorityError`:
+A request that could not be authenticated is never sent, and its error is a `*boshapi.AuthError`. `Stage` says whether reading the director's `/info` (`discovery`) or asking UAA for a token (`token`) failed. The error names the director and the token URL, carries UAA's status, error code, and description when UAA answered, and unwraps to the cause, such as a `*TransportError` or an `x509.UnknownAuthorityError`. `ContextErr` is set when your own context had ended, and it is nil otherwise, including when the client's own timeout fired:
 
 ```go
 var authErr *boshapi.AuthError
@@ -1094,7 +1108,7 @@ if err != nil {
 
 ### TaskWaitError Extraction
 
-When the context ends, the poll `Timeout` passes, or a check of the task fails, `PollUntilComplete` returns a `*TaskWaitError` with the task ID and the last state it read. It unwraps to the cause, so `errors.Is(err, context.DeadlineExceeded)` and `errors.As` to a `*TransportError` or `*APIError` work. The task was not cancelled and may still be running:
+When the context ends, the poll `Timeout` passes, or a check of the task fails, `PollUntilComplete` returns a `*TaskWaitError` with the task ID and the last state it read. It unwraps to the cause, so `errors.Is(err, context.DeadlineExceeded)` and `errors.As` to a `*TransportError` or `*APIError` work. The task was not canceled and may still be running:
 
 ```go
 _, err := cli.Tasks().PollUntilComplete(ctx, task.ID, nil)
@@ -1130,6 +1144,7 @@ if err != nil {
 | `ErrorCodeDeploymentNotFound` | 70000 | Deployment not found |
 | `ErrorCodeInstanceNotFound` | 70001 | Instance not found |
 | `ErrorCodeBadConfigRequest` | 440010 | A required config field is missing |
+| `ErrorCodeUnauthorizedToAccessDeployment` | 600000 | A valid token lacks the scope that the route needs |
 
 ### Client-Side Errors
 
@@ -1138,9 +1153,9 @@ if err != nil {
 | `ErrConfigRequired` | Config struct was nil |
 | `ErrDirectorURLRequired` | DirectorURL field was empty |
 | `ErrNoUAAEndpoint` | The director's `/info` names UAA but gives no URL for it |
-| `ErrInvalidAuthConfig` | `Config.Auth` is unknown, or `AuthDiscover` lacks client credentials or has other credentials set |
+| `ErrInvalidAuthConfig` | `Config.Auth` is unknown, a pair of credentials has only one half set, or `AuthDiscover` lacks client credentials or has other credentials set |
 | `ErrStaticTokenCannotRefresh` | Static token cannot be refreshed |
-| `ErrNotFound` | Matched through `errors.Is` by `*ConfigNotFoundError`, `*InstanceNotFoundError`, and `*ReleaseJobNotFoundError`. An `*APIError` does not match it, so test for both kinds of not-found answer with `boshapi.IsNotFound(err)` |
+| `ErrNotFound` | Matched through `errors.Is` by `*ConfigNotFoundError`, `*EventNotFoundError`, `*InstanceNotFoundError`, and `*ReleaseJobNotFoundError`. An `*APIError` does not match it, so test for both kinds of not-found answer with `boshapi.IsNotFound(err)` |
 | `ErrRecreateVMsCreatedBeforeRequiresRecreate` | `DeployOptions.RecreateVMsCreatedBefore` is set without `Recreate` |
 | `ErrRecreateVMsCreatedBeforeRequiresRecreateState` | `UpdateStateOptions.RecreateVMsCreatedBefore` is set with a state other than `recreate` |
 | `ErrRecreateVMsCreatedBeforeJobLevelOnly` | `RecreateVMsCreatedBefore` is used with a per-instance state change, which the director accepts only for a whole job |
@@ -1168,10 +1183,23 @@ if err != nil {
 | `ErrPathSegmentInvalid` | A name or ID that goes into a request path is empty, `.`, or `..` |
 | `ErrInvalidCACert` | `Config.CACert` is neither PEM text with a certificate nor the path of a readable PEM file |
 | `ErrResurrectionFieldMissing` | The director's answer to `Resurrection().Get` has no `resurrection` field |
+| `ErrInvalidDirectorURL` | `Config.DirectorURL` cannot be parsed, names no host, has a scheme other than `http` or `https`, or has a path, a query, or a fragment |
+| `ErrInvalidHTTPConfig` | `Config.HTTPClient` is set together with `CACert` or `SkipTLSVerify`, or `MaxResponseBytes` is negative |
+| `ErrOutputRangeInvalid` | `Tasks().GetOutputRange` got a negative `from`, or a `to` below `from` |
+| `ErrContentRangeInvalid` | The director answered `Tasks().GetOutputRange` with a partial response whose `Content-Range` cannot be trusted |
+| `ErrEventIDInvalid` | `Events().Get` got an ID that is not a decimal integer |
+| `ErrScanAndFixInstancesRequired` | `CloudCheck().ScanAndFix` got a nil request, no jobs, or a job with no instances |
+| `ErrLinkRequestRequired` | `Links().Create` got a nil request |
+| `ErrLinkAddressOptionsRequired` | `Links().GetAddress` got nil options |
+| `ErrSSHRequestRequired` | `SSHClient().Setup` or `Cleanup` got a nil request |
+| `ErrNewStateRequired` | `Instances().UpdateState` got nil options or an empty `NewState` |
+| `ErrTaskStateMissing` | A task check during `PollUntilComplete` answered without a state |
+
+`ConfigConflictError` is a type and not a sentinel. `Configs().Create` returns it when `ExpectedLatestID` is set and the newest version the director holds has a different ID.
 
 ## Retries and Idempotency
 
-The client resends a request only when sending it again cannot repeat a side effect on the director. Each call falls into one of four classes, and each class has its own rule. Backoff is exponential, it stops as soon as the request's context ends, and a `Retry-After` header on a 429 or 503 is honoured up to `RetryWaitMax`.
+The client resends a request only when sending it again cannot repeat a side effect on the director. Each call falls into one of four classes, and each class has its own rule. Backoff is exponential, it stops as soon as the request's context ends, and a `Retry-After` header on a 429 or 503 is honored up to `RetryWaitMax`.
 
 `RetryMax` is the number of retries after the first attempt. It is 0 unless you set it, and 0 means that each request is sent once and never retried. A value of 3 suits most directors, and the convenience constructors use it.
 
@@ -1187,6 +1215,8 @@ Each of the three task-creating reads goes out on a connection of its own, becau
 Every method that carried a UAA token is sent once more after a 401, once the token it carried is replaced. The director rejects an unauthenticated request before it creates a task, so that resend is safe. The resend keeps the request's context ID and retry rules. A request sent with HTTP Basic or a static `AccessToken` is not resent.
 
 Downloads (`Resources().Download` and `Packages().DownloadBlob`) are plain reads, so an answer that arrives before the body, such as a 503, is retried like any other read. `HTTPTimeout` bounds the wait for the director's answer but not the transfer, so the context you pass bounds the body read, and when it ends the next `Read` fails. Once `Download` has returned, you hold the body and nothing is retried. A `Read` that fails midway returns the error with the number of bytes received, and you start the download again from the beginning. Close the body when you are done.
+
+The client does not resend a read whose successful answer breaks off while the body is arriving. The call returns a `*boshapi.TransportError`, or the `Read` returns the error if it is a download, and you can safely make the call again.
 
 Other 4xx answers, HTTP 500, certificate verification failures, and requests whose context has ended are never retried.
 
@@ -1210,7 +1240,7 @@ A request that gets no answer returns a `*boshapi.TransportError`. It carries th
 
 - A `*TaskAnswerError`, because the director answered a task-creating request with something other than its redirect to a task.
 
-The client never resends such a request. Give each request that starts a task its own context ID, and when the outcome is unknown, list the tasks that carry the ID before you try again:
+The client never resends such a request. For a deploy, a deployment delete, an instance state change, or an errand run, give each request its own context ID, and when the outcome is unknown, list the tasks that carry the ID before you try again:
 
 ```go
 id := "deploy-cf-20261005"
@@ -1230,7 +1260,7 @@ if boshapi.IsOutcomeUnknown(err) {
 }
 ```
 
-A call that creates no task, such as a config create or a task cancel, leaves nothing to look up by context ID. After a lost answer, read the config or the task to learn what happened. [Operation Tracking](#operation-tracking) describes context IDs in more detail.
+Every other call leaves nothing to look up by context ID, even when it starts a task. That is true of uploads, snapshots, cloud checks, SSH setups, log fetches, detailed listings, cleanups, and disk operations. After a lost answer, check what the call would have changed, and compare the recent tasks by description and time, listing them with `Verbose: 2`. [Operation Tracking](#operation-tracking) describes context IDs in more detail.
 
 **Configuration:**
 
@@ -1282,21 +1312,21 @@ cli, err := boshclient.New(ctx, &boshapi.Config{
 	ClientSecret: "admin-secret",
 	RetryMax:     3,
 	Logger:       &myLogger{},
-	Debug:        true, // enables verbose HTTP request/response logging
+	Debug:        true, // also log each request and response
 })
 ```
 
-When `Debug` is `true`, the client logs full HTTP request and response details including method, URL, status code, and timing. This is useful for diagnosing authentication issues, unexpected API responses, or network problems.
+A `Logger` receives warnings, and debug messages about authentication discovery and UAA token requests, whether or not `Debug` is set. `Debug` adds a message for each HTTP request and response, and it does nothing without a `Logger`. A request message holds the method, the URL, and the headers, with `Authorization` redacted, but not the body. A response message holds the status code, the headers, and the body size, and it holds the body itself when that is under 1000 bytes. A download's response message has no body or size. The client hides `Set-Cookie` and the credentials that the request carried, but a logged body can hold other secrets, such as those in a config, so treat debug logs as sensitive.
 
 ## Examples
 
 Three example programs are included in the `examples/` directory:
 
-- **[basic](examples/basic/main.go)** -- Connect to a BOSH Director, print director info (name, version, UUID, CPI), and list all deployments with their associated releases and stemcells.
+- **[basic](examples/basic/main.go)** prints the director's name, UUID, version, and CPI, and then lists the names of its deployments.
 
-- **[deployments](examples/deployments/main.go)** -- Inspect deployments in detail: list all deployments, then for each one show the manifest, associated releases, stemcells, and instance information.
+- **[deployments](examples/deployments/main.go)** prints, for each deployment, its releases, its stemcells, and its instances with their AZ and IP addresses.
 
-- **[tasks](examples/tasks/main.go)** -- List recent tasks filtered by state, retrieve task output in different formats (debug, event, result), and demonstrate task status checking.
+- **[tasks](examples/tasks/main.go)** lists the ten most recent tasks that the director shows at verbosity 1, and it prints the first 500 characters of the newest one's event output.
 
 Run an example with:
 
@@ -1304,7 +1334,7 @@ Run an example with:
 make run-example EXAMPLE=basic
 ```
 
-Set `BOSH_DIRECTOR_URL`, `BOSH_CLIENT`, and `BOSH_CLIENT_SECRET` environment variables before running.
+Set the `BOSH_DIRECTOR_URL`, `BOSH_CLIENT`, and `BOSH_CLIENT_SECRET` environment variables before running. When a private CA signed the director's certificate, also set `BOSH_CA_CERT` to the PEM text of that CA. Setting `BOSH_SKIP_TLS_VERIFY` to `true` turns certificate verification off instead, which is only for development.
 
 ## Development
 
