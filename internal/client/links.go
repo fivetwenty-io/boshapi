@@ -41,6 +41,11 @@ func (c *linksClient) List(ctx context.Context, deployment string) ([]boshapi.Li
 }
 
 func (c *linksClient) Create(ctx context.Context, req *boshapi.CreateLinkRequest) (*boshapi.Link, error) {
+	if req == nil {
+		return nil, fmt.Errorf("creating link: %w; nothing was sent. Name the link provider and the consumer",
+			boshapi.ErrLinkRequestRequired)
+	}
+
 	resp, err := c.httpClient.Post(ctx, "/links", req)
 	if err != nil {
 		return nil, fmt.Errorf("creating link: %w", err)
@@ -71,6 +76,11 @@ func (c *linksClient) Delete(ctx context.Context, linkID string) error {
 }
 
 func (c *linksClient) GetAddress(ctx context.Context, opts *boshapi.LinkAddressOptions) (*boshapi.LinkAddress, error) {
+	if opts == nil {
+		return nil, fmt.Errorf("getting link address: %w; nothing was sent. Name the link ID",
+			boshapi.ErrLinkAddressOptionsRequired)
+	}
+
 	query := url.Values{"link_id": {opts.LinkID}}
 
 	// The director accepts azs only as an array, azs[]=z1&azs[]=z2.

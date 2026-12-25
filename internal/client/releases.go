@@ -87,7 +87,9 @@ func (c *releasesClient) GetJob(ctx context.Context, releaseName, jobName, finge
 	if err != nil {
 		var apiErr *boshapi.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound {
-			return nil, &boshapi.ReleaseJobNotFoundError{Release: releaseName, Name: jobName, Fingerprint: fingerprint}
+			return nil, &boshapi.ReleaseJobNotFoundError{
+				Release: releaseName, Name: jobName, Fingerprint: fingerprint, Err: apiErr,
+			}
 		}
 
 		return nil, fmt.Errorf("getting job %s of release %s: %w", jobName, releaseName, err)
@@ -130,16 +132,8 @@ func (c *releasesClient) Upload(ctx context.Context, opts *boshapi.UploadRelease
 	}
 
 	resp, err := c.httpClient.PostWithQuery(ctx, "/releases", body, query)
-	if err != nil {
-		return nil, fmt.Errorf("uploading release: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing upload task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "uploading release", "upload")
 }
 
 func (c *releasesClient) UploadFile(ctx context.Context, opts *boshapi.UploadReleaseFileOptions) (*boshapi.Task, error) {
@@ -162,16 +156,8 @@ func (c *releasesClient) UploadFile(ctx context.Context, opts *boshapi.UploadRel
 	}
 
 	resp, err := c.httpClient.PostStream(ctx, "/releases", query, tarballContentType, opts.Body, opts.Size)
-	if err != nil {
-		return nil, fmt.Errorf("uploading release file: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing upload task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "uploading release file", "upload")
 }
 
 func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteReleaseOptions) (*boshapi.Task, error) {
@@ -194,16 +180,8 @@ func (c *releasesClient) Delete(ctx context.Context, name string, opts *boshapi.
 	}
 
 	resp, err := c.httpClient.DeleteWithQuery(ctx, path, query)
-	if err != nil {
-		return nil, fmt.Errorf("deleting release %s: %w", name, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting release "+name, "delete")
 }
 
 func (c *releasesClient) ExportRelease(ctx context.Context, req *boshapi.ExportReleaseRequest) (*boshapi.Task, error) {
@@ -212,14 +190,6 @@ func (c *releasesClient) ExportRelease(ctx context.Context, req *boshapi.ExportR
 	}
 
 	resp, err := c.httpClient.Post(ctx, "/releases/export", req)
-	if err != nil {
-		return nil, fmt.Errorf("exporting release: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing export task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "exporting release", "export")
 }

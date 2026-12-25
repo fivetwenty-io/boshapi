@@ -46,14 +46,23 @@ func checkConfigID(action, configID string) error {
 			action, boshapi.ErrConfigIDInvalid)
 	}
 
-	for _, char := range configID {
-		if char < '0' || char > '9' {
-			return fmt.Errorf("%s: %w; %q is not a decimal integer and nothing was sent. "+
-				"Pass the ID that List reports for the config", action, boshapi.ErrConfigIDInvalid, configID)
-		}
+	if !isDecimal(configID) {
+		return fmt.Errorf("%s: %w; %q is not a decimal integer and nothing was sent. "+
+			"Pass the ID that List reports for the config", action, boshapi.ErrConfigIDInvalid, configID)
 	}
 
 	return nil
+}
+
+// isDecimal reports whether every character of id is a decimal digit.
+func isDecimal(id string) bool {
+	for _, char := range id {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.ConfigEntry, error) {
@@ -121,6 +130,13 @@ func (c *configsClient) DeleteByTypeAndName(ctx context.Context, configType, nam
 
 	_, err := c.httpClient.DeleteWithQuery(ctx, "/configs", query)
 	if err != nil {
+		// The director answers a type and name it holds no config for with a
+		// 404 that carries no code.
+		var apiErr *boshapi.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound && apiErr.Code == 0 {
+			return &boshapi.ConfigNotFoundError{Type: configType, Name: name, Method: nethttp.MethodDelete, Err: apiErr}
+		}
+
 		return fmt.Errorf("deleting config %s/%s: %w", configType, name, err)
 	}
 
@@ -153,20 +169,7 @@ func NewCloudConfigsClient(httpClient *http.Client) boshapi.CloudConfigsClient {
 }
 
 func (c *cloudConfigsClient) Get(ctx context.Context, opts *boshapi.CloudConfigListOptions) ([]boshapi.ConfigRevision, error) {
-	query := opts.ToValues()
-
-	resp, err := c.httpClient.Get(ctx, "/cloud_configs", query)
-	if err != nil {
-		return nil, fmt.Errorf("getting cloud configs: %w", err)
-	}
-
-	var configs []boshapi.ConfigRevision
-
-	if err := json.Unmarshal(resp.Body, &configs); err != nil {
-		return nil, fmt.Errorf("parsing cloud configs: %w", err)
-	}
-
-	return configs, nil
+	return listConfigRevisions(ctx, c.httpClient, "/cloud_configs", "cloud configs", opts.ToValues())
 }
 
 func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *boshapi.UpdateCloudConfigOptions) error {
@@ -176,16 +179,11 @@ func (c *cloudConfigsClient) Update(ctx context.Context, yaml string, opts *bosh
 		query.Set("name", opts.Name)
 	}
 
-	_, err := c.httpClient.PostYAML(ctx, "/cloud_configs", yaml, query)
-	if err != nil {
-		return fmt.Errorf("updating cloud config: %w", err)
-	}
-
-	return nil
+	return updateConfig(ctx, c.httpClient, "/cloud_configs", yaml, "cloud config", query)
 }
 
 // Diff ignores NoRedact because the director's cloud config diff has no redact
-// option.
+// option. That diff is never redacted, so it can hold secrets.
 func (c *cloudConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
 	return diffConfig(ctx, c.httpClient, "/cloud_configs/diff", yaml, "cloud config", diffQuery(opts, false, true))
 }
@@ -201,20 +199,7 @@ func NewRuntimeConfigsClient(httpClient *http.Client) boshapi.RuntimeConfigsClie
 }
 
 func (c *runtimeConfigsClient) Get(ctx context.Context, opts *boshapi.RuntimeConfigListOptions) ([]boshapi.ConfigRevision, error) {
-	query := opts.ToValues()
-
-	resp, err := c.httpClient.Get(ctx, "/runtime_configs", query)
-	if err != nil {
-		return nil, fmt.Errorf("getting runtime configs: %w", err)
-	}
-
-	var configs []boshapi.ConfigRevision
-
-	if err := json.Unmarshal(resp.Body, &configs); err != nil {
-		return nil, fmt.Errorf("parsing runtime configs: %w", err)
-	}
-
-	return configs, nil
+	return listConfigRevisions(ctx, c.httpClient, "/runtime_configs", "runtime configs", opts.ToValues())
 }
 
 func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *boshapi.UpdateRuntimeConfigOptions) error {
@@ -224,12 +209,7 @@ func (c *runtimeConfigsClient) Update(ctx context.Context, yaml string, opts *bo
 		query.Set("name", opts.Name)
 	}
 
-	_, err := c.httpClient.PostYAML(ctx, "/runtime_configs", yaml, query)
-	if err != nil {
-		return fmt.Errorf("updating runtime config: %w", err)
-	}
-
-	return nil
+	return updateConfig(ctx, c.httpClient, "/runtime_configs", yaml, "runtime config", query)
 }
 
 func (c *runtimeConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
@@ -247,33 +227,46 @@ func NewCPIConfigsClient(httpClient *http.Client) boshapi.CPIConfigsClient {
 }
 
 func (c *cpiConfigsClient) Get(ctx context.Context, opts *boshapi.CPIConfigListOptions) ([]boshapi.ConfigRevision, error) {
-	query := opts.ToValues()
+	return listConfigRevisions(ctx, c.httpClient, "/cpi_configs", "CPI configs", opts.ToValues())
+}
 
-	resp, err := c.httpClient.Get(ctx, "/cpi_configs", query)
+func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
+	return updateConfig(ctx, c.httpClient, "/cpi_configs", yaml, "CPI config", nil)
+}
+
+func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
+	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config", diffQuery(opts, true, false))
+}
+
+// listConfigRevisions reads a list of config revisions from one of the
+// per-kind config routes. The label names the list in errors.
+func listConfigRevisions(
+	ctx context.Context, httpClient *http.Client, path, label string, query url.Values,
+) ([]boshapi.ConfigRevision, error) {
+	resp, err := httpClient.Get(ctx, path, query)
 	if err != nil {
-		return nil, fmt.Errorf("getting CPI configs: %w", err)
+		return nil, fmt.Errorf("getting %s: %w", label, err)
 	}
 
 	var configs []boshapi.ConfigRevision
 
 	if err := json.Unmarshal(resp.Body, &configs); err != nil {
-		return nil, fmt.Errorf("parsing CPI configs: %w", err)
+		return nil, fmt.Errorf("parsing %s: %w", label, err)
 	}
 
 	return configs, nil
 }
 
-func (c *cpiConfigsClient) Update(ctx context.Context, yaml string) error {
-	_, err := c.httpClient.PostYAML(ctx, "/cpi_configs", yaml, nil)
-	if err != nil {
-		return fmt.Errorf("updating CPI config: %w", err)
+// updateConfig posts yaml to one of the per-kind config routes. The label
+// names the config kind in errors.
+func updateConfig(
+	ctx context.Context, httpClient *http.Client, path, yaml, label string, query url.Values,
+) error {
+	if _, err := httpClient.PostYAML(ctx, path, yaml, query); err != nil {
+		return fmt.Errorf("updating %s: %w", label, err)
 	}
 
 	return nil
-}
-
-func (c *cpiConfigsClient) Diff(ctx context.Context, yaml string, opts *boshapi.DiffOptions) (*boshapi.ConfigDiff, error) {
-	return diffConfig(ctx, c.httpClient, "/cpi_configs/diff", yaml, "CPI config", diffQuery(opts, true, false))
 }
 
 // diffConfig posts yaml to a config diff route and decodes the answer. The

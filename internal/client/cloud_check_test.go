@@ -258,31 +258,10 @@ func TestCloudCheckClient_ScanAndFixSendsJobsAsAnObject(t *testing.T) {
 			{Name: testJobWeb, Instances: []string{"0", "2"}},
 			{Name: "worker", Instances: []string{"4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f"}},
 			{Name: testJobWeb, Instances: []string{"5"}},
-			{Name: "empty"},
 		},
 	})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"jobs":{"web":["0","2","5"],"worker":["4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f"],"empty":[]}}`, string(raw))
-}
-
-func TestCloudCheckClient_ScanAndFixWithNoJobsSendsAnEmptyObject(t *testing.T) {
-	t.Parallel()
-
-	var raw []byte
-
-	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
-		var err error
-
-		raw, err = io.ReadAll(req.Body)
-		assert.NoError(t, err)
-
-		writeTaskRedirect(writer, 107)
-	})
-	defer cleanup()
-
-	_, err := client.CloudCheck().ScanAndFix(context.Background(), "cf", &boshapi.ScanAndFixRequest{})
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"jobs":{}}`, string(raw))
+	assert.JSONEq(t, `{"jobs":{"web":["0","2","5"],"worker":["4e0e7b4f-6b5d-4a37-8d0e-1b2a3c4d5e6f"]}}`, string(raw))
 }
 
 func TestCloudCheckClient_ScanAndFix(t *testing.T) {

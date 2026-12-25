@@ -21,7 +21,13 @@ type Event struct {
 }
 
 // EventListOptions represents options for listing events.
+//
+// The director returns at most 200 events, newest first, and does not say
+// whether it left older ones out. After a page of 200, call Events().List again
+// with the same filters and BeforeID set to the ID of the last event of that
+// page, until a page holds fewer than 200.
 type EventListOptions struct {
+	// BeforeID lists only the events with an ID below this one.
 	BeforeID string
 	// AfterTime is a deprecated alias of After.
 	//

@@ -7,9 +7,8 @@ import (
 	"strings"
 )
 
-// maxSSHOutputExcerpt is the most of an unreadable SSH result that
-// ParseSSHResults quotes in its error.
-const maxSSHOutputExcerpt = 200
+// errSSHResultOutput reports result output that holds no SSH results.
+var errSSHResultOutput = errors.New("SSH task result output holds no results")
 
 // SSHRequest represents a request to set up or clean up SSH access.
 type SSHRequest struct {
@@ -74,20 +73,22 @@ type SSHResult struct {
 func ParseSSHResults(output string) ([]SSHResult, error) {
 	trimmed := strings.TrimSpace(output)
 	if trimmed == "" {
-		return nil, errors.New("SSH task result output is empty: " +
-			"check that the SSH setup task finished and that its result output was fetched")
+		return nil, fmt.Errorf("%w: it is empty; check that the SSH setup task finished and that its result "+
+			"output was fetched", errSSHResultOutput)
+	}
+
+	// A null would decode to no results, which reads as a setup that reached
+	// no instance.
+	if trimmed == "null" {
+		return nil, fmt.Errorf("%w: it is null, not an array; check that the output is the result of an SSH "+
+			"setup task", errSSHResultOutput)
 	}
 
 	var results []SSHResult
 
 	if err := json.Unmarshal([]byte(trimmed), &results); err != nil {
-		excerpt := strings.ToValidUTF8(trimmed, "")
-		if len(excerpt) > maxSSHOutputExcerpt {
-			excerpt = strings.ToValidUTF8(excerpt[:maxSSHOutputExcerpt], "") + "..."
-		}
-
 		return nil, fmt.Errorf("parsing SSH task result output as a JSON array (output starts %q): %w; "+
-			"check that the output is the result of an SSH setup task", excerpt, err)
+			"check that the output is the result of an SSH setup task", excerpt(trimmed), err)
 	}
 
 	return results, nil

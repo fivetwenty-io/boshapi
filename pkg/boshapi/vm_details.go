@@ -2,6 +2,7 @@ package boshapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -99,15 +100,22 @@ func ParseVMDetails(output string) ([]VMDetails, error) {
 	return vms, nil
 }
 
+// errNullObject reports a JSON null where an object belongs.
+var errNullObject = errors.New("the value is null, not an object")
+
 // decodeObject unmarshals text, which must hold exactly one JSON object, into
 // target. A JSON null is an error, because it would leave target silently
 // empty.
 func decodeObject(text string, target any) error {
 	if text == "null" {
-		return fmt.Errorf("the value is null, not an object")
+		return errNullObject
 	}
 
-	return json.Unmarshal([]byte(text), target)
+	if err := json.Unmarshal([]byte(text), target); err != nil {
+		return fmt.Errorf("decoding the object: %w", err)
+	}
+
+	return nil
 }
 
 // excerpt shortens text to maxOutputExcerpt bytes for an error message.

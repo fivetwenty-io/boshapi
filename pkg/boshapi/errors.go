@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
+	"slices"
 	"strings"
 )
 
@@ -49,6 +51,43 @@ func (e *APIError) Error() string {
 	}
 
 	return msg.String()
+}
+
+// compareRecentTasks is the advice for a request whose task, if it started
+// one, the director does not label with the context ID.
+const compareRecentTasks = "The director records no context ID for this request, so before you send it again, " +
+	"check what it would have changed, and compare the recent tasks by description and time, " +
+	"listing them with Verbose: 2."
+
+// recordsContextID reports whether the director stores the context ID on the
+// task that a request with this method and path starts. It does so only for
+// deploying and deleting a deployment, the job and instance state changes, the
+// instance actions, and running an errand.
+func recordsContextID(method, requestPath string) bool {
+	var routes []string
+
+	switch method {
+	case http.MethodPost:
+		routes = []string{
+			"/deployments",
+			"/deployments/*/errands/*/runs",
+			"/deployments/*/instance_groups/*/*/actions/*",
+		}
+	case http.MethodPut:
+		routes = []string{"/deployments/*/jobs/*", "/deployments/*/jobs/*/*"}
+	case http.MethodDelete:
+		routes = []string{"/deployments/*"}
+	}
+
+	cleaned := "/" + strings.Trim(requestPath, "/")
+
+	// A star matches one path segment. Match fails only for a malformed
+	// pattern, and these are constants.
+	return slices.ContainsFunc(routes, func(route string) bool {
+		matched, err := path.Match(route, cleaned)
+
+		return err == nil && matched
+	})
 }
 
 // TransportError reports a request that got no answer from the director:
@@ -132,9 +171,12 @@ func (e *TransportError) Error() string {
 		msg.WriteString("The request may have reached the director, so the director may have accepted it, " +
 			"and it was not resent. ")
 
-		if e.ContextID != "" {
+		switch {
+		case !recordsContextID(e.Method, e.Path):
+			msg.WriteString(compareRecentTasks)
+		case e.ContextID != "":
 			fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again.", e.ContextID)
-		} else {
+		default:
 			msg.WriteString("Look for a recent director task for the same deployment before you send it again.")
 		}
 	case e.ContextErr != nil:
@@ -208,7 +250,8 @@ type RedirectError struct {
 	// DirectorURL is the director URL the client sent the request to.
 	DirectorURL string
 	// ContextID is the context ID the request carried, or empty when it
-	// carried none. Tasks the request started can be found by it.
+	// carried none. A task the request started can be found by it only for
+	// the calls that WithContextID names.
 	ContextID string
 	// Mutation is true when the request was not safe to resend: a POST,
 	// PUT, PATCH, or DELETE, or a GET that starts a director task. The
@@ -246,9 +289,12 @@ func (e *RedirectError) Error() string {
 
 	msg.WriteString("The director may have started a task or applied the change, and the request was not resent. ")
 
-	if e.ContextID != "" {
+	switch {
+	case !recordsContextID(e.Method, e.Path):
+		msg.WriteString(compareRecentTasks + " ")
+	case e.ContextID != "":
 		fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again. ", e.ContextID)
-	} else {
+	default:
 		msg.WriteString("Look at the recent tasks on the director for one that matches this request before you send it again. ")
 	}
 
@@ -273,7 +319,8 @@ type TaskAnswerError struct {
 	// DirectorURL is the director URL the client sent the request to.
 	DirectorURL string
 	// ContextID is the context ID the request carried, or empty when it
-	// carried none. A task the request started can be found by it.
+	// carried none. A task the request started can be found by it only for
+	// the calls that WithContextID names.
 	ContextID string
 }
 
@@ -293,9 +340,12 @@ func (e *TaskAnswerError) Error() string {
 	msg.WriteString(". The director may have started a task, and the request was not resent. " +
 		"Check the director URL, and check for a proxy in front of the director that answers in its place. ")
 
-	if e.ContextID != "" {
+	switch {
+	case !recordsContextID(e.Method, e.Path):
+		msg.WriteString(compareRecentTasks)
+	case e.ContextID != "":
 		fmt.Fprintf(&msg, "Look for a director task with context ID %s before you send it again.", e.ContextID)
-	} else {
+	default:
 		msg.WriteString("Look at the recent tasks on the director for one that matches this request before you send it again.")
 	}
 
@@ -398,9 +448,9 @@ const (
 
 // Sentinel errors for common client-side conditions.
 var (
-	// ErrNotFound matches, through errors.Is, an error for a resource the
-	// director has no record of and that did not come as an HTTP answer, such
-	// as ConfigNotFoundError.
+	// ErrNotFound matches, through errors.Is, the typed errors for a resource
+	// the director has no record of: ConfigNotFoundError, EventNotFoundError,
+	// InstanceNotFoundError, and ReleaseJobNotFoundError.
 	ErrNotFound = errors.New("not found")
 
 	ErrConfigRequired           = errors.New("config is required")
@@ -504,6 +554,30 @@ var (
 	// router and nginx normalise those, so the request would reach a different
 	// route than the caller meant.
 	ErrPathSegmentInvalid = errors.New("path segment is empty or a dot segment")
+	// ErrEventIDInvalid is returned when Events().Get is called with an ID
+	// that is not a decimal integer, before any request is sent. The director
+	// reads the leading digits of the ID and ignores the rest, so such an ID
+	// would answer with some other event.
+	ErrEventIDInvalid = errors.New("event ID is not a decimal integer")
+	// ErrScanAndFixInstancesRequired is returned when CloudCheck().ScanAndFix
+	// is called with a nil request, no jobs, or a job with no instances,
+	// before any request is sent. The director scans only the instances it is
+	// given, so such a task would finish as done and check nothing.
+	ErrScanAndFixInstancesRequired = errors.New("scan and fix needs at least one job, and at least one instance in each job")
+	// ErrLinkRequestRequired is returned when Links().Create is called with a
+	// nil request, before anything is sent.
+	ErrLinkRequestRequired = errors.New("create link request is required")
+	// ErrLinkAddressOptionsRequired is returned when Links().GetAddress is
+	// called with nil options, before anything is sent.
+	ErrLinkAddressOptionsRequired = errors.New("link address options are required")
+	// ErrSSHRequestRequired is returned when SSHClient().Setup or
+	// SSHClient().Cleanup is called with a nil request, before anything is
+	// sent.
+	ErrSSHRequestRequired = errors.New("SSH request is required")
+	// ErrNewStateRequired is returned when Instances().UpdateState is called
+	// with nil options or an empty NewState, before anything is sent. The
+	// director would queue a deploy task that can only fail.
+	ErrNewStateRequired = errors.New("new state is required")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")
@@ -528,13 +602,20 @@ var (
 	ErrInvalidHTTPConfig = errors.New("invalid HTTP configuration")
 )
 
-// ConfigNotFoundError reports that the director answered a request for one
-// config, GET or DELETE /configs/<id>, with HTTP 404, which means it holds no
-// config with the requested ID. It replaces the APIError for that one answer,
-// as bosh-cli does with its "No config" message, and it unwraps to that
-// APIError so errors.As still finds the status, code, and description.
+// ConfigNotFoundError reports that the director answered a request for a
+// config with HTTP 404, which means it holds no such config. The request is
+// GET or DELETE /configs/<id>, or the DELETE /configs that names a type and a
+// name. It replaces the APIError for that one answer, as bosh-cli does with
+// its "No config" message, and it unwraps to that APIError so errors.As still
+// finds the status, code, and description.
 type ConfigNotFoundError struct {
+	// ID is the config ID the request named, or empty when the request named
+	// a type and a name instead.
 	ID string
+	// Type and Name are what Configs().DeleteByTypeAndName was asked to
+	// delete. They are empty for a request that named an ID.
+	Type string
+	Name string
 	// Method is the HTTP method of the request the director answered, GET or
 	// DELETE.
 	Method string
@@ -547,6 +628,11 @@ func (e *ConfigNotFoundError) Error() string {
 	method := e.Method
 	if method != "" {
 		method += " "
+	}
+
+	if e.ID == "" && (e.Type != "" || e.Name != "") {
+		return fmt.Sprintf("the director answered %s/configs with 404 for type %q and name %q. "+
+			"Check the type and the name, and that the config was not already deleted", method, e.Type, e.Name)
 	}
 
 	return fmt.Sprintf("the director answered %s/configs/<id> with 404 for ID %q. "+
@@ -564,14 +650,48 @@ func (e *ConfigNotFoundError) Is(target error) bool {
 	return target == ErrNotFound
 }
 
+// EventNotFoundError reports that the director answered GET /events/<id> with
+// HTTP 404 and the body "Event not found", which means it holds no event with
+// that ID. It replaces the APIError for that one answer and unwraps to it, so
+// errors.As still finds the status and description.
+type EventNotFoundError struct {
+	// ID is the event ID the request named.
+	ID string
+	// Err is the *APIError the director's answer produced.
+	Err error
+}
+
+// Error implements the error interface.
+func (e *EventNotFoundError) Error() string {
+	return fmt.Sprintf("the director answered GET /events/<id> with 404 for ID %q. "+
+		"Check that the ID is one that Events().List reports, and that the director has not removed old events", e.ID)
+}
+
+// Unwrap returns the APIError behind the answer.
+func (e *EventNotFoundError) Unwrap() error {
+	return e.Err
+}
+
+// Is reports a match with ErrNotFound.
+func (e *EventNotFoundError) Is(target error) bool {
+	return target == ErrNotFound
+}
+
 // InstanceNotFoundError reports that the director answered GET
 // /deployments/<deployment>/jobs/<job>/<index_or_id> with HTTP 404 and error
 // code 70001, which means the deployment exists but holds no instance that
-// matches the job and the index or UUID.
+// matches the job and the index or UUID. It unwraps to the APIError.
 type InstanceNotFoundError struct {
 	Deployment string
 	Job        string
 	IndexOrID  string
+	// Err is the *APIError the director's answer produced.
+	Err error
+}
+
+// Unwrap returns the APIError behind the answer.
+func (e *InstanceNotFoundError) Unwrap() error {
+	return e.Err
 }
 
 // Error implements the error interface.
@@ -624,12 +744,21 @@ func (e *DiffError) Error() string {
 
 // ReleaseJobNotFoundError reports that the director answered GET /jobs with
 // HTTP 404, which means it has no release with that name, or the release has
-// no job with that name and fingerprint. The director sends an empty body for
-// this answer, so the error replaces an APIError that would say nothing.
+// no job with that name and fingerprint. The director's answer names only the
+// route, so the error replaces the APIError with one that names the job. It
+// unwraps to that APIError, which lets a caller see a 404 that came from
+// something else, such as a proxy, by its Description.
 type ReleaseJobNotFoundError struct {
 	Release     string
 	Name        string
 	Fingerprint string
+	// Err is the *APIError the answer produced.
+	Err error
+}
+
+// Unwrap returns the APIError behind the answer.
+func (e *ReleaseJobNotFoundError) Unwrap() error {
+	return e.Err
 }
 
 // Error implements the error interface.
@@ -716,6 +845,9 @@ func IsForbidden(err error) bool {
 }
 
 // ParseAPIError parses a BOSH Director error response from JSON.
+//
+// Deprecated: the client methods return an *APIError already, so use
+// errors.As on their errors.
 func ParseAPIError(data []byte) (*APIError, error) {
 	var apiErr APIError
 

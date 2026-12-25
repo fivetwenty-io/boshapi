@@ -20,18 +20,24 @@ func NewSSHClient(httpClient *http.Client) boshapi.SSHClient {
 }
 
 func (c *sshClient) Setup(ctx context.Context, deployment string, req *boshapi.SSHRequest) (*boshapi.Task, error) {
-	return c.run(ctx, "setting up", deployment, req)
+	return c.run(ctx, "SSHClient().Setup", "setting up", deployment, req)
 }
 
 func (c *sshClient) Cleanup(ctx context.Context, deployment string, req *boshapi.SSHRequest) (*boshapi.Task, error) {
-	return c.run(ctx, "cleaning up", deployment, req)
+	return c.run(ctx, "SSHClient().Cleanup", "cleaning up", deployment, req)
 }
 
 // run posts an SSH request to the director's SSH route and returns the task
-// the director started. The action names the operation in any error.
-func (c *sshClient) run(ctx context.Context, action, deployment string, req *boshapi.SSHRequest) (*boshapi.Task, error) {
-	if err := checkPathSegments("SSHClient().run", "deployment", deployment); err != nil {
+// the director started. The method and the action name the public call and the
+// operation in any error.
+func (c *sshClient) run(ctx context.Context, method, action, deployment string, req *boshapi.SSHRequest) (*boshapi.Task, error) {
+	if err := checkPathSegments(method, "deployment", deployment); err != nil {
 		return nil, err
+	}
+
+	if req == nil {
+		return nil, fmt.Errorf("%s SSH for %s: %w; nothing was sent. Pass the command, the target, and the "+
+			"parameters", action, deployment, boshapi.ErrSSHRequestRequired)
 	}
 
 	path := "/deployments/" + url.PathEscape(deployment) + "/ssh"

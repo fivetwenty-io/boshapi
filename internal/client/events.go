@@ -3,12 +3,18 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	nethttp "net/http"
 	"net/url"
 
 	"github.com/fivetwenty-io/boshapi/internal/http"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
+
+// eventNotFoundAnswer is the body of the director's 404 for an event it does
+// not hold.
+const eventNotFoundAnswer = "Event not found"
 
 type eventsClient struct {
 	httpClient *http.Client
@@ -45,10 +51,23 @@ func (c *eventsClient) Get(ctx context.Context, id string) (*boshapi.Event, erro
 		return nil, err
 	}
 
+	if !isDecimal(id) {
+		return nil, fmt.Errorf("getting an event: %w; %q is not a decimal integer and nothing was sent. "+
+			"Pass the ID that List reports for the event", boshapi.ErrEventIDInvalid, id)
+	}
+
 	path := "/events/" + url.PathEscape(id)
 
 	resp, err := c.httpClient.Get(ctx, path, nil)
 	if err != nil {
+		// The events controller answers a missing event with this text, which
+		// tells it apart from the 404 of a route the director does not serve.
+		var apiErr *boshapi.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == nethttp.StatusNotFound && apiErr.Code == 0 &&
+			apiErr.Description == eventNotFoundAnswer {
+			return nil, &boshapi.EventNotFoundError{ID: id, Err: apiErr}
+		}
+
 		return nil, fmt.Errorf("getting event %s: %w", id, err)
 	}
 

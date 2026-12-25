@@ -27,16 +27,8 @@ func (c *cloudCheckClient) Scan(ctx context.Context, deployment string) (*boshap
 	path := "/deployments/" + url.PathEscape(deployment) + "/scans"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("scanning deployment %s: %w", deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing scan task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "scanning deployment "+deployment, "scan")
 }
 
 func (c *cloudCheckClient) ListProblems(ctx context.Context, deployment string) ([]boshapi.Problem, error) {
@@ -73,16 +65,8 @@ func (c *cloudCheckClient) ResolveProblems(ctx context.Context, deployment strin
 	path := "/deployments/" + url.PathEscape(deployment) + "/problems"
 
 	resp, err := c.httpClient.Put(ctx, path, req)
-	if err != nil {
-		return nil, fmt.Errorf("resolving problems for %s: %w", deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing resolve task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "resolving problems for "+deployment, "resolve")
 }
 
 func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, req *boshapi.ScanAndFixRequest) (*boshapi.Task, error) {
@@ -95,26 +79,39 @@ func (c *cloudCheckClient) ScanAndFix(ctx context.Context, deployment string, re
 	// The director expects an object from job name to instance indices or
 	// IDs, and rejects the array of name and instances pairs that the request
 	// struct would encode to.
-	jobs := map[string][]string{}
-
-	if req != nil {
-		for _, job := range req.Jobs {
-			jobs[job.Name] = append(jobs[job.Name], job.Instances...)
-			if jobs[job.Name] == nil {
-				jobs[job.Name] = []string{}
-			}
-		}
-	}
-
-	resp, err := c.httpClient.Put(ctx, path, map[string]any{"jobs": jobs})
+	jobs, err := scanAndFixJobs(req)
 	if err != nil {
 		return nil, fmt.Errorf("scan and fix for %s: %w", deployment, err)
 	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing scan and fix task: %w", err)
+	resp, err := c.httpClient.Put(ctx, path, map[string]any{"jobs": jobs})
+
+	return startedTask(resp, err, "scan and fix for "+deployment, "scan and fix")
+}
+
+// scanAndFixJobs turns the request into the object the director reads, from
+// job name to instances, merging jobs that share a name. It refuses a request
+// that would leave the director with nothing to scan, which it would report as
+// a completed fix.
+func scanAndFixJobs(req *boshapi.ScanAndFixRequest) (map[string][]string, error) {
+	if req == nil || len(req.Jobs) == 0 {
+		return nil, fmt.Errorf("%w; nothing was sent. Name at least one job and its instances",
+			boshapi.ErrScanAndFixInstancesRequired)
 	}
 
-	return task, nil
+	jobs := map[string][]string{}
+
+	for _, job := range req.Jobs {
+		jobs[job.Name] = append(jobs[job.Name], job.Instances...)
+	}
+
+	for _, job := range req.Jobs {
+		if len(jobs[job.Name]) == 0 {
+			return nil, fmt.Errorf("%w; nothing was sent. Job %q names no instances, and the director does not "+
+				"read that as every instance, so list their indices or IDs",
+				boshapi.ErrScanAndFixInstancesRequired, job.Name)
+		}
+	}
+
+	return jobs, nil
 }
