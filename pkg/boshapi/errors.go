@@ -578,6 +578,11 @@ var (
 	// with nil options or an empty NewState, before anything is sent. The
 	// director would queue a deploy task that can only fail.
 	ErrNewStateRequired = errors.New("new state is required")
+	// ErrTaskStateMissing is wrapped by the *TaskWaitError that
+	// Tasks().PollUntilComplete returns when a check of the task is answered
+	// with a record that has no state. The director always sends one, so the
+	// answer came from something else and waiting longer would not help.
+	ErrTaskStateMissing = errors.New("task record has no state")
 	// ErrAZRequired is returned when Create is called with an empty
 	// availability zone.
 	ErrAZRequired = errors.New("availability zone is required")

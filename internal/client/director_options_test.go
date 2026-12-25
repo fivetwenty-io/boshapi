@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/stretchr/testify/assert"
@@ -165,4 +167,31 @@ func TestConfigCreateKeepsAnotherPreconditionFailureAsAnAPIError(t *testing.T) {
 
 	assert.NotErrorAs(t, err, &conflict)
 	requireAPIStatus(t, err, http.StatusPreconditionFailed)
+}
+
+func TestPollUntilCompleteStopsOnATaskWithNoState(t *testing.T) {
+	t.Parallel()
+
+	for name, body := range map[string]string{"null": "null", "empty object": "{}"} {
+		var requests atomic.Int32
+
+		client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			writeString(t, writer, body)
+		})
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+
+		_, err := client.Tasks().PollUntilComplete(ctx, 7, &boshapi.PollOptions{Interval: time.Millisecond})
+
+		var waitErr *boshapi.TaskWaitError
+
+		require.ErrorAs(t, err, &waitErr, name)
+		require.ErrorIs(t, err, boshapi.ErrTaskStateMissing, name)
+		assert.Equal(t, 7, waitErr.TaskID, name)
+		assert.EqualValues(t, 1, requests.Load(), name)
+
+		cancel()
+		cleanup()
+	}
 }

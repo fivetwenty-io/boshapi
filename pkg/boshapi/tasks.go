@@ -136,7 +136,8 @@ func (e *TaskError) Error() string {
 
 // TaskWaitError reports that PollUntilComplete stopped waiting for a task
 // before the task reached a terminal state, because the context ended, the
-// poll Timeout passed, or a check of the task failed. Polling never cancels
+// poll Timeout passed, a check of the task failed, or a check answered with a
+// record that has no state, which wraps ErrTaskStateMissing. Polling never cancels
 // the director task, so the task may still be running. TaskWaitError unwraps
 // to Err, so errors.Is(err, context.DeadlineExceeded) and errors.As to a
 // *TransportError or *APIError see the cause.
@@ -220,13 +221,17 @@ func (e *TaskStateError) Error() string {
 	return msg.String()
 }
 
-// CancelTasksRequest selects the tasks that POST /tasks/cancel cancels. Every
-// field narrows the selection, and an empty field does not filter. At least
-// one of States, Types, and Deployment must be set, because an empty request
-// would cancel every queued task of every deployment.
+// CancelTasksRequest selects the tasks that POST /tasks/cancel cancels. Types
+// and Deployment narrow the selection, and an empty one does not filter.
+// States is different: when it is empty the director selects queued tasks
+// only, so running tasks carry on and the call still succeeds. At least one of
+// States, Types, and Deployment must be set, because an empty request would
+// cancel every queued task of every deployment.
 type CancelTasksRequest struct {
 	// States lists the task states to cancel, each "queued" or "processing".
-	// Pass []string{"queued"} to select every queued task.
+	// Empty means queued only. Pass []string{"queued", "processing"} to
+	// cancel running tasks too, such as a deploy in progress, and
+	// []string{"queued"} to select every queued task.
 	States []string `json:"states,omitempty"`
 	// Types lists the task types to cancel, such as "update_deployment".
 	Types []string `json:"types,omitempty"`

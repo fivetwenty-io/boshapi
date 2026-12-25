@@ -30,15 +30,19 @@ type InstancesClient interface { //nolint:interfacebloat // public API; splittin
 	// /deployments/{deployment}/jobs/{job}/{indexOrID}; indexOrID is the
 	// instance index or its UUID. It returns the short record that the route
 	// serves, which holds the state and the persistent disk CIDs but no VM,
-	// network, or vitals data, so use List or ListDetailed for those. A
-	// director 404 with code 70001 returns an *InstanceNotFoundError, and a
-	// missing deployment stays an *APIError with code 70000.
+	// network, or vitals data, so use ListDetailed for those. A director 404
+	// with code 70001 returns an *InstanceNotFoundError, and a missing
+	// deployment stays an *APIError with code 70000.
 	Get(ctx context.Context, deployment, job, indexOrID string) (*InstanceSummary, error)
+	// UpdateState changes the state of one instance. Nil options or an empty
+	// NewState returns ErrNewStateRequired before anything is sent.
 	UpdateState(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	// UpdateJobState changes the state of all instances of a job; job may be
 	// "*" to target every job in the deployment. Unlike UpdateState, this
 	// job-level route accepts UpdateStateOptions.RecreateVMsCreatedBefore.
 	UpdateJobState(ctx context.Context, deployment, job string, opts *UpdateStateOptions) (*Task, error)
+	// Stop, Start, Restart, and Recreate call UpdateState with a copy of opts
+	// that names the state, so they never write to opts.
 	Stop(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Start(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
 	Restart(ctx context.Context, deployment, job, indexOrID string, opts *UpdateStateOptions) (*Task, error)
@@ -158,7 +162,9 @@ type TasksClient interface {
 	// States, no Types, and no Deployment, returns ErrCancelSelectorRequired
 	// before anything is sent, because the director would cancel every queued
 	// task of every deployment. Pass States: []string{"queued"} to do that
-	// on purpose. States may hold only "queued" and
+	// on purpose. An empty States selects queued tasks only, even when Types
+	// or Deployment is set, so pass []string{"queued", "processing"} to stop
+	// running tasks too. States may hold only "queued" and
 	// "processing", and the director answers 400 for any other state. Any
 	// 3xx answer is returned as a *RedirectError, because only a 2xx confirms
 	// the cancel. The route needs the director admin scope.
@@ -166,13 +172,20 @@ type TasksClient interface {
 	// PollUntilComplete waits for a task to reach done, error, cancelled, or
 	// timeout. It returns the final task, with a *TaskError for any terminal
 	// state but done, or a *TaskWaitError when the wait ends first. It never
-	// cancels the task.
+	// cancels the task. A check answered with a task that has no state ends
+	// the wait with a *TaskWaitError that wraps ErrTaskStateMissing.
 	PollUntilComplete(ctx context.Context, id int, opts *PollOptions) (*Task, error)
 }
 
 // EventsClient provides access to event operations.
 type EventsClient interface {
+	// List returns at most 200 events, newest first. EventListOptions says how
+	// to read the older ones.
 	List(ctx context.Context, opts *EventListOptions) ([]Event, error)
+	// Get reads one event. An ID that is empty or a dot segment returns
+	// ErrPathSegmentInvalid, and any other ID that is not a decimal integer
+	// returns ErrEventIDInvalid, both before anything is sent. A missing event
+	// returns an *EventNotFoundError.
 	Get(ctx context.Context, id string) (*Event, error)
 	Create(ctx context.Context, req *CreateEventRequest) error
 }
@@ -184,11 +197,17 @@ type ConfigsClient interface {
 	// decimal integer returns ErrConfigIDInvalid before anything is sent, and
 	// a director 404 returns a *ConfigNotFoundError.
 	Get(ctx context.Context, id string) (*ConfigEntry, error)
+	// Create stores a new version of a config. With
+	// CreateConfigRequest.ExpectedLatestID set, a newer version than the one
+	// it names returns a *ConfigConflictError.
 	Create(ctx context.Context, req *CreateConfigRequest) (*ConfigEntry, error)
 	// Delete removes one config by ID with DELETE /configs/<id>. An ID that
 	// is not a decimal integer returns ErrConfigIDInvalid before anything is
 	// sent, and a director 404 returns a *ConfigNotFoundError.
 	Delete(ctx context.Context, id string) error
+	// DeleteByTypeAndName removes every version of the config with this type
+	// and name. When the director holds none, it returns a
+	// *ConfigNotFoundError.
 	DeleteByTypeAndName(ctx context.Context, configType, name string) error
 	Diff(ctx context.Context, req *ConfigDiffRequest) (*ConfigDiff, error)
 }
@@ -197,6 +216,8 @@ type ConfigsClient interface {
 type CloudConfigsClient interface {
 	Get(ctx context.Context, opts *CloudConfigListOptions) ([]ConfigRevision, error)
 	Update(ctx context.Context, yaml string, opts *UpdateCloudConfigOptions) error
+	// Diff compares yaml with the stored cloud config. The result is never
+	// redacted, so it can hold secrets.
 	Diff(ctx context.Context, yaml string, opts *DiffOptions) (*ConfigDiff, error)
 }
 
@@ -225,6 +246,9 @@ type CloudCheckClient interface {
 	Scan(ctx context.Context, deployment string) (*Task, error)
 	ListProblems(ctx context.Context, deployment string) ([]Problem, error)
 	ResolveProblems(ctx context.Context, deployment string, req *ResolveProblemsRequest) (*Task, error)
+	// ScanAndFix checks and repairs the instances that req names. A nil
+	// request, no jobs, or a job with no instances returns
+	// ErrScanAndFixInstancesRequired before anything is sent.
 	ScanAndFix(ctx context.Context, deployment string, req *ScanAndFixRequest) (*Task, error)
 }
 
@@ -261,8 +285,12 @@ type SnapshotsClient interface {
 // LinksClient provides access to link operations.
 type LinksClient interface {
 	List(ctx context.Context, deployment string) ([]Link, error)
+	// Create makes an external link. A nil request returns
+	// ErrLinkRequestRequired before anything is sent.
 	Create(ctx context.Context, req *CreateLinkRequest) (*Link, error)
 	Delete(ctx context.Context, linkID string) error
+	// GetAddress reads the address of a link. Nil options return
+	// ErrLinkAddressOptionsRequired before anything is sent.
 	GetAddress(ctx context.Context, opts *LinkAddressOptions) (*LinkAddress, error)
 }
 
@@ -321,6 +349,8 @@ type ResourcesClient interface {
 
 // SSHClient provides access to SSH operations.
 type SSHClient interface {
+	// Setup and Cleanup return ErrSSHRequestRequired for a nil request,
+	// before anything is sent.
 	Setup(ctx context.Context, deployment string, req *SSHRequest) (*Task, error)
 	Cleanup(ctx context.Context, deployment string, req *SSHRequest) (*Task, error)
 }

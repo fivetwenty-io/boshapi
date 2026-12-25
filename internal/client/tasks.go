@@ -222,7 +222,9 @@ func (c *tasksClient) Cancel(ctx context.Context, id int) error {
 // no Types, and no Deployment, returns ErrCancelSelectorRequired before
 // anything is sent, because the director reads an empty selector as every
 // queued task of every deployment. A caller who wants that passes
-// States: []string{"queued"}. The Content-Type stays JSON because the route
+// States: []string{"queued"}. An empty States selects queued tasks only, even
+// with Types or Deployment set, so []string{"queued", "processing"} is what
+// stops running tasks too. The Content-Type stays JSON because the route
 // refuses a body of any other type. Any 3xx answer is
 // returned as a *boshapi.RedirectError, because only a 2xx confirms the
 // cancel, and any other failure comes back as the HTTP client's error.
@@ -324,6 +326,15 @@ func (c *tasksClient) PollUntilComplete(ctx context.Context, taskID int, opts *b
 		task, err := c.get(pollCtx, taskID)
 		if err != nil {
 			return nil, waitError(ctx, pollCtx, timeout, taskID, lastState, err)
+		}
+
+		// Without a state the task could never be seen to finish, and the
+		// director always sends one.
+		if task.State == "" {
+			missing := fmt.Errorf("%w: GET /tasks/%d was answered without one, so check for a proxy in front "+
+				"of the director that answers in its place", boshapi.ErrTaskStateMissing, taskID)
+
+			return nil, waitError(ctx, pollCtx, timeout, taskID, lastState, missing)
 		}
 
 		lastState = task.State
