@@ -61,14 +61,6 @@ func (c *errandsClient) Run(ctx context.Context, deployment, errandName string, 
 	}
 
 	resp, err := c.httpClient.Post(ctx, path, body)
-	if err != nil {
-		return nil, fmt.Errorf("running errand %s on %s: %w", errandName, deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing errand task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "running errand "+errandName+" on "+deployment, "errand")
 }

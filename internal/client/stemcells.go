@@ -54,16 +54,8 @@ func (c *stemcellsClient) Upload(ctx context.Context, opts *boshapi.UploadStemce
 	}
 
 	resp, err := c.httpClient.PostWithQuery(ctx, "/stemcells", body, query)
-	if err != nil {
-		return nil, fmt.Errorf("uploading stemcell: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing upload task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "uploading stemcell", "upload")
 }
 
 func (c *stemcellsClient) UploadFile(ctx context.Context, opts *boshapi.UploadStemcellFileOptions) (*boshapi.Task, error) {
@@ -82,16 +74,8 @@ func (c *stemcellsClient) UploadFile(ctx context.Context, opts *boshapi.UploadSt
 	}
 
 	resp, err := c.httpClient.PostStream(ctx, "/stemcells", query, tarballContentType, opts.Body, opts.Size)
-	if err != nil {
-		return nil, fmt.Errorf("uploading stemcell file: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing upload task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "uploading stemcell file", "upload")
 }
 
 func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts *boshapi.DeleteStemcellOptions) (*boshapi.Task, error) {
@@ -108,16 +92,8 @@ func (c *stemcellsClient) Delete(ctx context.Context, name, version string, opts
 	}
 
 	resp, err := c.httpClient.DeleteWithQuery(ctx, path, query)
-	if err != nil {
-		return nil, fmt.Errorf("deleting stemcell %s/%s: %w", name, version, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting stemcell "+name+"/"+version, "delete")
 }
 
 type stemcellUploadsClient struct {

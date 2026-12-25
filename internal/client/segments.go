@@ -15,11 +15,17 @@ func checkPathSegments(action string, fieldsAndValues ...string) error {
 	for index := 0; index+1 < len(fieldsAndValues); index += 2 {
 		field, value := fieldsAndValues[index], fieldsAndValues[index+1]
 
-		if value == "" || value == "." || value == ".." {
+		if value == "" || isDotSegment(value) {
 			return fmt.Errorf("%s: %w; the %s is %q and nothing was sent. Pass the name or ID of the thing to reach",
 				action, boshapi.ErrPathSegmentInvalid, field, value)
 		}
 	}
 
 	return nil
+}
+
+// isDotSegment reports whether value is "." or "..", which a server reads as
+// the current or the parent path and not as a name.
+func isDotSegment(value string) bool {
+	return value == "." || value == ".."
 }

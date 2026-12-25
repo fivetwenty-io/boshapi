@@ -70,16 +70,8 @@ func (c *snapshotsClient) Create(ctx context.Context, deployment string) (*bosha
 	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating snapshot for %s: %w", deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing create snapshot task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "creating snapshot for "+deployment, "create snapshot")
 }
 
 func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job, indexOrID string) (*boshapi.Task, error) {
@@ -90,16 +82,8 @@ func (c *snapshotsClient) CreateForInstance(ctx context.Context, deployment, job
 	path := "/deployments/" + url.PathEscape(deployment) + "/jobs/" + url.PathEscape(job) + "/" + url.PathEscape(indexOrID) + "/snapshots"
 
 	resp, err := c.httpClient.Post(ctx, path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating snapshot for %s/%s/%s: %w", deployment, job, indexOrID, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing instance snapshot task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "creating snapshot for "+deployment+"/"+job+"/"+indexOrID, "instance snapshot")
 }
 
 func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*boshapi.Task, error) {
@@ -110,16 +94,8 @@ func (c *snapshotsClient) DeleteAll(ctx context.Context, deployment string) (*bo
 	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots"
 
 	resp, err := c.httpClient.Delete(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("deleting all snapshots for %s: %w", deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete snapshots task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting all snapshots for "+deployment, "delete snapshots")
 }
 
 func (c *snapshotsClient) Delete(ctx context.Context, deployment, snapshotCID string) (*boshapi.Task, error) {
@@ -130,14 +106,6 @@ func (c *snapshotsClient) Delete(ctx context.Context, deployment, snapshotCID st
 	path := "/deployments/" + url.PathEscape(deployment) + "/snapshots/" + url.PathEscape(snapshotCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("deleting snapshot %s: %w", snapshotCID, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete snapshot task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting snapshot "+snapshotCID, "delete snapshot")
 }

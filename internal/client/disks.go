@@ -42,16 +42,8 @@ func (c *disksClient) DeleteOrphanDisk(ctx context.Context, diskCID string) (*bo
 	path := "/orphan_disks/" + url.PathEscape(diskCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("deleting orphan disk %s: %w", diskCID, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete disk task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting orphan disk "+diskCID, "delete disk")
 }
 
 func (c *disksClient) AttachDisk(ctx context.Context, opts *boshapi.AttachDiskOptions) (*boshapi.Task, error) {
@@ -76,14 +68,6 @@ func (c *disksClient) AttachDisk(ctx context.Context, opts *boshapi.AttachDiskOp
 	}
 
 	resp, err := c.httpClient.PutWithQuery(ctx, path, nil, query)
-	if err != nil {
-		return nil, fmt.Errorf("attaching disk: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing attach disk task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "attaching disk", "attach disk")
 }

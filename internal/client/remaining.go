@@ -72,16 +72,8 @@ func (c *networksClient) DeleteOrphaned(ctx context.Context, name string) (*bosh
 	path := "/networks/" + url.PathEscape(name)
 
 	resp, err := c.httpClient.Delete(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("deleting orphaned network %s: %w", name, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete network task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting orphaned network "+name, "delete network")
 }
 
 // Orphaned VMs client.
@@ -161,16 +153,8 @@ func (c *cleanupClient) Cleanup(ctx context.Context, req *boshapi.CleanupRequest
 	}
 
 	resp, err := c.httpClient.Post(ctx, "/cleanup", req)
-	if err != nil {
-		return nil, fmt.Errorf("running cleanup: %w", err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing cleanup task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "running cleanup", "cleanup")
 }
 
 func (c *cleanupClient) DryRun(ctx context.Context, opts *boshapi.CleanupDryRunOptions) (*boshapi.CleanupDryRunResult, error) {
@@ -248,7 +232,7 @@ func (c *packagesClient) DownloadBlob(ctx context.Context, blobstoreID string) (
 			"of a package or compiled package", boshapi.ErrBlobstoreIDRequired)
 	}
 
-	if blobstoreID == "." || blobstoreID == ".." {
+	if isDotSegment(blobstoreID) {
 		return nil, fmt.Errorf("downloading package blob %q: %w, so GET /packages/blobs/%s would not reach a blob, "+
 			"since dots are read as the current or the parent path, and nothing was sent. Pass the blobstore ID of a package or compiled package",
 			blobstoreID, boshapi.ErrPathSegmentInvalid, blobstoreID)

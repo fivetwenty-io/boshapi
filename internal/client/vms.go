@@ -49,16 +49,8 @@ func (c *vmsClient) ListDetailed(ctx context.Context, deployment string) (*bosha
 	query := url.Values{"format": {"full"}}
 
 	resp, err := c.httpClient.GetStartingTask(ctx, path, query)
-	if err != nil {
-		return nil, fmt.Errorf("listing detailed VMs for %s: %w", deployment, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing VMs task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "listing detailed VMs for "+deployment, "VMs")
 }
 
 func (c *vmsClient) DeleteVM(ctx context.Context, vmCID string) (*boshapi.Task, error) {
@@ -69,14 +61,6 @@ func (c *vmsClient) DeleteVM(ctx context.Context, vmCID string) (*boshapi.Task, 
 	path := "/vms/" + url.PathEscape(vmCID)
 
 	resp, err := c.httpClient.Delete(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("deleting VM %s: %w", vmCID, err)
-	}
 
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete VM task: %w", err)
-	}
-
-	return task, nil
+	return startedTask(resp, err, "deleting VM "+vmCID, "delete VM")
 }

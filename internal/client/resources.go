@@ -30,7 +30,7 @@ func (c *resourcesClient) Download(ctx context.Context, blobstoreID string) (io.
 			"that the director returned, such as the one in the result of a log-fetch task", boshapi.ErrBlobstoreIDRequired)
 	}
 
-	if blobstoreID == "." || blobstoreID == ".." {
+	if isDotSegment(blobstoreID) {
 		return nil, fmt.Errorf("downloading blobstore resource %q: %w, so GET /resources/%s would not reach "+
 			"a resource (dots are read as the current or the parent path), and nothing was sent. Pass the blobstore ID that the director returned, which is never %q",
 			blobstoreID, boshapi.ErrPathSegmentInvalid, blobstoreID, blobstoreID)
