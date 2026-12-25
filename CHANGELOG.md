@@ -9,6 +9,8 @@ The minor version number tracks the BOSH Director API version; the patch version
 
 ## [Unreleased]
 
+## [0.284.1] - 2026-12-24
+
 ### Added
 
 - `DeployOptions.Context` pins a deploy to the cloud and runtime configs that a diff was made against.
