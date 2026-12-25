@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
@@ -33,6 +35,29 @@ const (
 type Clients struct {
 	JSON   *http.Client
 	Stream *http.Client
+	// fromCaller is true when the transport belongs to the caller.
+	fromCaller bool
+}
+
+// keepIdle passes requests on to a caller's transport and hides its other
+// methods. go-retryablehttp closes the idle connections of its client after a
+// request that failed for good, and those of the caller's transport may
+// belong to requests that have nothing to do with the director.
+type keepIdle struct {
+	http.RoundTripper
+}
+
+// keepingIdle returns base, or a copy of it that leaves the idle connections
+// alone when its transport belongs to the caller.
+func (c *Clients) keepingIdle(base *http.Client) *http.Client {
+	if base == nil || !c.fromCaller {
+		return base
+	}
+
+	kept := *base
+	kept.Transport = keepIdle{RoundTripper: cmp.Or(base.Transport, http.DefaultTransport)}
+
+	return &kept
 }
 
 // NewClients builds the JSON and stream clients for the given configuration.
@@ -40,7 +65,7 @@ type Clients struct {
 func NewClients(cfg *boshapi.Config) (*Clients, error) {
 	if cfg.MaxResponseBytes < 0 {
 		return nil, fmt.Errorf("%w for director %s: Config.MaxResponseBytes is %d, and a cap cannot be negative. "+
-			"Use zero for no cap", boshapi.ErrInvalidHTTPConfig, cfg.DirectorURL, cfg.MaxResponseBytes)
+			"Use zero for no cap", boshapi.ErrInvalidHTTPConfig, redact.Director(cfg.DirectorURL), cfg.MaxResponseBytes)
 	}
 
 	if cfg.HTTPClient != nil {
@@ -82,7 +107,8 @@ func clientsFromCaller(cfg *boshapi.Config) (*Clients, error) {
 	if ignored != "" {
 		return nil, fmt.Errorf("%w for director %s: Config.HTTPClient sends every request and carries its own "+
 			"TLS settings, so the config's %s would be ignored. Configure the trust on the HTTPClient's "+
-			"transport and leave %s unset", boshapi.ErrInvalidHTTPConfig, cfg.DirectorURL, ignored, ignored)
+			"transport and leave %s unset", boshapi.ErrInvalidHTTPConfig,
+			redact.Director(cfg.DirectorURL), ignored, ignored)
 	}
 
 	jsonClient := *cfg.HTTPClient
@@ -100,7 +126,7 @@ func clientsFromCaller(cfg *boshapi.Config) (*Clients, error) {
 	streamClient.CheckRedirect = noRedirect
 	streamClient.Timeout = 0
 
-	return &Clients{JSON: &jsonClient, Stream: &streamClient}, nil
+	return &Clients{JSON: &jsonClient, Stream: &streamClient, fromCaller: true}, nil
 }
 
 // noRedirect stops net/http following a redirect. The director answers a

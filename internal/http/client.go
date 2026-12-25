@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -22,24 +21,27 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 )
 
-// Logger interface for HTTP client logging.
-type Logger interface {
-	Debug(msg string, fields map[string]interface{})
-	Info(msg string, fields map[string]interface{})
-	Warn(msg string, fields map[string]interface{})
-	Error(msg string, fields map[string]interface{})
-}
-
 // contextIDHeader carries the BOSH context ID that ties a request to the
 // director task it starts.
 const contextIDHeader = "X-Bosh-Context-Id"
+
+// contentTypeYAML is the only type the director's YAML routes accept.
+const contentTypeYAML = "text/yaml"
 
 // maxContextIDLength is the longest context ID the director accepts.
 const maxContextIDLength = 64
 
 // Client wraps the HTTP client with retry logic and authentication.
 type Client struct {
-	baseURL    string
+	// baseURL is the director URL as errors and log lines show it, without
+	// any credentials.
+	baseURL string
+	// target is the parsed director URL that requests go to, without its
+	// user information, which user holds. targetErr says why the URL could
+	// not be parsed, and every request then fails with it.
+	target     *url.URL
+	user       *url.Userinfo
+	targetErr  error
 	httpClient *retryablehttp.Client
 	// taskClient sends the GETs that start a director task. Its transport
 	// never reuses a connection: net/http replays a GET that fails on a
@@ -54,7 +56,7 @@ type Client struct {
 	// resolve returns the credentials a request carries. It is nil when
 	// the director takes no authentication.
 	resolve   auth.Resolver
-	logger    Logger
+	logger    boshapi.Logger
 	debug     bool
 	userAgent string
 	// maxBody caps the body of a success answer. Zero means no cap.
@@ -65,7 +67,7 @@ type Client struct {
 type Option func(*Client)
 
 // WithLogger sets the logger for HTTP request/response logging.
-func WithLogger(logger Logger) Option {
+func WithLogger(logger boshapi.Logger) Option {
 	return func(c *Client) { c.logger = logger }
 }
 
@@ -104,12 +106,12 @@ func WithClients(clients *Clients) Option {
 
 		if clients.JSON != nil {
 			jsonClient := withoutRedirects(clients.JSON)
-			c.httpClient.HTTPClient = jsonClient
+			c.httpClient.HTTPClient = clients.keepingIdle(jsonClient)
 			c.taskClient.HTTPClient = withoutConnectionReuse(jsonClient)
 		}
 
 		if clients.Stream != nil {
-			c.streamClient.HTTPClient = withoutRedirects(clients.Stream)
+			c.streamClient.HTTPClient = clients.keepingIdle(withoutRedirects(clients.Stream))
 		}
 	}
 }
@@ -129,7 +131,9 @@ func WithRetryConfig(retryMax int, retryWaitMin, retryWaitMax time.Duration) Opt
 // BOSH-specific response handling (task redirects, range requests, etc.).
 // Every request that is not marked NoAuth calls resolve for the credentials
 // it carries, so resolve may discover them on the first call. A nil resolve
-// sends every request without credentials.
+// sends every request without credentials of its own. Credentials in the user
+// information of baseURL go out as HTTP Basic on each request that has no
+// other credentials.
 func NewClient(baseURL string, resolve auth.Resolver, opts ...Option) *Client {
 	jsonClient := withoutRedirects(retryablehttp.NewClient().HTTPClient)
 
@@ -139,12 +143,20 @@ func NewClient(baseURL string, resolve auth.Resolver, opts ...Option) *Client {
 	downloadClient.Timeout = 0
 
 	client := &Client{
-		baseURL:      baseURL,
+		baseURL:      redact.Director(baseURL),
 		httpClient:   newRetryClient(jsonClient),
 		taskClient:   newRetryClient(withoutConnectionReuse(jsonClient)),
 		streamClient: newRetryClient(&downloadClient),
 		resolve:      resolve,
 		userAgent:    "boshapi-client-go/1.0.0",
+	}
+
+	target, err := url.Parse(baseURL)
+	if err != nil {
+		client.targetErr = fmt.Errorf("%w: %s", boshapi.ErrInvalidDirectorURL, redact.ParseFailure(baseURL, err))
+	} else {
+		client.user, target.User = target.User, nil
+		client.target = target
 	}
 
 	for _, opt := range opts {
@@ -166,7 +178,7 @@ func newRetryClient(httpClient *http.Client) *retryablehttp.Client {
 
 	// Hand back the last response when retries run out. Without this,
 	// go-retryablehttp drains it and returns a plain "giving up" error, so
-	// the director's status and body never reach parseError.
+	// the director's status and body never reach newAPIError.
 	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
 	// Retry only what is safe to resend; see checkRetry.
@@ -242,12 +254,6 @@ func (t reuseOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		"build the clients with NewClients", ErrTransportReusesConnections, t.kind)
 }
 
-// StreamClient returns the HTTP client for long downloads. It shares the
-// transport of the request client but has no whole-request timeout.
-func (c *Client) StreamClient() *http.Client {
-	return c.streamClient.HTTPClient
-}
-
 // Do executes an HTTP request with authentication and retry logic.
 func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	err := checkContextID(boshapi.ContextIDFrom(ctx), req)
@@ -266,6 +272,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	}
 
 	reqCtx, state := withRequestState(ctx, req)
+	state.window = c.bodyWindow()
 
 	httpReq, err := retryablehttp.NewRequestWithContext(reqCtx, req.Method, fullURL, bodyReader)
 	if err != nil {
@@ -339,7 +346,7 @@ func (c *Client) PostYAML(ctx context.Context, path string, yamlBody string, que
 		Method:      http.MethodPost,
 		Path:        path,
 		RawBody:     []byte(yamlBody),
-		ContentType: "text/yaml",
+		ContentType: contentTypeYAML,
 		Query:       query,
 	})
 }
@@ -358,7 +365,7 @@ func (c *Client) PostYAMLDiff(ctx context.Context, path string, yamlBody string,
 		Method:         http.MethodPost,
 		Path:           path,
 		RawBody:        []byte(yamlBody),
-		ContentType:    "text/yaml",
+		ContentType:    contentTypeYAML,
 		Query:          query,
 		KeepsDiffError: true,
 	})
@@ -372,7 +379,7 @@ func (c *Client) PutYAML(ctx context.Context, path string, yamlBody string, quer
 		Method:      http.MethodPut,
 		Path:        path,
 		RawBody:     []byte(yamlBody),
-		ContentType: "text/yaml",
+		ContentType: contentTypeYAML,
 		Query:       query,
 	})
 }
@@ -504,6 +511,15 @@ func (c *Client) setupHeaders(ctx context.Context, httpReq *retryablehttp.Reques
 		httpReq.Header.Set(key, value)
 	}
 
+	// net/http would send the user information of the URL this way, but it
+	// would also show the username in its errors.
+	if c.user != nil && httpReq.Header.Get("Authorization") == "" {
+		password, _ := c.user.Password()
+		httpReq.SetBasicAuth(c.user.Username(), password)
+
+		return sentAuth{username: c.user.Username(), password: password}, nil
+	}
+
 	return sent, nil
 }
 
@@ -535,12 +551,7 @@ func (c *Client) executeRequest(
 		return nil, newTransportError(httpReq.Request, req, state, err)
 	}
 
-	defer func() {
-		err := httpResp.Body.Close()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to close response body: %v\n", err)
-		}
-	}()
+	defer c.closeBody(httpResp.Body)
 
 	respBody, err := c.readBody(httpResp, req)
 	if err != nil {
@@ -565,41 +576,52 @@ func (c *Client) executeRequest(
 	return response, nil
 }
 
-// readBody reads the whole body of an answer. With a cap, a success body
-// over it returns a *boshapi.ResponseTooLargeError, and a Content-Length over
-// it does so before a byte is read. An error or redirect answer is cut to the
-// cap and returned whole otherwise, because its description is cut again
-// when the APIError is built.
+// readBody reads the body of an answer. A success body must arrive whole,
+// and with a cap, one over it returns a *boshapi.ResponseTooLargeError, and a
+// Content-Length over it does so before a byte is read. The status and the
+// headers of any other answer already say what the director decided, so its
+// body is read as readErrorBody describes, whatever the cap is.
 func (c *Client) readBody(httpResp *http.Response, req *Request) ([]byte, error) {
-	if c.maxBody == 0 {
-		body, err := io.ReadAll(httpResp.Body)
-		if err != nil {
-			return nil, fmt.Errorf("reading the body: %w", err)
+	if httpResp.StatusCode >= http.StatusMultipleChoices {
+		return readErrorBody(httpResp.Body, c.bodyWindow()), nil
+	}
+
+	limit := int64(math.MaxInt64)
+
+	if c.maxBody > 0 {
+		if httpResp.ContentLength > c.maxBody {
+			return nil, c.tooLarge(httpResp, req)
 		}
 
-		return body, nil
+		limit = c.maxBody + 1
 	}
 
-	success := httpResp.StatusCode < http.StatusMultipleChoices
-
-	if success && httpResp.ContentLength > c.maxBody {
-		return nil, c.tooLarge(httpResp, req)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(httpResp.Body, c.maxBody+1))
+	body, err := readBounded(httpResp.Body, limit, c.bodyWindow())
 	if err != nil {
-		return nil, fmt.Errorf("reading the body: %w", err)
+		return nil, err
 	}
 
-	if int64(len(body)) <= c.maxBody {
-		return body, nil
-	}
-
-	if success {
+	if c.maxBody > 0 && int64(len(body)) > c.maxBody {
 		return nil, c.tooLarge(httpResp, req)
 	}
 
-	return body[:c.maxBody], nil
+	return body, nil
+}
+
+// bodyWindow returns how long the client waits for a body that it reads
+// itself, which is the timeout of one JSON request. The stream client has no
+// timeout of its own, and only the body that a caller reads may take longer.
+func (c *Client) bodyWindow() time.Duration {
+	return c.httpClient.HTTPClient.Timeout
+}
+
+// closeBody closes the body of an answer and logs a failure to do so, which
+// does not change the answer.
+func (c *Client) closeBody(body io.Closer) {
+	err := body.Close()
+	if err != nil && c.logger != nil {
+		c.logger.Warn("failed to close response body", map[string]interface{}{"error": err.Error()})
+	}
 }
 
 // tooLarge builds the error for a success body over the cap.
@@ -644,7 +666,7 @@ func (c *Client) handleResponse(ctx context.Context, response *Response, req *Re
 		return c.resendWithNewToken(ctx, response, rejected, req, sent)
 	}
 
-	return response, c.parseError(response, req, sent)
+	return response, newAPIError(response.StatusCode, response.Body, req, sent)
 }
 
 // resendWithNewToken answers a 401 to a request that carried a bearer token,
@@ -754,7 +776,7 @@ func (c *Client) handleRedirect(response *Response, req *Request) (*Response, er
 		Method:      req.Method,
 		Path:        req.Path,
 		Status:      response.StatusCode,
-		Location:    location,
+		Location:    response.sent.hide(location),
 		DirectorURL: c.baseURL,
 		ContextID:   response.contextID,
 		Mutation:    mutation && !req.NoTaskRedirect,
@@ -810,9 +832,8 @@ func taskIDFromLocation(location string) (int, bool) {
 
 // buildURL constructs the full URL.
 func (c *Client) buildURL(path string, query url.Values) (string, error) {
-	parsedURL, err := url.Parse(c.baseURL)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse base URL: %w", err)
+	if c.targetErr != nil {
+		return "", c.targetErr
 	}
 
 	ref, err := url.Parse(path)
@@ -820,6 +841,7 @@ func (c *Client) buildURL(path string, query url.Values) (string, error) {
 		return "", fmt.Errorf("failed to parse request path: %w", err)
 	}
 
+	parsedURL := *c.target
 	parsedURL.Path, parsedURL.RawPath = ref.Path, ref.RawPath
 
 	if len(query) > 0 {
@@ -848,19 +870,14 @@ const maxDiffErrorDescription = 64 * 1024
 // bytes, so a reader can tell the page was longer.
 const truncationMarker = "…(truncated)"
 
-// parseError builds an APIError from an error response. The director's JSON
-// error shape is {"code": int, "description": string}. Any other body becomes
-// the description, trimmed and cut to maxErrorDescription bytes. sent is what
-// the request carried, which the description must not repeat.
-func (c *Client) parseError(resp *Response, req *Request, sent sentAuth) error {
-	return newAPIError(resp.StatusCode, resp.Body, req, sent)
-}
-
 // newAPIError builds the APIError for an answer with the given status and
-// body, as parseError describes. A director, or a proxy in front of it, that
-// echoes the request headers repeats the bearer token or the Basic
-// credentials, so sent.hide replaces them in the description, before the
-// description is cut.
+// body. The director's JSON error shape is {"code": int, "description":
+// string}. Any other body becomes the description, trimmed and cut to
+// maxErrorDescription bytes, and still gives its code when it is the start of
+// that shape. sent is what the request carried. A director, or a proxy in
+// front of it, that echoes the request headers repeats the bearer token or
+// the Basic credentials, so sent.hide replaces them in the description,
+// before the description is cut.
 func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *boshapi.APIError {
 	apiErr := &boshapi.APIError{
 		StatusCode: status,
@@ -892,9 +909,43 @@ func newAPIError(status int, respBody []byte, req *Request, sent sentAuth) *bosh
 		text = strings.ToValidUTF8(text[:limit], "") + truncationMarker
 	}
 
+	apiErr.Code = leadingCode(respBody)
 	apiErr.Description = text
 
 	return apiErr
+}
+
+// leadingCode returns the code in the start of a director error whose body
+// broke off, or 0 when there is none. Without it, a missing deployment would
+// look like a missing route, and a scope denial like a rejected token. A code
+// counts only when another field follows it, because one that the break cut
+// short is a different number.
+func leadingCode(body []byte) int {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+
+	start, err := decoder.Token()
+	if err != nil || start != json.Delim('{') {
+		return 0
+	}
+
+	key, err := decoder.Token()
+	if err != nil || key != "code" {
+		return 0
+	}
+
+	var code int
+
+	err = decoder.Decode(&code)
+	if err != nil {
+		return 0
+	}
+
+	rest := bytes.TrimLeft(body[decoder.InputOffset():], " \t\r\n")
+	if !bytes.HasPrefix(rest, []byte(",")) {
+		return 0
+	}
+
+	return code
 }
 
 // logRequest logs HTTP request details.
@@ -918,18 +969,14 @@ func (c *Client) logRequest(req *retryablehttp.Request) {
 }
 
 // logResponse logs HTTP response details. A director that echoes the request
-// headers repeats the credentials in the body, so sent.hide replaces them.
+// headers repeats the credentials, so sent.hide replaces them.
 func (c *Client) logResponse(resp *Response, sent sentAuth) {
 	fields := map[string]interface{}{
 		"status_code": resp.StatusCode,
 		"body_size":   len(resp.Body),
 	}
 
-	headers := make(map[string]string)
-	for key, values := range resp.Headers {
-		headers[key] = values[0]
-	}
-	fields["headers"] = headers
+	fields["headers"] = shownHeaders(resp.Headers, sent)
 
 	if len(resp.Body) > 0 && len(resp.Body) < 1000 {
 		fields["body"] = sent.hide(string(resp.Body))

@@ -2,9 +2,16 @@ package boshapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 )
+
+// ErrInvalidDirectorURL is returned when building a client whose
+// Config.DirectorURL cannot be parsed, names no host, has a scheme other than
+// http or https, or has a path, a query, or a fragment, which no request
+// would carry.
+var ErrInvalidDirectorURL = errors.New("invalid director URL")
 
 // Logger interface for logging.
 type Logger interface {
@@ -43,9 +50,14 @@ const (
 //     grant. With TokenURL set, the token comes from there. Without it, the
 //     first authenticated request reads GET /info and asks the UAA at
 //     user_authentication.options.url, and a director that does not use
-//     UAA is an error.
+//     UAA is an error. So is an https director that names a UAA over plain
+//     http, which only an explicit TokenURL can choose.
 //  3. Username and Password: HTTP Basic Authentication.
 //  4. Nothing: requests are sent without authentication.
+//
+// A client ID without its secret, a username without its password, or the
+// reverse of either is refused with ErrInvalidAuthConfig when it is the first
+// of these that is set.
 //
 // AuthDiscover lets the director choose between UAA and HTTP Basic for the
 // same ID and secret; see AuthDiscover.
@@ -59,6 +71,11 @@ const (
 // more after the director answers 401.
 type Config struct {
 	// Required: base URL for the BOSH Director (e.g., "https://bosh.example.com:25555").
+	// Without a scheme it gets https://. A URL with a path, a query, or a
+	// fragment is refused with ErrInvalidDirectorURL, because no request would
+	// carry them. Credentials in the URL, as in https://user:password@host, go
+	// out as HTTP Basic on each request that has no other credentials, and no
+	// error or log line shows them.
 	DirectorURL string
 
 	// Authentication options (provide one set)
@@ -114,7 +131,9 @@ type Config struct {
 	// and a negative value fails with ErrInvalidHTTPConfig.
 	MaxResponseBytes int64
 	// HTTPTimeout: timeout for one HTTP request, and for the director to start
-	// answering it. Zero means 60 seconds.
+	// answering it. An upload or a download may take longer than that, but the
+	// answer to an upload and the error answer to a download must arrive within
+	// it once their headers have. Zero means 60 seconds.
 	HTTPTimeout time.Duration
 	// RetryMax: maximum number of retries for a request that is safe to
 	// resend. Reads retry on connection failures, timeouts, and HTTP 429,

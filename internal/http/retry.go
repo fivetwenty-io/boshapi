@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/hashicorp/go-retryablehttp"
 )
@@ -29,6 +30,8 @@ type requestState struct {
 	// noRetry is true when the caller asked for one attempt only, or the
 	// body is a stream that cannot be replayed.
 	noRetry bool
+	// window is how long recordAnswer waits for the body of an answer.
+	window time.Duration
 	// sent is set once the request headers were handed to the connection
 	// on any attempt, which is before they are flushed.
 	sent atomic.Bool
@@ -119,18 +122,17 @@ func checkRetry(ctx context.Context, resp *http.Response, err error) (bool, erro
 // answer that checkRetry is about to send again, so the error can still name
 // it if the caller's context ends during the backoff. It keeps far more than
 // the description shows, because newAPIError hides the credentials first and
-// cuts afterwards, and a credential that the cut split would not match. It
-// puts the body back together, because the caller gets this response whole
-// when the retries run out.
+// cuts afterwards, and a credential that the cut split would not match. The
+// kept bytes take the place of the body, because the caller gets this
+// response when the retries run out and reads no more than that of it, and
+// go-retryablehttp drains it otherwise, which a stalled body would block.
 func (s *requestState) recordAnswer(resp *http.Response) {
-	// A body that cannot be read in full only shortens the description, so
-	// the read error is not reported.
-	prefix, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+	prefix := readErrorBody(resp.Body, s.window)
 
 	resp.Body = struct {
 		io.Reader
 		io.Closer
-	}{io.MultiReader(bytes.NewReader(prefix), resp.Body), resp.Body}
+	}{bytes.NewReader(prefix), resp.Body}
 
 	s.lastStatus = resp.StatusCode
 	s.lastBody = prefix
@@ -190,6 +192,7 @@ func isTransientTransportError(err error) bool {
 // wrapped in a *url.Error that does.
 func newTransportError(httpReq *http.Request, req *Request, state *requestState, err error) *boshapi.TransportError {
 	contextErr := httpReq.Context().Err()
+	err = auth.WithContextErr(httpReq.Context(), err)
 
 	// Look for the timeout before any wrapping: a *url.Error reports only
 	// whether the error it wraps directly is a timeout, so it would hide one
@@ -263,7 +266,7 @@ func urlErrorOp(method string) string {
 // answer or error.
 func NewTokenClient(clients *Clients, retryMax int, waitMin, waitMax time.Duration) *http.Client {
 	retryClient := retryablehttp.NewClient()
-	retryClient.HTTPClient = withoutRedirects(clients.JSON)
+	retryClient.HTTPClient = clients.keepingIdle(withoutRedirects(clients.JSON))
 	retryClient.Logger = nil
 	retryClient.RetryMax = retryMax
 	retryClient.RetryWaitMin = waitMin

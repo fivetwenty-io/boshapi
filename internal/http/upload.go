@@ -23,8 +23,8 @@ var ErrStreamBodyInvalid = errors.New("streamed body is not valid")
 // ownership of body and closes it. PostStream never closes it.
 //
 // The request goes through the stream client, so HTTPTimeout bounds only the
-// wait for the response headers after the body is written, and ctx bounds
-// the whole upload. A reader cannot be replayed, so the request is sent at
+// wait for the response headers after the body is written, and then the read
+// of the answer's body, and ctx bounds the whole upload. A reader cannot be replayed, so the request is sent at
 // most once: it is never retried, whatever failed, and a 401 is never
 // resent. A 401 to a request that carried a bearer token still replaces the
 // token the director rejected, so the caller's next upload carries a new one.
@@ -171,6 +171,14 @@ func (b *uploadBody) copySource() {
 		err = &bodyCutShortError{err: fmt.Errorf("the reader ended after %d of the %d bytes its size gave, "+
 			"so the body was cut short and the request failed before the director got all of it: %w",
 			copied, b.size, io.ErrUnexpectedEOF)}
+	}
+
+	// A reader that fails after its last byte, such as one that checks a
+	// checksum, has already handed the director the whole body, so the
+	// request was not cut short and its outcome is unknown.
+	var cutShort *bodyCutShortError
+	if copied == b.size && errors.As(err, &cutShort) {
+		err = cutShort.err
 	}
 
 	_ = b.pipeW.CloseWithError(err)

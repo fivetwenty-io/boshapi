@@ -8,23 +8,19 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
+	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 	"github.com/hashicorp/go-retryablehttp"
 )
-
-// maxErrorBody is the most of an error answer's body that the client reads
-// to build an APIError. A director's JSON error is far smaller, and the
-// description is cut to maxErrorDescription after the credentials are
-// hidden. Reading more than the description keeps matters, because a token
-// that straddles the cut would otherwise survive in part.
-const maxErrorBody = 64 * 1024
 
 // GetStream performs a GET whose body is handed back unread, for a download
 // that may be large or slow. The caller must close the returned body.
 //
 // The request goes through the stream client, so HTTPTimeout bounds only the
-// wait for the response headers, and ctx bounds the body read. It is a plain
+// wait for the response headers and the read of an error answer, and ctx
+// bounds the read of the body that is handed back. It is a plain
 // read: until the headers arrive, it is retried under the read rules, which
 // are the same as for Get. Once GetStream returns, the caller holds the body
 // and nothing is retried, so a Read that fails midway returns the error and
@@ -56,6 +52,7 @@ func (c *Client) doStream(ctx context.Context, req *Request) (io.ReadCloser, err
 	}
 
 	reqCtx, state := withRequestState(ctx, req)
+	state.window = c.bodyWindow()
 
 	httpReq, err := retryablehttp.NewRequestWithContext(reqCtx, req.Method, fullURL, nil)
 	if err != nil {
@@ -84,7 +81,7 @@ func (c *Client) doStream(ctx context.Context, req *Request) (io.ReadCloser, err
 		c.logger.Debug("HTTP Response", map[string]interface{}{
 			"status_code": httpResp.StatusCode,
 			"streaming":   true,
-			"headers":     firstValues(httpResp.Header),
+			"headers":     shownHeaders(httpResp.Header, sent),
 		})
 	}
 
@@ -117,7 +114,7 @@ func (c *Client) doStream(ctx context.Context, req *Request) (io.ReadCloser, err
 func (c *Client) streamFailure(
 	ctx context.Context, httpResp *http.Response, httpReq *retryablehttp.Request, req *Request, sent sentAuth,
 ) (io.ReadCloser, error) {
-	response := c.readFailure(httpResp, httpReq, req)
+	response := c.readFailure(httpResp, httpReq, req, sent)
 
 	if response.StatusCode < constants.HTTPStatusBadRequest {
 		// A GET that is not a task-creating read has no task to read from
@@ -152,34 +149,36 @@ func (c *Client) streamFailure(
 
 // readFailure reads the answer that is not 2xx, up to maxErrorBody
 // bytes of its body, and closes the body.
-func (c *Client) readFailure(httpResp *http.Response, httpReq *retryablehttp.Request, req *Request) *Response {
-	// A body that cannot be read in full only shortens the director's
-	// description in the error, so the read error is not reported.
-	body, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))
-
-	closeErr := httpResp.Body.Close()
-	if closeErr != nil && c.logger != nil {
-		c.logger.Warn("failed to close response body", map[string]interface{}{"error": closeErr.Error()})
-	}
+func (c *Client) readFailure(
+	httpResp *http.Response, httpReq *retryablehttp.Request, req *Request, sent sentAuth,
+) *Response {
+	defer c.closeBody(httpResp.Body)
 
 	return &Response{
 		StatusCode: httpResp.StatusCode,
-		Body:       body,
+		Body:       readErrorBody(httpResp.Body, c.bodyWindow()),
 		Headers:    httpResp.Header,
 		method:     req.Method,
 		path:       req.Path,
 		baseURL:    c.baseURL,
 		contextID:  httpReq.Header.Get(contextIDHeader),
+		sent:       sent,
 	}
 }
 
-// firstValues returns the first value of each header, for the debug log.
-func firstValues(headers http.Header) map[string]string {
+// shownHeaders returns the first value of each response header, for the
+// debug log. A cookie is a credential, and a server that echoes the request
+// headers repeats the ones in sent, so neither is shown.
+func shownHeaders(headers http.Header, sent sentAuth) map[string]string {
 	values := make(map[string]string, len(headers))
 
 	for key, list := range headers {
-		if len(list) > 0 {
-			values[key] = list[0]
+		switch {
+		case len(list) == 0:
+		case key == "Set-Cookie":
+			values[key] = redact.Hidden
+		default:
+			values[key] = sent.hide(list[0])
 		}
 	}
 
@@ -247,10 +246,12 @@ func (b *streamBody) explain(err error) error {
 		b.method, b.path, b.baseURL, b.read)
 
 	// The read is blamed on the context only when the error is the context's
-	// own, or the cause it was cancelled with. A reset or a short body that
+	// own, or the cause it was canceled with. A reset or a short body that
 	// came first, before the caller's context ended, is reported as itself.
+	err = auth.WithContextErr(b.ctx, err)
+
 	contextErr := b.ctx.Err()
-	if contextErr != nil && !errors.Is(err, contextErr) && !errors.Is(err, context.Cause(b.ctx)) {
+	if contextErr != nil && !errors.Is(err, contextErr) {
 		contextErr = nil
 	}
 
