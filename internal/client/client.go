@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	nethttp "net/http"
 	"slices"
@@ -13,13 +12,8 @@ import (
 	"github.com/fivetwenty-io/boshapi/internal/auth"
 	"github.com/fivetwenty-io/boshapi/internal/constants"
 	"github.com/fivetwenty-io/boshapi/internal/http"
+	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
-)
-
-// Client implements the boshapi.Client interface.
-// Static errors for err113 compliance.
-var (
-	ErrDirectorURLRequired = errors.New("director URL is required")
 )
 
 // Compile-time interface compliance check.
@@ -28,8 +22,10 @@ var _ boshapi.Client = (*Client)(nil)
 // Client implements boshapi.Client by composing resource-specific sub-clients.
 type Client struct {
 	httpClient *http.Client
-	baseURL    string
-	logger     boshapi.Logger
+	// baseURL is the director URL as errors and log lines show it, without
+	// any credentials.
+	baseURL string
+	logger  boshapi.Logger
 
 	// Resource clients
 	deployments       boshapi.DeploymentsClient
@@ -72,7 +68,9 @@ type Client struct {
 // token that is never refreshed; ClientID and ClientSecret as UAA client
 // credentials, at TokenURL when it is set and otherwise at the UAA that the
 // director's GET /info names; and Username and Password as HTTP Basic. With
-// none of them, requests carry no credentials.
+// none of them, requests carry no credentials. A pair with only one half set
+// is refused, because the requests would go out without the credentials that
+// the caller meant to give them.
 //
 // AuthDiscover sends ClientID and ClientSecret the way the director's
 // GET /info asks: as UAA client credentials when it names UAA, and as HTTP
@@ -80,7 +78,7 @@ type Client struct {
 func (c *Client) resolver(config *boshapi.Config, tokenClient *nethttp.Client) (auth.Resolver, error) {
 	newTokens := func(tokenURL string) auth.TokenManager {
 		return auth.NewOAuth2TokenManager(auth.OAuth2Config{
-			Director:     config.DirectorURL,
+			Director:     c.baseURL,
 			TokenURL:     tokenURL,
 			ClientID:     config.ClientID,
 			ClientSecret: config.ClientSecret,
@@ -91,7 +89,7 @@ func (c *Client) resolver(config *boshapi.Config, tokenClient *nethttp.Client) (
 
 	discovery := func(allowBasic bool) auth.Resolver {
 		return newAuthDiscovery(discoveryConfig{
-			director:   config.DirectorURL,
+			director:   c.baseURL,
 			clientID:   config.ClientID,
 			secret:     config.ClientSecret,
 			allowBasic: allowBasic,
@@ -106,17 +104,29 @@ func (c *Client) resolver(config *boshapi.Config, tokenClient *nethttp.Client) (
 		switch {
 		case config.AccessToken != "":
 			return auth.Fixed(auth.Credentials{Tokens: auth.StaticToken(config.AccessToken)}), nil
-		case config.ClientID != "" && config.ClientSecret != "" && config.TokenURL != "":
-			return auth.Fixed(auth.Credentials{Tokens: newTokens(config.TokenURL)}), nil
-		case config.ClientID != "" && config.ClientSecret != "":
+		case config.ClientID != "" || config.ClientSecret != "":
+			err := c.checkPair("ClientID", config.ClientID, "ClientSecret", config.ClientSecret)
+			if err != nil {
+				return nil, err
+			}
+
+			if config.TokenURL != "" {
+				return auth.Fixed(auth.Credentials{Tokens: newTokens(config.TokenURL)}), nil
+			}
+
 			return discovery(false), nil
-		case config.Username != "" && config.Password != "":
+		case config.Username != "" || config.Password != "":
+			err := c.checkPair("Username", config.Username, "Password", config.Password)
+			if err != nil {
+				return nil, err
+			}
+
 			return auth.Fixed(auth.Credentials{Username: config.Username, Password: config.Password}), nil
 		default:
 			return auth.Fixed(auth.Credentials{}), nil
 		}
 	case boshapi.AuthDiscover:
-		err := checkDiscoverConfig(config)
+		err := c.checkDiscoverConfig(config)
 		if err != nil {
 			return nil, err
 		}
@@ -125,17 +135,33 @@ func (c *Client) resolver(config *boshapi.Config, tokenClient *nethttp.Client) (
 	default:
 		return nil, fmt.Errorf("%w for director %s: Config.Auth is %d, which is neither AuthFromConfig nor "+
 			"AuthDiscover. Leave it unset to use the credentials in the config", boshapi.ErrInvalidAuthConfig,
-			config.DirectorURL, config.Auth)
+			c.baseURL, config.Auth)
 	}
+}
+
+// checkPair refuses a pair of credentials with only one half set.
+func (c *Client) checkPair(firstName, first, secondName, second string) error {
+	set, empty := firstName, secondName
+
+	switch {
+	case first != "" && second != "":
+		return nil
+	case first == "":
+		set, empty = secondName, firstName
+	}
+
+	return fmt.Errorf("%w for director %s: Config.%s is set, but Config.%s is empty, and the client needs both. "+
+		"Check where the config takes %s from, such as an environment variable that is not set",
+		boshapi.ErrInvalidAuthConfig, c.baseURL, set, empty, empty)
 }
 
 // checkDiscoverConfig refuses an AuthDiscover config that lacks client
 // credentials or sets credentials that AuthDiscover would ignore.
-func checkDiscoverConfig(config *boshapi.Config) error {
+func (c *Client) checkDiscoverConfig(config *boshapi.Config) error {
 	if config.ClientID == "" || config.ClientSecret == "" {
 		return fmt.Errorf("%w for director %s: Config.Auth is AuthDiscover, which needs both ClientID and "+
 			"ClientSecret. Set both, or use AuthFromConfig for an access token or a username and password",
-			boshapi.ErrInvalidAuthConfig, config.DirectorURL)
+			boshapi.ErrInvalidAuthConfig, c.baseURL)
 	}
 
 	var ignored []string
@@ -159,13 +185,13 @@ func checkDiscoverConfig(config *boshapi.Config) error {
 
 	return fmt.Errorf("%w for director %s: Config.Auth is AuthDiscover, which reads how the director "+
 		"authenticates and sends ClientID and ClientSecret, but the config also sets %s. Leave them empty, "+
-		"or use AuthFromConfig", boshapi.ErrInvalidAuthConfig, config.DirectorURL, strings.Join(ignored, " and "))
+		"or use AuthFromConfig", boshapi.ErrInvalidAuthConfig, c.baseURL, strings.Join(ignored, " and "))
 }
 
 // retryWaits returns the backoff bounds from config, or the defaults.
 func retryWaits(config *boshapi.Config) (time.Duration, time.Duration) {
 	waitMin := constants.DefaultRetryWaitMin
-	waitMax := constants.ExtendedRetryWaitMax
+	waitMax := constants.DefaultRetryWaitMax
 
 	if config.RetryWaitMin > 0 {
 		waitMin = config.RetryWaitMin
@@ -183,7 +209,7 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 	httpOpts := []http.Option{http.WithClients(clients)}
 
 	if config.Logger != nil {
-		httpOpts = append(httpOpts, http.WithLogger(&loggerAdapter{logger: config.Logger}))
+		httpOpts = append(httpOpts, http.WithLogger(config.Logger))
 	}
 
 	if config.Debug {
@@ -209,12 +235,12 @@ func createHTTPClientOptions(config *boshapi.Config, clients *http.Clients) []ht
 // New creates a new BOSH Director API client.
 func New(ctx context.Context, config *boshapi.Config) (*Client, error) {
 	if config.DirectorURL == "" {
-		return nil, ErrDirectorURLRequired
+		return nil, boshapi.ErrDirectorURLRequired
 	}
 
 	clients, err := http.NewClients(config)
 	if err != nil {
-		return nil, fmt.Errorf("building HTTP transport for director %s: %w", config.DirectorURL, err)
+		return nil, fmt.Errorf("building HTTP transport for director %s: %w", redact.Director(config.DirectorURL), err)
 	}
 
 	return NewWithClients(config, clients)
@@ -227,11 +253,11 @@ func New(ctx context.Context, config *boshapi.Config) (*Client, error) {
 // runs it.
 func NewWithClients(config *boshapi.Config, clients *http.Clients) (*Client, error) {
 	if config.DirectorURL == "" {
-		return nil, ErrDirectorURLRequired
+		return nil, boshapi.ErrDirectorURLRequired
 	}
 
 	client := &Client{
-		baseURL: config.DirectorURL,
+		baseURL: redact.Director(config.DirectorURL),
 		logger:  config.Logger,
 	}
 
@@ -480,25 +506,4 @@ func (c *Client) initializeResourceClients() {
 	c.variables = NewVariablesClient(c.httpClient)
 	c.deployedVariables = NewDeployedVariablesClient(c.httpClient)
 	c.deploymentConfigs = NewDeploymentConfigsClient(c.httpClient)
-}
-
-// loggerAdapter adapts boshapi.Logger to http.Logger.
-type loggerAdapter struct {
-	logger boshapi.Logger
-}
-
-func (l *loggerAdapter) Debug(msg string, fields map[string]interface{}) {
-	l.logger.Debug(msg, fields)
-}
-
-func (l *loggerAdapter) Info(msg string, fields map[string]interface{}) {
-	l.logger.Info(msg, fields)
-}
-
-func (l *loggerAdapter) Warn(msg string, fields map[string]interface{}) {
-	l.logger.Warn(msg, fields)
-}
-
-func (l *loggerAdapter) Error(msg string, fields map[string]interface{}) {
-	l.logger.Error(msg, fields)
 }

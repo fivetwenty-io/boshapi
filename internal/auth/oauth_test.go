@@ -283,6 +283,20 @@ func TestWaiterLeavesWhenItsContextEnds(t *testing.T) {
 	}
 }
 
+// doneWatcher is a context that closes watched when Done is first called.
+type doneWatcher struct {
+	context.Context //nolint:containedctx // the type is itself a context
+
+	once    sync.Once
+	watched chan struct{}
+}
+
+func (w *doneWatcher) Done() <-chan struct{} {
+	w.once.Do(func() { close(w.watched) })
+
+	return w.Context.Done()
+}
+
 func TestWinnersContextEndingDoesNotFailTheWaiters(t *testing.T) {
 	t.Parallel()
 
@@ -324,14 +338,16 @@ func TestWinnersContextEndingDoesNotFailTheWaiters(t *testing.T) {
 	}
 
 	waiter := make(chan result, 1)
+	waiterCtx := &doneWatcher{Context: context.Background(), watched: make(chan struct{})}
 
 	go func() {
-		token, err := manager.GetToken(context.Background())
+		token, err := manager.GetToken(waiterCtx)
 		waiter <- result{token, err}
 	}()
 
-	// Give the waiter time to queue behind the winner.
-	time.Sleep(50 * time.Millisecond)
+	// The waiter reads Done when it starts to wait for the winner's slot, so
+	// from here on the winner's failure is one it was waiting on.
+	<-waiterCtx.watched
 	cancelWinner()
 
 	require.ErrorIs(t, <-winner, context.Canceled)
@@ -662,6 +678,50 @@ func TestTokenErrorsNeverEchoTheCredentials(t *testing.T) {
 
 			assert.NotContains(t, err.Error(), testSecret)
 			assert.NotContains(t, err.Error(), encoded)
+		})
+	}
+}
+
+// An answer that is not UAA's JSON becomes the description, cut to 1 KiB
+// without splitting a character.
+func TestTokenErrorDescriptionIsCutToItsLimit(t *testing.T) {
+	t.Parallel()
+
+	const limit = 1024
+
+	atLimit := strings.Repeat("a", limit)
+
+	for name, test := range map[string]struct{ body, want string }{
+		"at the limit":   {body: atLimit, want: atLimit},
+		"over the limit": {body: atLimit + "tail", want: atLimit},
+		"a character across the limit": {
+			body: atLimit[:limit-1] + "\u20ac" + "tail", want: atLimit[:limit-1],
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(http.StatusBadGateway)
+				_, err := io.WriteString(writer, test.body)
+				assert.NoError(t, err)
+			}))
+			t.Cleanup(server.Close)
+
+			manager := auth.NewOAuth2TokenManager(auth.OAuth2Config{
+				Director:     testDirector,
+				TokenURL:     server.URL + "/oauth/token",
+				ClientID:     testClientID,
+				ClientSecret: testSecret,
+				HTTPClient:   server.Client(),
+			})
+
+			_, err := manager.GetToken(context.Background())
+
+			var authErr *boshapi.AuthError
+
+			require.ErrorAs(t, err, &authErr)
+			assert.Equal(t, test.want, authErr.Description)
 		})
 	}
 }

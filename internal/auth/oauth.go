@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,12 +44,16 @@ type OAuth2Config struct {
 // waits for a slot, and a caller whose context ends while it waits returns
 // at once without sending anything. The caller that holds the slot fetches
 // under its own context, so when that context ends, the next caller in line
-// fetches under its own instead of taking the first caller's error.
+// fetches under its own instead of taking the first caller's error. Any other
+// failure is shared with the callers that were waiting when it happened,
+// except that a caller that allows retries does not take the failure of an
+// attempt made under boshapi.WithoutRetries.
 type OAuth2TokenManager struct {
 	config OAuth2Config
 	token  atomic.Pointer[Token]
 	// slot holds one value while a caller checks or fetches the token.
-	slot chan struct{}
+	slot     chan struct{}
+	failures Failures
 }
 
 // NewOAuth2TokenManager creates a token manager that sends its token
@@ -79,8 +82,12 @@ func (m *OAuth2TokenManager) GetToken(ctx context.Context) (string, error) {
 // changed, so a cached token equal to stale is always replaced. When the
 // cached token is valid and differs from stale, another caller has already
 // replaced it, and it is returned without a request. An empty stale replaces
-// only a token that is missing or about to expire.
+// only a token that is missing or about to expire. A caller that waited while
+// another caller's token request failed gets that failure, with the exceptions
+// that OAuth2TokenManager describes.
 func (m *OAuth2TokenManager) RefreshToken(ctx context.Context, stale string) (string, error) {
+	mark := m.failures.Mark()
+
 	err := m.acquire(ctx)
 	if err != nil {
 		return "", err
@@ -92,8 +99,15 @@ func (m *OAuth2TokenManager) RefreshToken(ctx context.Context, stale string) (st
 		return cached.AccessToken, nil
 	}
 
+	err = m.failures.Since(ctx, mark)
+	if err != nil {
+		return "", err
+	}
+
 	token, err := m.fetch(ctx)
 	if err != nil {
+		m.failures.Record(ctx, err)
+
 		return "", err
 	}
 
@@ -131,7 +145,16 @@ func (m *OAuth2TokenManager) release() {
 }
 
 func (m *OAuth2TokenManager) contextEnded(ctx context.Context) *boshapi.AuthError {
-	return m.authError(context.Cause(ctx))
+	return m.unanswered(ctx, context.Cause(ctx))
+}
+
+// unanswered builds the AuthError for a token request that got no whole
+// answer because of err, and says whether the caller's context had ended.
+func (m *OAuth2TokenManager) unanswered(ctx context.Context, err error) *boshapi.AuthError {
+	authErr := m.authError(WithContextErr(ctx, err))
+	authErr.ContextErr = ctx.Err()
+
+	return authErr
 }
 
 func (m *OAuth2TokenManager) authError(err error) *boshapi.AuthError {
@@ -151,7 +174,10 @@ func (m *OAuth2TokenManager) fetch(ctx context.Context) (*Token, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.config.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, m.authError(fmt.Errorf("building the token request: %w", err))
+		authErr := m.authError(nil)
+		authErr.Description = "the token request could not be built: " + redact.ParseFailure(m.config.TokenURL, err)
+
+		return nil, authErr
 	}
 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -162,14 +188,14 @@ func (m *OAuth2TokenManager) fetch(ctx context.Context) (*Token, error) {
 
 	resp, err := m.config.HTTPClient.Do(req)
 	if err != nil {
-		return nil, m.authError(err)
+		return nil, m.unanswered(ctx, err)
 	}
 
 	defer m.closeBody(resp.Body)
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenAnswer))
 	if err != nil {
-		authErr := m.authError(fmt.Errorf("reading UAA's answer: %w", err))
+		authErr := m.unanswered(ctx, fmt.Errorf("reading UAA's answer: %w", err))
 		authErr.StatusCode = resp.StatusCode
 
 		return nil, authErr
@@ -199,32 +225,12 @@ func (m *OAuth2TokenManager) fetch(ctx context.Context) (*Token, error) {
 	return &token, nil
 }
 
-// redacted replaces what the description must never show.
-const redacted = "[REDACTED]"
-
-// scrub hides the client credentials in text that UAA, or a proxy in front of
-// it, sent back. A server that echoes the request headers repeats the whole
-// Authorization value, which holds the base64 of ClientID:ClientSecret, so
-// scrub hides that value, its base64 payload, and the raw secret. A secret
-// that is empty is skipped, because it would match between every character.
-func (m *OAuth2TokenManager) scrub(text string) string {
-	payload := base64.StdEncoding.EncodeToString([]byte(m.config.ClientID + ":" + m.config.ClientSecret))
-	needles := []string{"Basic " + payload, payload, m.config.ClientSecret}
-
-	for _, needle := range needles {
-		if needle != "" {
-			text = strings.ReplaceAll(text, needle, redacted)
-		}
-	}
-
-	return text
-}
-
 // answerError builds the AuthError for a token request UAA refused. UAA's
 // JSON error shape is {"error": code, "error_description": text}. Any other
 // body becomes the description, trimmed and cut to maxErrorDescription
-// bytes. The description is scrubbed of the client credentials before it is
-// cut, so a cut cannot leave half of one behind.
+// bytes. A server that echoes the request headers repeats the client
+// credentials, so they are hidden before the description is cut, and a cut
+// cannot leave half of one behind.
 func (m *OAuth2TokenManager) answerError(status int, body []byte) *boshapi.AuthError {
 	authErr := m.authError(nil)
 	authErr.StatusCode = status
@@ -237,12 +243,12 @@ func (m *OAuth2TokenManager) answerError(status int, body []byte) *boshapi.AuthE
 	err := json.Unmarshal(body, &answer)
 	if err == nil && answer.Error != "" {
 		authErr.Code = answer.Error
-		authErr.Description = m.scrub(answer.ErrorDescription)
+		authErr.Description = redact.Basic(answer.ErrorDescription, m.config.ClientID, m.config.ClientSecret)
 
 		return authErr
 	}
 
-	text := m.scrub(strings.TrimSpace(string(body)))
+	text := redact.Basic(strings.TrimSpace(string(body)), m.config.ClientID, m.config.ClientSecret)
 	if len(text) > maxErrorDescription {
 		text = strings.ToValidUTF8(text[:maxErrorDescription], "")
 	}

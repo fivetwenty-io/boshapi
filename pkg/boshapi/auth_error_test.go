@@ -46,11 +46,32 @@ func TestAuthErrorNamesTheStageAndTheLikelyCause(t *testing.T) {
 			},
 			want: []string{"connection refused", "likely causes", "invalid_client", "unreachable", authTokenURL + " answers"},
 		},
-		"context ended": {
+		"the caller's deadline passed": {
+			err: &boshapi.AuthError{
+				Stage: boshapi.AuthStageToken, Director: authDirector, TokenURL: authTokenURL,
+				ContextErr: context.DeadlineExceeded, Err: context.DeadlineExceeded,
+			},
+			want: []string{"context ended before authentication finished", "never sent", "longer deadline"},
+		},
+		"the caller canceled": {
+			err: &boshapi.AuthError{
+				Stage: boshapi.AuthStageDiscovery, Director: authDirector,
+				ContextErr: context.Canceled, Err: context.Canceled,
+			},
+			want: []string{"context ended before authentication finished", "never sent", "what canceled the context"},
+		},
+		"UAA is too slow for the client's timeout": {
 			err: &boshapi.AuthError{
 				Stage: boshapi.AuthStageToken, Director: authDirector, TokenURL: authTokenURL, Err: context.DeadlineExceeded,
 			},
-			want: []string{"context ended before authentication finished", "never sent"},
+			want: []string{"UAA did not answer within the client's own timeout", authTokenURL, "Config.HTTPTimeout"},
+		},
+		"the director is too slow for the client's timeout": {
+			err: &boshapi.AuthError{
+				Stage: boshapi.AuthStageDiscovery, Director: authDirector,
+				Err: &boshapi.TransportError{Timeout: true, Err: errUnreachable},
+			},
+			want: []string{"The director did not answer within the client's own timeout", "Config.HTTPTimeout"},
 		},
 		"discovery unreachable": {
 			err:  &boshapi.AuthError{Stage: boshapi.AuthStageDiscovery, Director: authDirector, Err: errUnreachable},
@@ -113,6 +134,20 @@ func TestAuthErrorNeverRepeatsAPasswordInTheTokenURL(t *testing.T) {
 	unparsable := &boshapi.AuthError{Stage: boshapi.AuthStageToken, TokenURL: "://hunter2-secret\x7f"}
 	assert.NotContains(t, unparsable.Error(), "hunter2-secret")
 	assert.Contains(t, unparsable.Error(), "the configured token URL")
+}
+
+func TestAuthErrorNeverShowsCredentialsInTheDirectorURL(t *testing.T) {
+	t.Parallel()
+
+	for _, stage := range []boshapi.AuthStage{boshapi.AuthStageDiscovery, boshapi.AuthStageToken} {
+		err := &boshapi.AuthError{
+			Stage: stage, Director: "https://admin:hunter2@bosh.example.com:25555", TokenURL: authTokenURL,
+		}
+
+		assert.Contains(t, err.Error(), authDirector)
+		assert.NotContains(t, err.Error(), "admin")
+		assert.NotContains(t, err.Error(), "hunter2")
+	}
 }
 
 func TestAuthErrorUnwrapsToItsCause(t *testing.T) {

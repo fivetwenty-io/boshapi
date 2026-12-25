@@ -3,9 +3,12 @@ package boshclient
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/fivetwenty-io/boshapi/internal/client"
+	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
 )
 
@@ -13,7 +16,8 @@ import (
 // config calls for it, the first request that needs credentials reads how
 // the director authenticates. New works on a copy of config, so it never
 // changes the caller's struct. A DirectorURL with no scheme gets https://,
-// and a trailing slash is dropped.
+// and a trailing slash is dropped. One that cannot be used whole returns an
+// error that wraps boshapi.ErrInvalidDirectorURL.
 func New(ctx context.Context, config *boshapi.Config) (boshapi.Client, error) {
 	if config == nil {
 		return nil, boshapi.ErrConfigRequired
@@ -25,10 +29,12 @@ func New(ctx context.Context, config *boshapi.Config) (boshapi.Client, error) {
 
 	own := *config
 
-	own.DirectorURL = strings.TrimSuffix(own.DirectorURL, "/")
-	if !strings.HasPrefix(own.DirectorURL, "http://") && !strings.HasPrefix(own.DirectorURL, "https://") {
-		own.DirectorURL = "https://" + own.DirectorURL
+	directorURL, err := normalizeDirectorURL(own.DirectorURL)
+	if err != nil {
+		return nil, err
 	}
+
+	own.DirectorURL = directorURL
 
 	c, err := client.New(ctx, &own)
 	if err != nil {
@@ -36,6 +42,51 @@ func New(ctx context.Context, config *boshapi.Config) (boshapi.Client, error) {
 	}
 
 	return c, nil
+}
+
+// startsWithScheme matches a URL that names its scheme, whatever it is.
+var startsWithScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+// normalizeDirectorURL returns raw as scheme://host, with any port and user
+// information kept, and with https:// added when raw names no scheme. Every
+// request sets its own path and query, so a URL that has more than that is
+// refused instead of being sent somewhere the caller did not mean. No error
+// shows the user information, a query, or a fragment.
+func normalizeDirectorURL(raw string) (string, error) {
+	if !startsWithScheme.MatchString(raw) {
+		raw = "https://" + raw
+	}
+
+	hint := ""
+	if strings.Contains(raw, "@") {
+		hint = ". If the username or the password in it has a character such as /, ?, #, %, or @, percent-encode it"
+	}
+
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s%s", boshapi.ErrInvalidDirectorURL, redact.ParseFailure(raw, err), hint)
+	}
+
+	var problem string
+
+	switch {
+	case parsed.Scheme != "http" && parsed.Scheme != "https":
+		problem = fmt.Sprintf("has the scheme %q, and a director is reached over https or http", parsed.Scheme)
+	case parsed.Hostname() == "":
+		problem = "names no host"
+	case parsed.Path != "" && parsed.Path != "/":
+		problem = "has a path, which no request would carry, because the client sends each request to a path " +
+			"of its own at the root of the host"
+	case parsed.RawQuery != "" || parsed.ForceQuery:
+		problem = "has a query, which no request would carry"
+	case parsed.Fragment != "" || strings.Contains(raw, "#"):
+		problem = "has a fragment, which no request would carry"
+	default:
+		return (&url.URL{Scheme: parsed.Scheme, User: parsed.User, Host: parsed.Host}).String(), nil
+	}
+
+	return "", fmt.Errorf("%w: %s %s. Give only the scheme, the host, and the port, "+
+		"such as https://bosh.example.com:25555%s", boshapi.ErrInvalidDirectorURL, redact.Director(raw), problem, hint)
 }
 
 // constructorRetries is the RetryMax the convenience constructors set: one
