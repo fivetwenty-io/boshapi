@@ -92,6 +92,10 @@ func (c *configsClient) Get(ctx context.Context, configID string) (*boshapi.Conf
 func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigRequest) (*boshapi.ConfigEntry, error) {
 	resp, err := c.httpClient.Post(ctx, "/configs", req)
 	if err != nil {
+		if conflict := configConflict(req, resp, err); conflict != nil {
+			return nil, conflict
+		}
+
 		return nil, fmt.Errorf("creating config: %w", err)
 	}
 
@@ -102,6 +106,34 @@ func (c *configsClient) Create(ctx context.Context, req *boshapi.CreateConfigReq
 	}
 
 	return &config, nil
+}
+
+// configConflict returns a *boshapi.ConfigConflictError when err is the
+// director's 412 to a create whose expected_latest_id is not the newest ID,
+// and nil for any other failure. The director names the newest ID in the
+// latest_id field of the body, which the APIError does not keep, so it is
+// read from resp.
+func configConflict(
+	req *boshapi.CreateConfigRequest, resp *http.Response, err error,
+) *boshapi.ConfigConflictError {
+	var apiErr *boshapi.APIError
+	if req == nil || resp == nil || !errors.As(err, &apiErr) || apiErr.StatusCode != nethttp.StatusPreconditionFailed {
+		return nil
+	}
+
+	var body struct {
+		LatestID string `json:"latest_id"`
+	}
+
+	// A body that does not decode, such as a proxy's page, leaves the failure
+	// to be reported as the APIError it is.
+	if json.Unmarshal(resp.Body, &body) == nil && body.LatestID != "" {
+		return &boshapi.ConfigConflictError{
+			Type: req.Type, Name: req.Name, ExpectedLatestID: req.ExpectedLatestID, LatestID: body.LatestID, Err: apiErr,
+		}
+	}
+
+	return nil
 }
 
 func (c *configsClient) Delete(ctx context.Context, configID string) error {

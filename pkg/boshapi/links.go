@@ -43,6 +43,17 @@ type LinkConsumer struct {
 	Name            string          `json:"name"`
 	DeploymentName  string          `json:"deployment"`
 	OwnerObjectInfo OwnerObjectInfo `json:"owner_object"`
+	// Optional is true when the deployment can do without this link.
+	Optional bool `json:"optional"`
+	// LinkConsumerDefinition holds the name and type the release's job spec
+	// gives the link, which can differ from Name.
+	LinkConsumerDefinition LinkConsumerDefinition `json:"link_consumer_definition"`
+}
+
+// LinkConsumerDefinition represents a link consumer definition.
+type LinkConsumerDefinition struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // CreateLinkRequest represents a request to create an external link.

@@ -35,11 +35,14 @@ type ConfigRevision struct {
 
 // ConfigListOptions represents options for listing configs.
 type ConfigListOptions struct {
-	Type   string
-	Name   string
+	Type string
+	Name string
+	// Latest asks for only the newest version of each config. A Limit above
+	// zero wins over it.
 	Latest bool
-	// Limit caps the number of versions returned per config. Zero or a
-	// negative value sends no limit.
+	// Limit caps the number of versions returned per config. When it is above
+	// zero the director returns up to that many versions of each config, even
+	// when Latest is true. Zero or a negative value sends no limit.
 	Limit int
 }
 
@@ -76,6 +79,13 @@ type CreateConfigRequest struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"`
 	Content string `json:"content"`
+	// ExpectedLatestID guards against overwriting a change that someone else
+	// stored in the meantime. When it is set, the director creates the config
+	// only if the newest version of this type and name has this ID, and "0"
+	// expects that there is none yet. Otherwise Configs().Create returns a
+	// *ConfigConflictError. Set it to the ID of the version your content is
+	// based on. Empty sends no guard.
+	ExpectedLatestID string `json:"expected_latest_id,omitempty"`
 }
 
 // ConfigDiff represents the diff between two configs.
@@ -114,13 +124,7 @@ func (o *CloudConfigListOptions) ToValues() url.Values {
 		o = &CloudConfigListOptions{}
 	}
 
-	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
-
-	if o.Name != "" {
-		values.Set("name", o.Name)
-	}
-
-	return values
+	return configVersionsQuery(o.Limit, o.Name)
 }
 
 // RuntimeConfigListOptions represents options for listing runtime configs.
@@ -140,13 +144,7 @@ func (o *RuntimeConfigListOptions) ToValues() url.Values {
 		o = &RuntimeConfigListOptions{}
 	}
 
-	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
-
-	if o.Name != "" {
-		values.Set("name", o.Name)
-	}
-
-	return values
+	return configVersionsQuery(o.Limit, o.Name)
 }
 
 // CPIConfigListOptions represents options for listing CPI configs. The
@@ -166,7 +164,17 @@ func (o *CPIConfigListOptions) ToValues() url.Values {
 		o = &CPIConfigListOptions{}
 	}
 
-	values := url.Values{limitParam: {strconv.Itoa(max(o.Limit, defaultConfigVersionLimit))}}
+	return configVersionsQuery(o.Limit, "")
+}
+
+// configVersionsQuery builds the query that the per-kind config routes read. A
+// limit below the default sends the default, and an empty name is left out.
+func configVersionsQuery(limit int, name string) url.Values {
+	values := url.Values{limitParam: {strconv.Itoa(max(limit, defaultConfigVersionLimit))}}
+
+	if name != "" {
+		values.Set("name", name)
+	}
 
 	return values
 }

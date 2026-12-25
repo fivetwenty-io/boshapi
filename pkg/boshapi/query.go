@@ -1,6 +1,7 @@
 package boshapi
 
 import (
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -49,7 +50,9 @@ func (q *QueryParams) WithFilter(key string, values ...string) *QueryParams {
 
 // TaskListOptions provides structured options for filtering task lists.
 type TaskListOptions struct {
-	// State filters tasks by state (queued, processing, done, error, cancelled).
+	// State filters tasks by state: queued, processing, cancelling, done,
+	// error, cancelled, or timeout. A comma-separated list, such as
+	// "queued,processing", matches any of them. Empty does not filter.
 	State string
 	// Deployment filters tasks by deployment name.
 	Deployment string
@@ -57,7 +60,14 @@ type TaskListOptions struct {
 	ContextID string
 	// Limit limits the number of results returned.
 	Limit int
-	// Verbose sets the verbosity level (1 or 2).
+	// Verbose chooses which types of task are listed. Zero or 1, the
+	// director's default, lists only deploys, deployment deletes, instance
+	// updates, errand runs, release and stemcell uploads, deletes and
+	// exports, disk attachments, and snapshot creation and deletion. It hides
+	// the rest, among them cloud check, SSH, log fetch, detailed listings,
+	// cleanup, VM deletion, orphaned disk and network cleanup, dynamic disk,
+	// and delete_deployment_snapshots tasks. Set 2 to list every type, such as
+	// before deciding that the director is idle.
 	Verbose int
 }
 
@@ -90,7 +100,8 @@ func (o *TaskListOptions) ToValues() url.Values {
 }
 
 // ToValues converts DeployOptions to url.Values. Zero-value fields are
-// omitted.
+// omitted, and so is a Context that has no entries or that cannot be encoded
+// as JSON, which Deployments().Deploy refuses.
 func (o *DeployOptions) ToValues() url.Values {
 	values := url.Values{}
 
@@ -128,6 +139,15 @@ func (o *DeployOptions) ToValues() url.Values {
 
 	if o.ForceLatestVariables {
 		values.Set("force_latest_variables", "true")
+	}
+
+	// A context with no entries would tell the director to deploy with no
+	// configs at all, so it is left out. Deploy refuses one that cannot be
+	// encoded before it calls this method.
+	if o.Context != nil && len(*o.Context) > 0 {
+		if encoded, err := json.Marshal(*o.Context); err == nil {
+			values.Set("context", string(encoded))
+		}
 	}
 
 	return values
@@ -228,6 +248,10 @@ type DeploymentListOptions struct {
 	ExcludeReleases bool
 	// ExcludeStemcells excludes stemcell information from the response when true.
 	ExcludeStemcells bool
+	// ExcludeLock leaves out whether each deployment is locked, so the
+	// director does not look up its locks. Deployment.Locked then reads false
+	// for every deployment, whether or not it is locked.
+	ExcludeLock bool
 }
 
 // ToValues converts DeploymentListOptions to url.Values. Only fields set to
@@ -245,6 +269,10 @@ func (o *DeploymentListOptions) ToValues() url.Values {
 
 	if o.ExcludeStemcells {
 		values.Set("exclude_stemcells", "true")
+	}
+
+	if o.ExcludeLock {
+		values.Set("exclude_lock", "true")
 	}
 
 	return values

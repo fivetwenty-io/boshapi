@@ -72,6 +72,13 @@ func TestRequestsThatCannotSucceedAreNotSent(t *testing.T) {
 
 			return err
 		}},
+		{"Deploy context that cannot be encoded", nil, func(c *Client) error {
+			_, err := c.Deployments().Deploy(ctx, testManifestCF, &boshapi.DeployOptions{
+				Context: &map[string]interface{}{"cloud_config_ids": make(chan int)},
+			})
+
+			return err
+		}},
 	}
 
 	for _, test := range cases {

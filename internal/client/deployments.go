@@ -35,6 +35,21 @@ func validateDeployOptions(opts *boshapi.DeployOptions) error {
 	return validateRFC3339(opts.RecreateVMsCreatedBefore)
 }
 
+// validateDeployContext refuses a Context that cannot be encoded, because
+// ToValues would leave it out and the director would deploy the latest
+// configs instead of the ones the caller pinned.
+func validateDeployContext(opts *boshapi.DeployOptions) error {
+	if opts == nil || opts.Context == nil {
+		return nil
+	}
+
+	if _, err := json.Marshal(*opts.Context); err != nil {
+		return fmt.Errorf("deploying: nothing was sent, because the Context option cannot be encoded as JSON: %w", err)
+	}
+
+	return nil
+}
+
 type deploymentsClient struct {
 	httpClient *http.Client
 }
@@ -104,6 +119,10 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 		return nil, err
 	}
 
+	if err := validateDeployContext(opts); err != nil {
+		return nil, err
+	}
+
 	var query url.Values
 
 	if opts != nil {
@@ -112,15 +131,8 @@ func (c *deploymentsClient) Deploy(ctx context.Context, manifest string, opts *b
 
 	// The director answers with a 302 or 303 whose Location holds the task ID.
 	resp, err := c.httpClient.PostYAML(ctx, "/deployments", manifest, query)
-	if err != nil {
-		return nil, fmt.Errorf("deploying: %w", err)
-	}
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing deploy task: %w", err)
-	}
 
-	return task, nil
+	return startedTask(resp, err, "deploying", "deploy")
 }
 
 func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *boshapi.DeleteDeploymentOptions) (*boshapi.Task, error) {
@@ -129,20 +141,19 @@ func (c *deploymentsClient) Delete(ctx context.Context, name string, opts *bosha
 	}
 
 	path := "/deployments/" + url.PathEscape(name)
-	var query url.Values
+	query := url.Values{}
+
 	if opts != nil && opts.Force {
-		query = url.Values{"force": {"true"}}
-	}
-	resp, err := c.httpClient.DeleteWithQuery(ctx, path, query)
-	if err != nil {
-		return nil, fmt.Errorf("deleting deployment %s: %w", name, err)
-	}
-	task, err := resp.RequireTask()
-	if err != nil {
-		return nil, fmt.Errorf("parsing delete task: %w", err)
+		query.Set("force", "true")
 	}
 
-	return task, nil
+	if opts != nil && opts.KeepSnapshots {
+		query.Set("keep_snapshots", "true")
+	}
+
+	resp, err := c.httpClient.DeleteWithQuery(ctx, path, query)
+
+	return startedTask(resp, err, "deleting deployment "+name, "delete")
 }
 
 func (c *deploymentsClient) Diff(ctx context.Context, name, manifest string, opts *boshapi.DiffOptions) (*boshapi.DeploymentDiff, error) {

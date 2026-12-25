@@ -677,6 +677,36 @@ func (e *EventNotFoundError) Is(target error) bool {
 	return target == ErrNotFound
 }
 
+// ConfigConflictError reports that the director refused to create a config
+// with HTTP 412, because the newest version of that type and name is not the
+// one CreateConfigRequest.ExpectedLatestID names. Nothing was stored. Read the
+// newest version again, apply the change to it, and send the request with that
+// version's ID. It unwraps to the APIError.
+type ConfigConflictError struct {
+	// Type and Name identify the config the request was for.
+	Type string
+	Name string
+	// ExpectedLatestID is the ID the request expected.
+	ExpectedLatestID string
+	// LatestID is the ID of the newest version the director holds, or "0"
+	// when it holds none.
+	LatestID string
+	// Err is the *APIError the director's answer produced.
+	Err error
+}
+
+// Error implements the error interface.
+func (e *ConfigConflictError) Error() string {
+	return fmt.Sprintf("the director did not create the %q config named %q, because the newest version has "+
+		"ID %q and the request expected ID %q. Read the newest version again, apply your change to it, and "+
+		"send the request with its ID", e.Type, e.Name, e.LatestID, e.ExpectedLatestID)
+}
+
+// Unwrap returns the APIError behind the answer.
+func (e *ConfigConflictError) Unwrap() error {
+	return e.Err
+}
+
 // InstanceNotFoundError reports that the director answered GET
 // /deployments/<deployment>/jobs/<job>/<index_or_id> with HTTP 404 and error
 // code 70001, which means the deployment exists but holds no instance that
