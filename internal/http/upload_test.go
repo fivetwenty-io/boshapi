@@ -222,8 +222,8 @@ func TestPostStreamCancelsWithItsContext(t *testing.T) {
 	var transport *boshapi.TransportError
 
 	require.ErrorAs(t, err, &transport)
-	assert.ErrorIs(t, transport.ContextErr, context.DeadlineExceeded)
-	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	require.ErrorIs(t, transport.ContextErr, context.DeadlineExceeded)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.True(t, transport.Sent)
 	assert.EqualValues(t, 1, hits.Load())
 }
@@ -459,7 +459,7 @@ func TestPostStreamIsNotResentAfterA401(t *testing.T) {
 	_, err := director.PostStream(context.Background(), "/releases", nil, tarballType, source, int64(len("tarball")))
 	require.Error(t, err)
 	assert.True(t, boshapi.IsUnauthorized(err))
-	assert.ErrorContains(t, err, "the upload was not resent")
+	require.ErrorContains(t, err, "the upload was not resent")
 	assert.EqualValues(t, 1, hits.Load(), "the upload was resent")
 	assert.EqualValues(t, len("tarball"), source.read.Load())
 	assert.Equal(t, []string{rejectedToken}, tokens.seenStales(), "the rejected token was not replaced")
@@ -491,7 +491,7 @@ func TestPostStreamReportsAFailedRefreshAfterA401(t *testing.T) {
 		strings.NewReader("tarball"), int64(len("tarball")))
 	require.Error(t, err)
 	assert.True(t, boshapi.IsUnauthorized(err))
-	assert.ErrorContains(t, err, "uaa is down")
+	require.ErrorContains(t, err, "uaa is down")
 	assert.EqualValues(t, 1, hits.Load())
 	assert.Equal(t, []string{rejectedToken}, tokens.seenStales())
 }

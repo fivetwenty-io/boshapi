@@ -3,7 +3,6 @@ package http_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -348,7 +347,7 @@ func TestAPIErrorCarriesStatusMethodAndPath(t *testing.T) {
 	require.Error(t, err)
 
 	var apiErr *boshapi.APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusConflict, apiErr.StatusCode)
 	assert.Equal(t, http.MethodPut, apiErr.Method)
 	assert.Equal(t, "/deployments/x/jobs/*", apiErr.Path)
@@ -373,7 +372,7 @@ func TestAPIErrorTruncatesAHugeNonJSONBody(t *testing.T) {
 	_, err := client.Get(context.Background(), "/info", nil)
 
 	var apiErr *boshapi.APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, 0, apiErr.Code)
 	assert.Equal(t, strings.Repeat("x", 1024)+"…(truncated)", apiErr.Description)
 	assert.Contains(t, err.Error(), "…(truncated)")
@@ -393,7 +392,7 @@ func TestAPIErrorKeepsABodyThatFitsWithoutAMarker(t *testing.T) {
 	_, err := client.Get(context.Background(), "/info", nil)
 
 	var apiErr *boshapi.APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, strings.Repeat("x", 1024), apiErr.Description)
 }
 
@@ -441,7 +440,7 @@ func TestExhaustedRetriesStillReturnAPIError(t *testing.T) {
 	require.Error(t, err)
 
 	var apiErr *boshapi.APIError
-	require.True(t, errors.As(err, &apiErr), "got %v", err)
+	require.ErrorAs(t, err, &apiErr, "got %v", err)
 	assert.Equal(t, http.StatusServiceUnavailable, apiErr.StatusCode)
 	assert.Equal(t, "overloaded", apiErr.Description)
 	assert.EqualValues(t, retryMax+1, hits.Load())

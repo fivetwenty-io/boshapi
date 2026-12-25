@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +43,7 @@ func TestStreamBodyLabelsOnlyTheContextsOwnErrorAsEnded(t *testing.T) {
 	cancel()
 
 	expired, expire := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer expire()
+	t.Cleanup(expire)
 
 	caused, cancelCause := context.WithCancelCause(context.Background())
 	cancelCause(errShutdownCall)
@@ -104,7 +103,7 @@ func TestStreamBodyLabelsOnlyTheContextsOwnErrorAsEnded(t *testing.T) {
 			}
 
 			for _, text := range test.wantNot {
-				assert.False(t, strings.Contains(err.Error(), text), "%q must not label this error", text)
+				assert.NotContains(t, err.Error(), text, "%q must not label this error", text)
 			}
 		})
 	}

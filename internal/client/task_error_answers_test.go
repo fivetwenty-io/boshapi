@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -69,9 +68,9 @@ func TestAnErrorAnswerToATaskCreatingCallStaysAnAPIError(t *testing.T) {
 					transportErr *boshapi.TransportError
 				)
 
-				assert.False(t, errors.As(err, &answerErr), "got a TaskAnswerError: %v", err)
-				assert.False(t, errors.As(err, &redirectErr), "got a RedirectError: %v", err)
-				assert.False(t, errors.As(err, &transportErr), "got a TransportError: %v", err)
+				assert.NotErrorAs(t, err, &answerErr, "got a TaskAnswerError: %v", err)
+				assert.NotErrorAs(t, err, &redirectErr, "got a RedirectError: %v", err)
+				assert.NotErrorAs(t, err, &transportErr, "got a TransportError: %v", err)
 				assert.EqualValues(t, 1, hits.Load(), "an error answer is not resent")
 			})
 		}

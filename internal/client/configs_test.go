@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -584,15 +583,9 @@ func TestConfigGetsSendALimit(t *testing.T) {
 		route string
 		get   func(*client.Client, int) error
 	}{
-		{"cloud", "/cloud_configs", func(c *client.Client, limit int) error {
-			return getCloudConfigs(c, limit)
-		}},
-		{"runtime", "/runtime_configs", func(c *client.Client, limit int) error {
-			return getRuntimeConfigs(c, limit)
-		}},
-		{"cpi", "/cpi_configs", func(c *client.Client, limit int) error {
-			return getCPIConfigs(c, limit)
-		}},
+		{"cloud", "/cloud_configs", getCloudConfigs},
+		{"runtime", "/runtime_configs", getRuntimeConfigs},
+		{"cpi", "/cpi_configs", getCPIConfigs},
 	}
 
 	for _, testCase := range tests {
@@ -1011,7 +1004,7 @@ func TestConfigDiffKeepsAnAPIErrorForAnAnswerPastTheBound(t *testing.T) {
 	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{Type: "cloud", Name: "default", Content: "x"})
 
 	var diffErr *boshapi.DiffError
-	assert.False(t, errors.As(err, &diffErr))
+	assert.NotErrorAs(t, err, &diffErr)
 
 	var apiErr *boshapi.APIError
 	require.ErrorAs(t, err, &apiErr)
@@ -1050,7 +1043,7 @@ func TestConfigDiffKeepsAnAPIErrorForABadRequestWithADirectorCode(t *testing.T) 
 	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
 
 	var diffErr *boshapi.DiffError
-	assert.False(t, errors.As(err, &diffErr))
+	assert.NotErrorAs(t, err, &diffErr)
 
 	var apiErr *boshapi.APIError
 	require.ErrorAs(t, err, &apiErr)
@@ -1072,7 +1065,7 @@ func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutAnErrorField(t *testing.T
 		_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
 
 		var diffErr *boshapi.DiffError
-		assert.False(t, errors.As(err, &diffErr), body)
+		assert.NotErrorAs(t, err, &diffErr, body)
 
 		var apiErr *boshapi.APIError
 		require.ErrorAs(t, err, &apiErr, body)
@@ -1094,7 +1087,7 @@ func TestConfigDiffKeepsAnAPIErrorForABadRequestWithoutADiffMessage(t *testing.T
 	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
 
 	var diffErr *boshapi.DiffError
-	assert.False(t, errors.As(err, &diffErr))
+	assert.NotErrorAs(t, err, &diffErr)
 
 	var apiErr *boshapi.APIError
 	require.ErrorAs(t, err, &apiErr)
@@ -1114,7 +1107,7 @@ func TestConfigDiffKeepsAnAPIErrorForAServerErrorWithAnErrorField(t *testing.T) 
 	_, err := client.Configs().Diff(context.Background(), &boshapi.ConfigDiffRequest{})
 
 	var diffErr *boshapi.DiffError
-	assert.False(t, errors.As(err, &diffErr))
+	assert.NotErrorAs(t, err, &diffErr)
 
 	var apiErr *boshapi.APIError
 	require.ErrorAs(t, err, &apiErr)

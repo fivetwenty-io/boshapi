@@ -700,7 +700,12 @@ func TestCleanupClient_CleanupSendsTheZeroRequestForNil(t *testing.T) {
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
-		require.NoError(t, err)
+		if !assert.NoError(t, err) {
+			writer.WriteHeader(http.StatusInternalServerError)
+
+			return
+		}
+
 		assert.JSONEq(t, `{"config":{"remove_all":false}}`, string(body))
 
 		writeTaskRedirect(writer, 502)

@@ -60,7 +60,7 @@ func TestIsRouteNotFoundMatchesAPlainEndpoint404(t *testing.T) {
 	assert.True(t, boshapi.IsRouteNotFound(err))
 
 	var apiErr *boshapi.APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, "Endpoint '/tasks/42' not found.", apiErr.Description)
 }
 
@@ -143,7 +143,7 @@ func TestConfigNotFoundErrorIsNotFound(t *testing.T) {
 	err := fmt.Errorf("getting config: %w", &boshapi.ConfigNotFoundError{ID: "7"})
 
 	assert.True(t, boshapi.IsNotFound(err))
-	assert.ErrorIs(t, err, boshapi.ErrNotFound)
+	require.ErrorIs(t, err, boshapi.ErrNotFound)
 	assert.False(t, boshapi.IsRouteNotFound(err))
 }
 
@@ -206,10 +206,10 @@ func TestDiffErrorUnwrapsToItsAPIErrorOnlyWhenThereIsOne(t *testing.T) {
 	from200 := &boshapi.DiffError{Target: "config", Message: "boom"}
 
 	assert.Same(t, api, errors.Unwrap(from400))
-	assert.NoError(t, errors.Unwrap(from200))
+	require.NoError(t, errors.Unwrap(from200))
 
 	var found *boshapi.APIError
-	assert.False(t, errors.As(from200, &found))
+	assert.NotErrorAs(t, from200, &found)
 }
 
 func TestTransportErrorUnwrapsToItsCause(t *testing.T) {

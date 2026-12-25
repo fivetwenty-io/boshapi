@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,7 +99,7 @@ func TestEchoedBasicCredentialsAreHiddenInA401(t *testing.T) {
 	server, hits := countingServer(t, echoBasicHeaders(http.StatusUnauthorized, false))
 
 	_, err := basicDirector(server.URL).Get(context.Background(), "/deployments", nil)
-	requireNoBasic(t, err)
+	_ = requireNoBasic(t, err)
 	assert.EqualValues(t, 1, hits.Load(), "a Basic request is not resent")
 }
 
@@ -123,12 +124,7 @@ func TestEchoedBasicCredentialsAreHiddenBeforeTheCut(t *testing.T) {
 			server, _ := countingServer(t, func(writer http.ResponseWriter, _ *http.Request) {
 				writer.WriteHeader(http.StatusBadGateway)
 
-				padding := make([]byte, test.padding)
-				for i := range padding {
-					padding[i] = 'x'
-				}
-
-				_, _ = writer.Write(append(padding, []byte(test.echoed)...))
+				writeString(t, writer, strings.Repeat("x", test.padding)+test.echoed)
 			})
 
 			_, err := basicDirector(server.URL).Get(context.Background(), "/deployments", nil)

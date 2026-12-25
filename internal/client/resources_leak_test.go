@@ -158,6 +158,7 @@ func requireNoConnectionInUse(t *testing.T, tracker *connTracker) {
 // The leak tests count goroutines for the whole process, so none of them runs
 // in parallel with another test.
 
+//nolint:paralleltest // it counts goroutines for the whole process
 func TestDownloadLeaksNothingAfterACancel(t *testing.T) {
 	release := make(chan struct{})
 
@@ -199,6 +200,7 @@ func TestDownloadLeaksNothingAfterACancel(t *testing.T) {
 	check()
 }
 
+//nolint:paralleltest // it counts goroutines for the whole process
 func TestDownloadLeaksNothingAfterAnEarlyClose(t *testing.T) {
 	server, tracker, check := leakServer(t, func(writer http.ResponseWriter, req *http.Request) {
 		chunk := []byte(strings.Repeat("z", 64<<10))
@@ -227,6 +229,7 @@ func TestDownloadLeaksNothingAfterAnEarlyClose(t *testing.T) {
 	check()
 }
 
+//nolint:paralleltest // it counts goroutines for the whole process
 func TestDownloadLeaksNothingAfterAnErrorAnswer(t *testing.T) {
 	answers := map[string]struct {
 		status int

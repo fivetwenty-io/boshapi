@@ -95,6 +95,12 @@ linters:
   - zerologlint # Detects the wrong usage of `zerolog` that a user forgets to dispatch with `Send` or `Msg`.
 
   settings:
+    varnamelen:
+      ignore-names:
+        - c
+        - id
+        - vm
+
     funlen:
       lines: 80
       statements: 60
@@ -126,7 +132,18 @@ linters:
     rules:
       - linters:
           - gosec
-        text: "G101"
+        text: "G101|G304|G705"
+        path: "_test\\.go"
+      # Tests repeat literals on purpose, return errors unwrapped to assert on
+      # them, invent errors, and hold long tables of cases.
+      - linters:
+          - err113
+          - funlen
+          - gochecknoglobals
+          - goconst
+          - maintidx
+          - varnamelen
+          - wrapcheck
         path: "_test\\.go"
       - linters:
           - forbidigo

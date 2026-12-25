@@ -55,7 +55,7 @@ func TestSSHCleanupSendsUserRegex(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 602, task.ID)
-	assert.Equal(t,
+	assert.JSONEq(t,
 		`{"command":"cleanup","deployment_name":"cf","target":{"job":"web","ids":["abc"]},"params":{"user_regex":"^bosh_ops"}}`,
 		body)
 }
@@ -81,7 +81,7 @@ func TestSSHTargetOmitsAnEmptyJobAndAlwaysSendsIDs(t *testing.T) {
 		Params:         boshapi.SSHParams{User: "bosh_ops", PublicKey: "ssh-rsa AAAA"},
 	})
 	require.NoError(t, err)
-	assert.Equal(t,
+	assert.JSONEq(t,
 		`{"command":"setup","deployment_name":"cf","target":{"ids":[]},"params":{"user":"bosh_ops","public_key":"ssh-rsa AAAA"}}`,
 		body, "an empty job is left out and a nil IDs list goes out as an empty array")
 }

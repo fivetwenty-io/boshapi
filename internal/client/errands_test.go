@@ -57,7 +57,7 @@ func TestRunErrandSendsHyphenatedKeys(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		assert.NoError(t, err)
-		assert.Equal(t, `{"keep-alive":true,"when-changed":true,"instances":[]}`, string(body))
+		assert.JSONEq(t, `{"keep-alive":true,"when-changed":true,"instances":[]}`, string(body))
 
 		writeTaskRedirect(writer, 61)
 	})
@@ -77,7 +77,7 @@ func TestRunErrandSendsInstanceFilters(t *testing.T) {
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		assert.NoError(t, err)
-		assert.Equal(t,
+		assert.JSONEq(t,
 			`{"keep-alive":false,"when-changed":false,"instances":[{"group":"smoke-tests","id":"0"}]}`,
 			string(body))
 
@@ -102,7 +102,7 @@ func TestRunErrandWithNilOptionsSendsAnObject(t *testing.T) {
 		var decoded map[string]any
 
 		assert.NoError(t, json.Unmarshal(body, &decoded), "body %q must be a JSON object", body)
-		assert.Equal(t, `{"keep-alive":false,"when-changed":false,"instances":[]}`, string(body))
+		assert.JSONEq(t, `{"keep-alive":false,"when-changed":false,"instances":[]}`, string(body))
 
 		writeTaskRedirect(writer, 63)
 	})

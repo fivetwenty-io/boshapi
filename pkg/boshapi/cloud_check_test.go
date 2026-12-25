@@ -17,7 +17,7 @@ import (
 func TestScanAndFixTypesEncodeWithTheirGoFieldNames(t *testing.T) {
 	t.Parallel()
 
-	encoded, err := json.Marshal(boshapi.ScanAndFixRequest{
+	encoded, err := json.Marshal(boshapi.ScanAndFixRequest{ //nolint:musttag // the missing tags are what this test checks
 		Jobs: []boshapi.ScanAndFixJob{{Name: "web", Instances: []string{"0"}}},
 	})
 	require.NoError(t, err)

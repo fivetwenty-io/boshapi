@@ -2,8 +2,8 @@ package client_test
 
 import (
 	"context"
-	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/pkg/boshapi"
@@ -57,7 +57,7 @@ func TestDeployStillRefusesRedirectsThatAreNotTaskRedirects(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{http.StatusMovedPermanently, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			t.Parallel()
 
 			client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {

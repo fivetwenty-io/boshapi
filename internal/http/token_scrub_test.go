@@ -3,7 +3,6 @@ package http_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -103,17 +102,12 @@ func TestEchoedBearerTokenIsHiddenBeforeTheCut(t *testing.T) {
 	server, _ := countingServer(t, func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusBadGateway)
 
-		padding := make([]byte, 1020)
-		for i := range padding {
-			padding[i] = 'x'
-		}
-
-		_, _ = writer.Write(append(padding, []byte(" Bearer "+secretToken)...))
+		writeString(t, writer, strings.Repeat("x", 1020)+" Bearer "+secretToken)
 	})
 	director := tokenDirector(server.URL, auth.StaticToken(secretToken))
 
 	_, err := director.Get(context.Background(), "/deployments", nil)
-	requireNoToken(t, err, secretToken, secretToken[:8])
+	_ = requireNoToken(t, err, secretToken, secretToken[:8])
 }
 
 func TestEchoedBearerTokenIsHiddenWhenARefreshFails(t *testing.T) {
@@ -125,7 +119,7 @@ func TestEchoedBearerTokenIsHiddenWhenARefreshFails(t *testing.T) {
 
 	_, err := director.Post(context.Background(), "/deployments", nil)
 	require.ErrorIs(t, err, errUAADown)
-	requireNoToken(t, err, secretToken)
+	_ = requireNoToken(t, err, secretToken)
 }
 
 func TestEchoedBearerTokenIsHiddenWhenTheResendIsRefusedToo(t *testing.T) {
@@ -139,7 +133,7 @@ func TestEchoedBearerTokenIsHiddenWhenTheResendIsRefusedToo(t *testing.T) {
 
 	_, err := director.Get(context.Background(), "/deployments", nil)
 	assert.EqualValues(t, 2, hits.Load())
-	requireNoToken(t, err, secretToken, freshToken)
+	_ = requireNoToken(t, err, secretToken, freshToken)
 }
 
 func TestEchoedBearerTokenIsHiddenInADownloadError(t *testing.T) {
@@ -192,7 +186,7 @@ func TestARequestWithoutATokenKeepsTheBodyAsItIs(t *testing.T) {
 
 	var apiErr *boshapi.APIError
 
-	require.True(t, errors.As(err, &apiErr))
+	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, "send Authorization: Bearer <token>", apiErr.Description)
 }
 

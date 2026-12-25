@@ -122,11 +122,31 @@ func TestDisksClient_AttachDisk_RefusesIncompleteOptions(t *testing.T) {
 	}
 
 	cases := map[string]func() *boshapi.AttachDiskOptions{
-		"nil options":    func() *boshapi.AttachDiskOptions { return nil },
-		"no disk CID":    func() *boshapi.AttachDiskOptions { o := full(); o.DiskCID = ""; return &o },
-		"no deployment":  func() *boshapi.AttachDiskOptions { o := full(); o.Deployment = ""; return &o },
-		"no job":         func() *boshapi.AttachDiskOptions { o := full(); o.Job = ""; return &o },
-		"no instance ID": func() *boshapi.AttachDiskOptions { o := full(); o.InstanceID = ""; return &o },
+		"nil options": func() *boshapi.AttachDiskOptions { return nil },
+		"no disk CID": func() *boshapi.AttachDiskOptions {
+			o := full()
+			o.DiskCID = ""
+
+			return &o
+		},
+		"no deployment": func() *boshapi.AttachDiskOptions {
+			o := full()
+			o.Deployment = ""
+
+			return &o
+		},
+		"no job": func() *boshapi.AttachDiskOptions {
+			o := full()
+			o.Job = ""
+
+			return &o
+		},
+		"no instance ID": func() *boshapi.AttachDiskOptions {
+			o := full()
+			o.InstanceID = ""
+
+			return &o
+		},
 	}
 
 	for name, build := range cases {

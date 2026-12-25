@@ -2,7 +2,6 @@ package client_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -345,7 +344,7 @@ func TestDeploymentsClient_DiffErrorIsTypedAndKeepsTheBacktraceOutOfItsText(t *t
 
 	client, cleanup := setupTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(writer).Encode(map[string]any{"diff": []any{}, "error": message})
+		writeJSON(t, writer, map[string]any{"diff": []any{}, "error": message})
 	})
 	defer cleanup()
 

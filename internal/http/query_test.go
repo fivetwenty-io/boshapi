@@ -52,16 +52,36 @@ func TestEveryValueOfARepeatedQueryKeyIsSent(t *testing.T) {
 	ctx := context.Background()
 
 	calls := map[string]func() error{
-		"Get": func() error { _, err := client.Get(ctx, "/p", query); return err },
+		"Get": func() error {
+			_, err := client.Get(ctx, "/p", query)
+
+			return err
+		},
 		"GetStartingTask": func() error {
 			_, err := client.GetStartingTask(ctx, "/p", query)
 
 			return err
 		},
-		"PostWithQuery": func() error { _, err := client.PostWithQuery(ctx, "/p", nil, query); return err },
-		"PostYAML":      func() error { _, err := client.PostYAML(ctx, "/p", "a: b", query); return err },
-		"PutYAML":       func() error { _, err := client.PutYAML(ctx, "/p", "a: b", query); return err },
-		"PutWithQuery":  func() error { _, err := client.PutWithQuery(ctx, "/p", nil, query); return err },
+		"PostWithQuery": func() error {
+			_, err := client.PostWithQuery(ctx, "/p", nil, query)
+
+			return err
+		},
+		"PostYAML": func() error {
+			_, err := client.PostYAML(ctx, "/p", "a: b", query)
+
+			return err
+		},
+		"PutYAML": func() error {
+			_, err := client.PutYAML(ctx, "/p", "a: b", query)
+
+			return err
+		},
+		"PutWithQuery": func() error {
+			_, err := client.PutWithQuery(ctx, "/p", nil, query)
+
+			return err
+		},
 		"DeleteWithQuery": func() error {
 			_, err := client.DeleteWithQuery(ctx, "/p", query)
 
@@ -72,7 +92,8 @@ func TestEveryValueOfARepeatedQueryKeyIsSent(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			defer body.Close()
+			defer func() { _ = body.Close() }()
+
 			_, err = io.Copy(io.Discard, body)
 
 			return err

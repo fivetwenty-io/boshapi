@@ -11,6 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func cloudProperty(t *testing.T, details boshapi.VMDetails, name string) any {
+	t.Helper()
+
+	properties, ok := details.CloudProperties.(map[string]any)
+	require.True(t, ok, "cloud properties are a %T", details.CloudProperties)
+
+	return properties[name]
+}
+
 func readFixture(t *testing.T, name string) string {
 	t.Helper()
 
@@ -51,7 +60,7 @@ func TestParseVMDetailsReadsEveryKeyTheDirectorWrites(t *testing.T) {
 	require.NotNil(t, first.Active)
 	assert.True(t, *first.Active)
 	assert.Equal(t, boshapi.VMStemcell{Name: "bosh-aws-xen-hvm-ubuntu-noble-go_agent", Version: "1.90", APIVersion: 3}, first.Stemcell)
-	assert.Equal(t, "m5.large", first.CloudProperties.(map[string]any)["instance_type"])
+	assert.Equal(t, "m5.large", cloudProperty(t, first, "instance_type"))
 
 	require.Len(t, first.Processes, 2)
 	assert.Equal(t, "redis", first.Processes[0].Name)
@@ -211,6 +220,6 @@ func TestParseVMDetailsReadsALineLongerThan64KiB(t *testing.T) {
 	require.Len(t, vms, 2, "a line over 64 KiB must not end the output early")
 
 	assert.Equal(t, "big", vms[0].JobName)
-	assert.Equal(t, long, vms[0].CloudProperties.(map[string]any)["user_data"])
+	assert.Equal(t, long, cloudProperty(t, vms[0], "user_data"))
 	assert.Equal(t, "after", vms[1].JobName, "the line after the long one is still read")
 }

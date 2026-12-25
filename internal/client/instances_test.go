@@ -29,7 +29,7 @@ func TestInstancesClient_List(t *testing.T) {
 				Index:   0,
 				ID:      "uuid-1",
 				IPs:     []string{testIPAddress},
-				State:   "running",
+				AZ:      "z1",
 			},
 		})
 	})
@@ -44,7 +44,7 @@ func TestInstancesClient_List(t *testing.T) {
 	assert.Equal(t, 0, instances[0].Index)
 	assert.Equal(t, "uuid-1", instances[0].ID)
 	assert.Equal(t, []string{testIPAddress}, instances[0].IPs)
-	assert.Equal(t, "running", instances[0].State)
+	assert.Equal(t, "z1", instances[0].AZ)
 }
 
 func TestInstancesClient_ListDetailed(t *testing.T) {
