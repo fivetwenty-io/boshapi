@@ -1,10 +1,12 @@
 package redact_test
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/fivetwenty-io/boshapi/internal/redact"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestURLHidesThePassword(t *testing.T) {
@@ -25,6 +27,62 @@ func TestURLHidesThePassword(t *testing.T) {
 			t.Parallel()
 
 			assert.Equal(t, test.want, redact.URL(test.raw))
+		})
+	}
+}
+
+func TestDirectorShowsNoCredentials(t *testing.T) {
+	t.Parallel()
+
+	const standIn = "the configured director URL"
+
+	tests := map[string]struct {
+		raw  string
+		want string
+	}{
+		"nothing to hide":              {raw: "https://bosh.example.com:25555", want: "https://bosh.example.com:25555"},
+		"no scheme":                    {raw: "10.0.0.6:25555", want: "10.0.0.6:25555"},
+		"user information":             {raw: "https://admin:hunter2@bosh.example.com:25555", want: "https://bosh.example.com:25555"},
+		"a query and a fragment":       {raw: "https://bosh.example.com/a?token=hunter2#hunter2", want: "https://bosh.example.com/a"},
+		"unparsable":                   {raw: "https://admin:hun%zzter2@bosh.example.com", want: standIn},
+		"a slash in the password":      {raw: "https://admin:47/hunter2@bosh.example.com", want: standIn},
+		"a question mark after digits": {raw: "https://admin:47?hunter2@bosh.example.com", want: standIn},
+		"an email address as the name": {raw: "https://me@example.com:47/hunter2@bosh.example.com", want: standIn},
+		"an at sign, then a query":     {raw: "https://admin:p@hunter2?x@bosh.example.com", want: standIn},
+		"an at sign, then a fragment":  {raw: "https://admin:p@hunter2#x@bosh.example.com", want: standIn},
+		"credentials with no scheme":   {raw: "admin:hunter2@bosh.example.com", want: standIn},
+		"empty":                        {raw: "", want: ""},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, test.want, redact.Director(test.raw))
+		})
+	}
+}
+
+func TestParseFailureNeverRepeatsTheURL(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		raw  string
+		want string
+	}{
+		"a port":                  {raw: "https://bosh.example.com:25x55", want: `invalid port ":25x55" after host`},
+		"part of a password":      {raw: "https://admin:hunter2#x@bosh.example.com", want: "invalid port [REDACTED] after host"},
+		"an escape in a password": {raw: "https://admin:hun%zzter2@bosh.example.com", want: "invalid URL escape [REDACTED]"},
+		"no quote":                {raw: "://hunter2", want: "missing protocol scheme"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := url.Parse(test.raw)
+			require.Error(t, err)
+			assert.Equal(t, test.want, redact.ParseFailure(test.raw, err))
 		})
 	}
 }

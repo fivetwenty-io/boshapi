@@ -3,6 +3,7 @@ package redact
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/url"
 	"strings"
 )
@@ -20,6 +21,61 @@ func URL(raw string) string {
 	}
 
 	return parsed.Redacted()
+}
+
+// unparsableDirector stands in for a director URL whose credentials cannot
+// be told apart from the rest of its text.
+const unparsableDirector = "the configured director URL"
+
+// Director returns a director URL as errors and log lines show it, without
+// the user information, the query, and the fragment, any of which can hold a
+// secret. A URL that has an "@" outside its user information usually has a
+// password with a character that should have been percent-encoded, so its
+// text is not shown at all.
+func Director(raw string) string {
+	if !strings.ContainsAny(raw, "@?#") {
+		return raw
+	}
+
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.User == nil && strings.Contains(raw, "@")) ||
+		strings.Contains(parsed.RawQuery, "@") || strings.Contains(parsed.Fragment, "@") {
+		return unparsableDirector
+	}
+
+	parsed.User = nil
+	parsed.RawQuery, parsed.ForceQuery = "", false
+	parsed.Fragment, parsed.RawFragment = "", ""
+
+	shown := parsed.String()
+	if strings.Contains(shown, "@") {
+		return unparsableDirector
+	}
+
+	return shown
+}
+
+// ParseFailure returns the reason that parsing the URL raw failed with err.
+// The *url.Error that net/url returns repeats the whole URL, so only the
+// error inside it is used. That one quotes the piece it refused, which can be
+// a piece of a password when raw has an "@", so the quote is then replaced.
+func ParseFailure(raw string, err error) string {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		err = urlErr.Err
+	}
+
+	text := err.Error()
+	if !strings.Contains(raw, "@") {
+		return text
+	}
+
+	start, end := strings.Index(text, `"`), strings.LastIndex(text, `"`)
+	if start < end {
+		text = text[:start] + Hidden + text[end+1:]
+	}
+
+	return text
 }
 
 // Hidden is what replaces a secret in text.
