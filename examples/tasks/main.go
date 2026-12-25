@@ -28,9 +28,12 @@ func main() {
 	ctx := context.Background()
 
 	cli, err := boshclient.New(ctx, &boshapi.Config{
-		DirectorURL:   directorURL,
-		ClientID:      os.Getenv("BOSH_CLIENT"),
-		ClientSecret:  os.Getenv("BOSH_CLIENT_SECRET"),
+		DirectorURL:  directorURL,
+		ClientID:     os.Getenv("BOSH_CLIENT"),
+		ClientSecret: os.Getenv("BOSH_CLIENT_SECRET"),
+		// The PEM text of the CA that signed the certificates of the
+		// director and UAA, not a path to a file.
+		CACert:        os.Getenv("BOSH_CA_CERT"),
 		SkipTLSVerify: os.Getenv("BOSH_SKIP_TLS_VERIFY") == "true",
 		RetryMax:      directorRetries,
 	})
