@@ -10,6 +10,9 @@ import (
 // QueryParams represents generic query parameters for BOSH Director API list
 // operations. BOSH does not use pagination (no page/per_page); queries are
 // expressed as simple key-value filters.
+//
+// Deprecated: no client method accepts it. Each list takes its own options
+// type.
 type QueryParams struct {
 	// Filters: arbitrary filter key -> values applied to the endpoint.
 	// Values are joined with commas for transmission.
@@ -17,6 +20,8 @@ type QueryParams struct {
 }
 
 // NewQueryParams creates a new QueryParams with an initialized Filters map.
+//
+// Deprecated: no client method accepts a QueryParams.
 func NewQueryParams() *QueryParams {
 	return &QueryParams{
 		Filters: make(map[string][]string),

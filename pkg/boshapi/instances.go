@@ -1,29 +1,49 @@
 package boshapi
 
-// Instance represents a BOSH deployment instance.
+// Instance represents a BOSH deployment instance as Instances().List returns
+// it. The listing sends the agent ID, the VM CID, the job, the index, the ID,
+// the AZ, the IPs, the time the VM was created, and whether a VM is expected.
+// It never sends the other fields, which are deprecated. For a full record,
+// run Instances().ListDetailed and read the task's result output with
+// ParseVMDetails.
 type Instance struct {
-	AgentID     string   `json:"agent_id"`
-	CID         string   `json:"cid"`
-	Job         string   `json:"job"`
-	Index       int      `json:"index"`
-	ID          string   `json:"id"`
-	AZ          string   `json:"az"`
-	IPs         []string `json:"ips"`
-	VMType      string   `json:"vm_type"`
-	VMCreatedAt string   `json:"vm_created_at"`
-	DiskCIDs    []string `json:"disk_cids"`
-	State       string   `json:"state"`
-	Bootstrap   bool     `json:"bootstrap"`
-	Ignore      bool     `json:"ignore"`
+	AgentID string   `json:"agent_id"`
+	CID     string   `json:"cid"`
+	Job     string   `json:"job"`
+	Index   int      `json:"index"`
+	ID      string   `json:"id"`
+	AZ      string   `json:"az"`
+	IPs     []string `json:"ips"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
+	VMType      string `json:"vm_type"`
+	VMCreatedAt string `json:"vm_created_at"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
+	DiskCIDs []string `json:"disk_cids"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
+	State string `json:"state"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
+	Bootstrap bool `json:"bootstrap"`
+	// Deprecated: Instances().List never sets this field. It reads false even for
+	// an ignored instance. Read it from VMDetails, with
+	// Instances().ListDetailed and ParseVMDetails.
+	Ignore bool `json:"ignore"`
 	// ExpectsVM is true when the director expects the instance to have a VM,
 	// which tells an instance that needs none from one whose VM is missing.
 	// Only GET /deployments/{deployment}/instances sends it, so only
 	// Instances().List sets it. It reads false everywhere else, including in
 	// an InstanceDetail, and false also means that the director did not send
 	// it.
-	ExpectsVM bool      `json:"expects_vm"`
+	ExpectsVM bool `json:"expects_vm"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
 	Processes []Process `json:"processes,omitempty"`
-	Vitals    *Vitals   `json:"vitals,omitempty"`
+	// Deprecated: Instances().List never sets this field. Read it from
+	// VMDetails, with Instances().ListDetailed and ParseVMDetails.
+	Vitals *Vitals `json:"vitals,omitempty"`
 }
 
 // InstanceSummary is the short record that GET
@@ -39,6 +59,9 @@ type InstanceSummary struct {
 }
 
 // InstanceDetail represents detailed instance information (from format=full).
+//
+// Deprecated: no client method returns it, and it does not match the full
+// listing, which names the job job_name. Use VMDetails with ParseVMDetails.
 type InstanceDetail struct {
 	Instance
 	VMCID   string   `json:"vm_cid"`
@@ -47,6 +70,9 @@ type InstanceDetail struct {
 }
 
 // Expects represents expected configuration for an instance.
+//
+// Deprecated: no client method returns it. It will be removed with
+// InstanceDetail.
 type Expects struct {
 	VMType    string `json:"vm_type"`
 	Stemcell  string `json:"stemcell"`
